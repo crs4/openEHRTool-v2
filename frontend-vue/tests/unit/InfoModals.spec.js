@@ -1,0 +1,76 @@
+import { describe, it, expect } from 'vitest';
+import { mount } from '@vue/test-utils';
+import EHRInfoModal from '@/components/EHRInfoModal.vue';
+import TemplateInfoModal from '@/components/TemplateInfoModal.vue';
+import CompositionInfoModal from '@/components/CompositionInfoModal.vue';
+import AQLInfoModal from '@/components/AQLInfoModal.vue';
+
+describe('EHRInfoModal', () => {
+  it('nascosto se isVisible è false', () => {
+    const wrapper = mount(EHRInfoModal, {
+      props: { isVisible: false, isLoading: false, ehrData: [] },
+    });
+    expect(wrapper.find('.modal').exists()).toBe(false);
+  });
+
+  it('mostra lo spinner durante il caricamento', () => {
+    const wrapper = mount(EHRInfoModal, {
+      props: { isVisible: true, isLoading: true, ehrData: [] },
+    });
+    expect(wrapper.find('.ehrspinner').exists()).toBe(true);
+  });
+
+  it('elenca gli EHR ricevuti', () => {
+    const wrapper = mount(EHRInfoModal, {
+      props: { isVisible: true, isLoading: false, ehrData: ['ehr-1', 'ehr-2'] },
+    });
+    const items = wrapper.findAll('li');
+    expect(items).toHaveLength(2);
+    expect(items[0].text()).toBe('ehr-1');
+  });
+});
+
+describe('TemplateInfoModal', () => {
+  it('elenca i template con id e timestamp', () => {
+    const wrapper = mount(TemplateInfoModal, {
+      props: {
+        isVisible: true,
+        isLoading: false,
+        templateData: [
+          { template_id: 'tpl1', created_timestamp: '2025-01-01T00:00:00Z' },
+        ],
+      },
+    });
+    expect(wrapper.findAll('li')).toHaveLength(1);
+    expect(wrapper.get('li').text()).toContain('tpl1');
+    expect(wrapper.get('li').text()).toContain('2025-01-01T00:00:00Z');
+  });
+});
+
+describe('CompositionInfoModal', () => {
+  it('elenca le composition ricevute', () => {
+    const wrapper = mount(CompositionInfoModal, {
+      props: {
+        isVisible: true,
+        isLoading: false,
+        compositionData: ['vid1 # ehr1'],
+      },
+    });
+    expect(wrapper.get('li').text()).toBe('vid1 # ehr1');
+  });
+});
+
+describe('AQLInfoModal', () => {
+  it('elenca le query con nome, versione e data di salvataggio', () => {
+    const wrapper = mount(AQLInfoModal, {
+      props: {
+        isVisible: true,
+        isLoading: false,
+        aqlData: [{ name: 'q1', version: '1', saved: '2025-01-01T00:00:00Z' }],
+      },
+    });
+    const text = wrapper.get('li').text();
+    expect(text).toContain('q1');
+    expect(text).toContain('2025-01-01T00:00:00Z');
+  });
+});

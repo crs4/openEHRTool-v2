@@ -1,8 +1,8 @@
 from fastapi import APIRouter, HTTPException, Request, Depends, Query
-from app.security import verify_jwt_token, get_token_from_header
 from uuid import UUID
 from app.utils import get_logger
 from app.utils import insertlogline
+from app.utils import get_exception_status_code
 from fastapi.responses import JSONResponse
 
 from app.backend_ehrbase.query.query import (
@@ -16,6 +16,7 @@ from app.backend_ehrbase.query.query import (
 )
 import redis
 from app.dependencies.redis_dependency import get_redis_client
+from app.dependencies.session_dependency import require_session as get_session_dep
 from typing import Optional
 import json
 from app.models.query.query import AQLVersion, AQLName
@@ -29,23 +30,20 @@ router = APIRouter()
 @router.get("/query")
 async def get_queries(
     request: Request,
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside get_queries")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
     try:
-        url_base = request.app.state.url_base
+        url_base = session["url_base"]
         response = await get_queries_ehrbase(request, auth, url_base)
         return JSONResponse(content={"query": response["query"]}, status_code=200)
     except Exception as e:
         logger.error(f"An exception occurred during get_queries: {e}")
-        if 400 <= e.status_code < 500:
+        if 400 <= get_exception_status_code(e) < 500:
             return JSONResponse(
-                content={"query": e.__dict__}, status_code=e.status_code
+                content={"query": e.__dict__}, status_code=get_exception_status_code(e)
             )
         else:
             print(f"An exception occurred during get_queries: {e}")
@@ -60,14 +58,11 @@ async def get_query(
     queryname: str = Query(...),
     version: Optional[str] = Query(None),
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside get_query")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
     try:
         if version != None:
             AQLVersion(root=version)
@@ -86,7 +81,7 @@ async def get_query(
         )
 
     try:
-        url_base = request.app.state.url_base
+        url_base = session["url_base"]
         response = await get_query_ehrbase(request, auth, url_base, queryname, version)
         if version:
             insertlogline(
@@ -101,7 +96,7 @@ async def get_query(
         return JSONResponse(content={"query": response["query"]}, status_code=200)
     except Exception as e:
         logger.error(f"An exception occurred during get_query: {e}")
-        if 400 <= e.status_code < 500:
+        if 400 <= get_exception_status_code(e) < 500:
             if version:
                 insertlogline(
                     redis_client,
@@ -113,7 +108,7 @@ async def get_query(
                     f"Get query: query versions for {queryname} could not be retrieved",
                 )
             return JSONResponse(
-                content={"query": e.__dict__}, status_code=e.status_code
+                content={"query": e.__dict__}, status_code=get_exception_status_code(e)
             )
         else:
             print(f"An exception occurred during get_query: {e}")
@@ -128,14 +123,11 @@ async def put_query(
     version: str = Query(...),
     qtype: str = Query(...),
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside put_query")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
     try:
         if version != None and version != "":
             AQLVersion(root=version)
@@ -154,7 +146,7 @@ async def put_query(
         )
 
     try:
-        url_base = request.app.state.url_base
+        url_base = session["url_base"]
         q = q.translate({ord(c): " " for c in "\n\r"})
         response = await put_query_ehrbase(
             request, auth, url_base, q, queryname, version, qtype
@@ -183,7 +175,7 @@ async def put_query(
         return JSONResponse(content={"query": response["query"]}, status_code=200)
     except Exception as e:
         logger.error(f"An exception occurred during put_query: {e}")
-        if 400 <= e.status_code < 500:
+        if 400 <= get_exception_status_code(e) < 500:
             if version:
                 insertlogline(
                     redis_client,
@@ -195,7 +187,7 @@ async def put_query(
                     f"Get query: query{queryname} could not be inserted",
                 )
             return JSONResponse(
-                content={"query": e.__dict__}, status_code=e.status_code
+                content={"query": e.__dict__}, status_code=get_exception_status_code(e)
             )
         else:
             print(f"An exception occurred during put_query: {e}")
@@ -211,20 +203,17 @@ async def runstored_query_get(
     offset: Optional[int] = Query(None),
     queryparams: Optional[str] = Query(None),
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside runstored_query_get")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
 
     try:
         version = version.root
         if queryparams:
             queryparams = queryparams.replace("%3D", "=").replace("%2C", ",")
-        url_base = request.app.state.url_base
+        url_base = session["url_base"]
         response = await runstored_query_get_ehrbase(
             request, auth, url_base, queryname, version, fetch, offset, queryparams
         )
@@ -235,13 +224,13 @@ async def runstored_query_get(
         return JSONResponse(content={"query": response["query"]}, status_code=200)
     except Exception as e:
         logger.error(f"An exception occurred during runstored_query_get: {e}")
-        if 400 <= e.status_code < 500:
+        if 400 <= get_exception_status_code(e) < 500:
             insertlogline(
                 redis_client,
                 f"Run (Get) query stored: query {queryname} version {version} ran unsuccessfully",
             )
             return JSONResponse(
-                content={"query": e.__dict__}, status_code=e.status_code
+                content={"query": e.__dict__}, status_code=get_exception_status_code(e)
             )
         else:
             print(f"An exception occurred during runstored_query_get: {e}")
@@ -259,20 +248,17 @@ async def runstored_query_post(
     offset: Optional[int] = Query(None),
     queryparams: Optional[str] = Query(None),
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside runstored_query_post")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
 
     try:
         version = version.root
         if queryparams:
             queryparams = queryparams.replace("%3D", "=").replace("%2C", ",")
-        url_base = request.app.state.url_base
+        url_base = session["url_base"]
         response = await runstored_query_post_ehrbase(
             request, auth, url_base, queryname, version, fetch, offset, queryparams
         )
@@ -283,13 +269,13 @@ async def runstored_query_post(
         return JSONResponse(content={"query": response["query"]}, status_code=200)
     except Exception as e:
         logger.error(f"An exception occurred during runstored_query_post: {e}")
-        if 400 <= e.status_code < 500:
+        if 400 <= get_exception_status_code(e) < 500:
             insertlogline(
                 redis_client,
                 f"Run (Post) query stored: query {queryname} version {version} ran unsuccessfully",
             )
             return JSONResponse(
-                content={"query": e.__dict__}, status_code=e.status_code
+                content={"query": e.__dict__}, status_code=get_exception_status_code(e)
             )
         else:
             print(f"An exception occurred during runstored_query_post: {e}")
@@ -306,19 +292,16 @@ async def run_query_get(
     offset: Optional[int] = Query(None),
     queryparams: Optional[str] = Query(None),
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside run_query_get")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
 
     try:
         if queryparams:
             queryparams = queryparams.replace("%3D", "=").replace("%2C", ",")
-        url_base = request.app.state.url_base
+        url_base = session["url_base"]
         response = await run_query_get_ehrbase(
             request, auth, url_base, q, fetch, offset, queryparams
         )
@@ -329,13 +312,13 @@ async def run_query_get(
         return JSONResponse(content={"query": response["query"]}, status_code=200)
     except Exception as e:
         logger.error(f"An exception occurred during run_query_get: {e}")
-        if 400 <= e.status_code < 500:
+        if 400 <= get_exception_status_code(e) < 500:
             insertlogline(
                 redis_client,
                 f"Run (Get) query: query {q} ran unsuccessfully",
             )
             return JSONResponse(
-                content={"query": e.__dict__}, status_code=e.status_code
+                content={"query": e.__dict__}, status_code=get_exception_status_code(e)
             )
         else:
             print(f"An exception occurred during run_query_get: {e}")
@@ -352,17 +335,14 @@ async def run_query_post(
     offset: Optional[int] = Query(None),
     queryparams: Optional[str] = Query(None),
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside run_query_post")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
 
     try:
-        url_base = request.app.state.url_base
+        url_base = session["url_base"]
         response = await run_query_post_ehrbase(
             request, auth, url_base, q, fetch, offset, queryparams
         )
@@ -373,13 +353,13 @@ async def run_query_post(
         return JSONResponse(content={"query": response["query"]}, status_code=200)
     except Exception as e:
         logger.error(f"An exception occurred during run_query_post: {e}")
-        if 400 <= e.status_code < 500:
+        if 400 <= get_exception_status_code(e) < 500:
             insertlogline(
                 redis_client,
                 f"Run (Post) query: query {q} ran unsuccessfully",
             )
             return JSONResponse(
-                content={"query": e.__dict__}, status_code=e.status_code
+                content={"query": e.__dict__}, status_code=get_exception_status_code(e)
             )
         else:
             print(f"An exception occurred during run_query_post: {e}")

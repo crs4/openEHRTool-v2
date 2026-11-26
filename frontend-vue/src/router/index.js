@@ -9,6 +9,7 @@ import LOGPage from '@/views/LOGPage.vue';
 import ADMINPage from '@/views/ADMINPage.vue';
 import FORMPage from '@/views/FORMPage.vue';
 import CONTRIBPage from '@/views/CONTRIBPage.vue';
+import { getToken, verifySession } from '@/auth';
 
 const routes = [
   {
@@ -80,6 +81,22 @@ const routes = [
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes,
+});
+
+// Global guard: protected pages require a session the backend still accepts.
+// Checking localStorage alone is not enough: a leftover or hand-made token
+// would open the pages, so the token is verified against /auth/session the
+// first time a page is opened (see src/auth.js).
+router.beforeEach(async (to) => {
+  const onLogin = to.name === 'login';
+  if (!getToken()) {
+    return onLogin ? true : { name: 'login' };
+  }
+  if (await verifySession()) {
+    // Already signed in: the login page is not needed.
+    return onLogin ? { name: 'home' } : true;
+  }
+  return onLogin ? true : { name: 'login' };
 });
 
 export default router;

@@ -5,9 +5,63 @@ A tool meant to make it easier to interact with a **EHRBase** server. This is th
 | Version | Sync/Async | Frontend | Backend | Redis use | Authorization |
 | ------  | ---- | -------- | ------- | ----- | --------- |
 |   1     | Synchronous | HTML,JS,Bootstrap | Flask | Activity log | configuration file | 
-|   2     | Asynchronous | Vue3 | FastAPI | Activity log, Caching of artefacts id | login |
+|   2     | Asynchronous | Vue3 | FastAPI | Activity log, Caching of artefacts id, login sessions | login |
+
+# Table of contents
+
+- [How to install and run](#how-to-install-and-run)
+  - [Which URL to open](#which-url-to-open)
+  - [If the browser shows *404 page not found*](#if-the-browser-shows-404-page-not-found)
+  - [Docker "All in One"](#-docker-all-in-one-)
+  - [Docker "Separated"](#-docker-separated-)
+  - [Installing and running locally](#-installing-and-running-locally)
+- [Configuration](#configuration)
+  - [Required: SECRET_KEY](#required-secret_key)
+  - [Optional environment variables](#optional-environment-variables)
+  - [Settings file](#settings-file)
+- [Logging in and sessions](#logging-in-and-sessions)
+- [Using the tool](#using-the-tool)
+- [Running the tests](#running-the-tests)
+- [Project structure](#project-structure)
+- [Screenshots](#screenshots)
+- [Acknowledgments](#acknowledgments)
 
 # How to install and run
+
+## Which URL to open
+
+The app is a single page served by the frontend, so you always open the **frontend** address in the browser; the backend is called by the page in the background and is never typed in. The address depends on how you deployed it:
+
+| Setup | Open in the browser | Backend used by the page | EHRBase URL to type at login |
+| ----- | ------------------- | ------------------------ | ---------------------------- |
+| Docker All in One (`compose-total.yml`) | `http://frontend.localhost` | `http://backend.localhost` (Traefik) | `http://ehrbase:8080/ehrbase/` |
+| Docker All in One, port 80 busy (`compose-total-port8088.yml`) | `http://frontend.localhost:8088` | `http://backend.localhost:8088` (Traefik) | `http://ehrbase:8080/ehrbase/` |
+| Docker Separated (`compose.yml`) | `http://frontend.localhost` | `http://backend.localhost` (Traefik) | `http://<bridge-ip>:8080/ehrbase/`, e.g. `http://172.17.0.1:8080/ehrbase/` |
+| Docker Separated, port 80 busy (`compose-port8088.yml`) | `http://frontend.localhost:8088` | `http://backend.localhost:8088` (Traefik) | `http://<bridge-ip>:8080/ehrbase/` |
+| Local install (`npm run dev` + `python -m app`) | `http://frontend.localhost:8180` (or `http://localhost:8180`) | `http://localhost:5000` | the address of your EHRBase, e.g. `http://localhost:8080/ehrbase/` |
+
+A few notes:
+
+- The two docker setups route both services through **Traefik on port 80** (or 8088) by hostname, which is why `/etc/hosts` needs `frontend.localhost` and `backend.localhost`: the browser resolves them to Traefik, and Traefik sends the request to the frontend or backend container according to the `Host` header. The backend port 5000 is not published on the host in these setups.
+- In the local install there is no Traefik: Vite serves the page on port 8180 and the backend listens directly on 5000. The frontend picks the backend from `frontend-vue/src/config.js` (`localhost:5000`), overridable with `VITE_BACKEND_HOSTNAME`. Prefer `http://frontend.localhost:8180` over `http://localhost:8180`: it resolves to `127.0.0.1` through the `/etc/hosts` entry above, so it is the same page, but the origin then matches the default `CORS_ORIGINS` and is consistent with the docker setups.
+- The **EHRBase URL** in the last column is not a deployment address: it is typed into the login form and tells openEHRTool which EHRBase to talk to. In the All in One compose the EHRBase container lives in the same docker network, so the backend reaches it by service name (`http://ehrbase:8080/ehrbase/`); in the Separated setup it is on another network, so the backend must reach it through the docker bridge IP.
+- If the page loads but the login reports *"Cannot reach the openEHRTool server"*, you are probably on an origin missing from `CORS_ORIGINS` (see [Optional environment variables](#optional-environment-variables)): the origin includes the port, so `http://frontend.localhost:8088` and `http://frontend.localhost` are different entries.
+- The Traefik dashboard, if useful for debugging the routing, is at `http://localhost:9090`.
+
+### If the browser shows *404 page not found*
+
+That plain text answer comes from **Traefik**, not from the frontend: it means Traefik received the request but knows no router for `frontend.localhost`, i.e. it never read the `traefik.http.*` labels from the containers. Check it in this order:
+
+1. `http://localhost:9090/api/http/routers` — if only `api@internal` and `dashboard@internal` appear, the docker provider is not working.
+2. `docker logs openehrtool-v2-traefik-1` — the usual cause is a version mismatch between the Traefik image and a recent Docker Engine:
+
+   ```
+   Failed to retrieve information of the docker client and server host
+   error="Error response from daemon: client version 1.24 is too old. Minimum supported API version is 1.40"
+   ```
+
+   Docker Engine 28 and newer dropped the old API versions, and `traefik:v3.0` still talks API 1.24, so its docker provider never starts (setting `DOCKER_API_VERSION` does not help: the version is hardcoded in that release). The compose files therefore use **`traefik:v3.7`**; if you pinned an older image, use v3.5 or newer.
+3. Otherwise check the two usual mistakes: the `/etc/hosts` entries are missing (the browser then talks to something else), or the stack was started from a compose file whose services are not on the `traefik-net` network that Traefik watches.
 
 ### &#x1F335; Docker "All in One" &#x1F335;
 If you don't already have a working ehrbase server you can opt for the docker compose script that runs all the applications(EHRBase, openEHRTool and Redis) in the same docker subnet.
@@ -51,6 +105,8 @@ and then rebuild it:
 docker compose -f compose-total-port8088.yml up -d
 ```
 and then access the frontend at http://frontend.localhost:8088 (replace 8088 with your chosen port if different).
+
+**Note**3: all compose files ship with a placeholder `SECRET_KEY=change-me-to-a-long-random-string` for the backend. **Change it before any non-local deployment** (see [Required: SECRET_KEY](#required-secret_key)).
 
 
 ### &#x1F335; Docker "Separated" &#x1F335;
@@ -109,6 +165,8 @@ and then access the frontend at http://frontend.localhost:8088 (replace 8088 wit
 
 ## &#x1F335; Installing and running locally&#x1F335;
 
+Add the same two `/etc/hosts` lines used by the docker setups (see above): they are what makes `http://frontend.localhost:8180` resolve.
+
 ### Frontend
 
 Install node js for your OS. For instance, for linux:
@@ -133,6 +191,9 @@ run the server with:
 ```
 npm run dev
 ```
+The frontend is then served by Vite on port **8180** (the port is set in `frontend-vue/vite.config.js`). Open it as **http://frontend.localhost:8180** — this needs the `127.0.0.1 frontend.localhost` line in `/etc/hosts` shown above; http://localhost:8180 works too and is the same page, but `frontend.localhost:8180` keeps the origin identical to the docker setups and in the default `CORS_ORIGINS` list. It talks to the backend at `localhost:5000`; to point it somewhere else set the environment variable `VITE_BACKEND_HOSTNAME` (e.g. `VITE_BACKEND_HOSTNAME=myhost:5000 npm run dev`) or edit `frontend-vue/src/config.js`. See [Which URL to open](#which-url-to-open) for the address to type in the browser in each setup.
+
+**Note**: the browser identifies a page by its *origin*, port included, so `http://frontend.localhost:8180` is a different origin than `http://frontend.localhost`. The default `CORS_ORIGINS` of the backend already allows the Vite dev origins (see [Optional environment variables](#optional-environment-variables)); if you serve the frontend on another port, add that origin, otherwise every call is blocked by the browser and the login page reports the backend as unreachable.
 
 ### Backend
 
@@ -163,24 +224,187 @@ install the required packages:
 ```
 pip install -r requirements.txt
 ```
+Set the secret key (mandatory, see [Required: SECRET_KEY](#required-secret_key)):
+```
+export SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+```
 Now you can start the backend:
 ```
 python -m app
 ```
+The API listens on port 5000. If `SECRET_KEY` is not set the server refuses to start and prints an explanatory error.
 
-# Settings
+# Configuration
 
-## EHRBase
-For EHRBase use/modify the environment file .env.ehrbase found in the root directory of the project.
+## Required: SECRET_KEY
 
-## Redis
-For Redis use the environment file .redis.con found in the redis directory of the project.
+The backend signs the login JWT tokens with the secret key taken from the **`SECRET_KEY` environment variable**. The server **refuses to start** if it is not set, because a hardcoded or predictable key would let anyone forge valid tokens.
+
+Generate a long random value and keep it private, for example:
+```
+python3 -c 'import secrets; print(secrets.token_hex(32))'
+```
+- In the docker compose files it is set in the `backend` service `environment:` section (`SECRET_KEY=change-me-to-a-long-random-string`): change it for anything other than local experimentation.
+- When running locally, export it in the shell before starting the backend (`export SECRET_KEY=...`).
+
+Note: changing the key invalidates all previously issued tokens (users must log in again).
+
+## Optional environment variables
+
+| Variable | Meaning | Default |
+| -------- | ------- | ------- |
+| `SECRET_KEY` | Key used to sign JWT auth tokens (**required**) | none (startup fails) |
+| `HTTP_TIMEOUT_SECONDS` | Timeout in seconds for the requests the backend sends to EHRBase | `20` |
+| `CORS_ORIGINS` | Comma-separated list of origins allowed by CORS | `http://frontend.localhost`, `http://frontend.localhost:8180`, `http://localhost:8180`, `http://127.0.0.1:8180` |
+| `EHRBASESERVER_nodename` | EHRBase node name (overrides the settings file) | from settings file |
+| `REDISSERVER_hostname` | Redis host (overrides the settings file) | `localhost` |
+| `REDISSERVER_port` | Redis port (overrides the settings file) | `6379` |
+
+An origin includes its port: `http://frontend.localhost` (nginx behind Traefik, port 80) and `http://frontend.localhost:8180` (Vite dev server) are **two different origins**, and both are in the default list. If you serve the frontend somewhere else, list that exact origin, for example:
+
+```
+CORS_ORIGINS=http://frontend.localhost,http://myhost:3000
+```
+
+A missing origin is not reported as an HTTP error: the browser silently blocks the response and the login page shows *"Cannot reach the openEHRTool server"*. The backend logs the effective list at startup (`CORS allowed origins: ...`), and the browser console shows a CORS message.
+
+## Settings file
+
+`backend-fastapi/app/configuration/openehrtool.cfg` holds the static settings:
+
+```ini
+[EHRBASESERVER]
+nodename = local.ehrbase.org
+
+[REDISSERVER]
+hostname = localhost
+port = 6379
+```
+
+An optional `[SERVER]` section can also carry `http_timeout_seconds` and `cors_origins` (the environment variables above take precedence). Usually you don't have to change any of this.
 
 ## Frontend
-In frontend-vue/src/config.js the default for the backend is set. Usually you don't have to change it.
 
-## Backend
-In app/configuration/openehrtool.cfg are defined the redis hostname and port and the EHRBase nodename. Usually you don't have to change them.
+In `frontend-vue/src/config.js` the default for the backend is set (`localhost:5000`). It can also be overridden at build/serve time with the `VITE_BACKEND_HOSTNAME` environment variable. Usually you don't have to change it.
+
+# Logging in and sessions
+
+- openEHRTool does not have its own user database: you log in with the **credentials of a user registered in EHRBase**, plus the **EHRBase server URL** you want to work against. The backend validates them by calling EHRBase.
+- On success the backend:
+  - creates a **server-side session in Redis** (it stores the EHRBase credentials and URL, so they never stay in the browser);
+  - returns a **JWT token** that references that session.
+- Sessions and tokens **expire after 8 hours**; an expired session makes every request fail with `401` and the frontend redirects to the login page.
+- **Logout** both clears the browser storage and deletes the session from Redis, so the token is invalidated server-side.
+- The frontend router is guarded, but the guard does **not** trust the token stored in the browser: the first protected page of a page load is opened only after `GET /auth/session` accepts the token. A leftover, expired or hand-made token is rejected (`401`), removed from `localStorage` and the user is sent back to `/login`.
+
+# Using the tool
+
+After logging in, the left sidebar gives access to the sections, each organized by *method* (the operation) and its parameters:
+
+- **Home / Dashboard** – counts of EHRs, templates, compositions and queries, with charts of operations by method type and outcome.
+- **EHR** – create/get/update/delete EHRs, EHR status, directories and folder items, timeline queries.
+- **Template** – list templates, get a template (OPT/ADL1.4/JSON), upload (or update/delete) templates.
+- **Composition** – post/get/update/delete compositions (FLAT, RAW JSON, STRUCTURED or XML formats), versioned-composition queries, batch inserts, example composition generation.
+- **Query (AQL)** – run ad-hoc AQL queries, store/list/get/delete stored queries, run stored queries (GET or POST), query parameters, fetch/offset paging.
+- **Contribution** – post/get contributions (JSON or XML), audit metadata.
+- **Admin** – administrative operations: update/delete templates, update/delete EHRs, delete stored queries and directories, delete contributions.
+- **Log** – browse the activity log recorded in Redis, filterable by user/outcome/order.
+- **Form** – a simple form-based composition insertion helper.
+
+The right sidebar caches the ids of the artefacts (EHRs, templates, compositions, queries) seen in the current session, and the info modals (the "i" buttons) list them. Results are shown in a window where you can copy or download them as a file.
+
+# Running the tests
+
+Both suites are self-contained: **no EHRBase server, Redis instance or network access is needed** (the backend tests use in-memory fakes for Redis and EHRBase).
+
+## Backend tests
+
+From `backend-fastapi`:
+
+```
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt -r requirements-test.txt
+python -m pytest tests
+```
+
+or with Docker, from `backend-fastapi`:
+
+```
+docker build -t openehrtool-backend-test -f Dockerfile.test .
+docker run --rm openehrtool-backend-test
+```
+
+The suite covers:
+
+- `tests/unit/` – configuration and Redis client, security/JWT, the session layer, request/response helpers, the EHRBase client modules (composition in all four formats plus the batch insert, EHR status/versions, AQL queries, templates), the sidebar/dashboard backends, utilities (including the search-expression parser and log filters), models, xdiff.
+- `tests/integration/` – the full FastAPI app exercised through its HTTP routes (auth login/logout and session lifecycle, EHR, template, composition/contribution, query, sidebar, admin, dashboard/log routes) against fake Redis/EHRBase.
+
+### Coverage
+
+`pytest-cov` is part of `requirements-test.txt` (and of the test image), so add the coverage flags to the same command:
+
+```
+python -m pytest tests --cov=app --cov-report=term
+docker run --rm openehrtool-backend-test python -m pytest tests --cov=app --cov-report=term
+```
+
+Use `--cov-report=html` to get a browsable report in `htmlcov/`, and `--cov=app/routes/query` to measure a single module. Current overall coverage of `app/` is about 72%: the EHRBase layer modules (`composition.py` 98%, `rsidebar.py` 96%, `dashboard.py` 96%, `query/query.py` 83%) and the auth routes (100%) are well covered, while the older route handlers (`routes/ehr` 52%, `routes/admin` 42%, `routes/composition` 62%) and the admin/EHR client modules are the lowest.
+
+## Frontend tests
+
+From `frontend-vue`:
+
+```
+npm install
+npm test          # single run (vitest)
+npm run test:watch  # watch mode
+npm run test:coverage  # vitest + V8 coverage report
+```
+
+Coverage uses `@vitest/coverage-v8` (dev dependency) and is configured in `vitest.config.js` (`coverage.reporter: ['text', 'html']`, sources limited to `src/**`), so `npm run test:coverage` prints a per-file table and writes a browsable report to `coverage/`. Overall statement coverage of `src/` is about 32%: the shared helpers, router, sidebar and UI components are near 100%, while the big page views (`ADMINPage`, `EHRPage`, `FORMPage`, …) are only partially covered.
+
+The suite covers:
+
+- `tests/unit/` – configuration, the session helpers (`src/auth.js`), UI components (spinners, modals, sidebar), the router route table, the Login view logic.
+- `tests/integration/` – views mounted with a real router and a mocked axios (jsdom): login flow, dashboard loading and logout, sidebar data loading, 401 handling, and the router guard (a stale token must not open a protected page).
+
+A linter is also available:
+
+```
+npm run lint
+```
+
+# Project structure
+
+```
+openEHRTool-v2/
+├── backend-fastapi/        FastAPI backend
+│   ├── app/
+│   │   ├── configuration/openehrtool.cfg   redis/nodename settings
+│   │   ├── dependencies/                   auth + session dependencies
+│   │   ├── routes/                         REST endpoints (auth, ehr, template,
+│   │   │                                   composition, contribution, query,
+│   │   │                                   rsidebar, dashboard, log, admin)
+│   │   ├── backend_ehrbase/                EHRBase HTTP client
+│   │   ├── backend_redis/                  Redis client
+│   │   ├── config.py                       env/cfg configuration (SECRET_KEY, ...)
+│   │   ├── security.py                     JWT creation/validation
+│   │   └── utils.py                        log filters, search parser, helpers
+│   └── tests/                              unit + integration tests (pytest)
+├── frontend-vue/           Vue 3 frontend (Vite)
+│   ├── src/views/                          one view per sidebar section
+│   ├── src/components/                     modals, sidebar, charts
+│   ├── src/auth.js                         session helpers (token, /auth/session)
+│   ├── src/router/                         routes + auth guard
+│   └── tests/                              unit + integration tests (vitest)
+├── redis/redis.conf        Redis configuration
+├── traefik/traefik.yml     reverse proxy used by the compose files
+├── compose.yml             openEHRTool only (external EHRBase)
+├── compose-total.yml       everything (EHRBase + openEHRTool + Redis)
+├── compose-port8088.yml    same as compose.yml on port 8088
+└── compose-total-port8088.yml  same as compose-total.yml on port 8088
+```
 
 # Screenshots
 ![Login](./screenshots/Login.png?raw=true "Login")

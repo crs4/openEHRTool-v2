@@ -7,6 +7,8 @@ from app.backend_redis.myredis import get_redis_status
 import redis
 from app.utils import get_logger, compareEhrbaseVersions
 from app.backend_ehrbase import (
+    get_http_timeout,
+    shared_http_client,
     fetch_get_data,
     fetch_post_data,
     fetch_put_data,
@@ -25,7 +27,7 @@ async def put_contribution_admin_ehrbase(
 ):
     logger = get_logger(request)
     logger.debug("inside put_contribution_admin_ehrbase")
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         myresp = {}
         headers = {
             "Authorization": auth,
@@ -42,7 +44,6 @@ async def put_contribution_admin_ehrbase(
         else:
             logger.error(f"Invalid enum value: {format}")
             raise HTTPException(status_code=400, detail=f"Invalid enum value: {format}")
-        params = {}
         myurl = url_normalize(
             url_base_admin + "ehr/" + ehrid + "/contribution/" + contributionid
         )
@@ -52,7 +53,7 @@ async def put_contribution_admin_ehrbase(
             headers=headers,
             params=params,
             data=contribution,
-            timeout=20000,
+            timeout=get_http_timeout(request),
         )
         response.raise_for_status()
         myresp["status_code"] = response.status_code

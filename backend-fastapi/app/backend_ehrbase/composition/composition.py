@@ -7,6 +7,10 @@ from app.backend_redis.myredis import get_redis_status
 import redis
 from app.utils import get_logger
 from app.backend_ehrbase import (
+    get_http_timeout,
+    parse_json_response,
+    header_after,
+    shared_http_client,
     fetch_get_data,
     fetch_post_data,
     fetch_put_data,
@@ -20,6 +24,24 @@ from app.backend_ehrbase.ehr.ehr import (
     post_ehr_by_ehrid_ehrbase,
 )
 from app.backend_ehrbase.sidebar.rsidebar.rsidebar import get_sidebar_ehrs_ehrbase
+
+
+def composition_post_url(
+    url_base: str, url_base_ecis: str, ehrid: str, format: str, ehrbase_version: str
+) -> str:
+    """Endpoint to insert a composition, for both single and batch posts.
+
+    EHRbase up to 2.5.0 converts flat/structured payloads through the ECIS
+    endpoint: the openEHR one only supports those formats from 2.5.0 on, so
+    the target depends on the server version (the ehr id travels in the
+    ``ehrId`` query parameter on ECIS).
+    """
+    if (
+        compareEhrbaseVersions(ehrbase_version, "2.5.0") <= 0
+        and format in ("flat", "structured")
+    ):
+        return url_normalize(url_base_ecis + "composition")
+    return url_normalize(url_base + "ehr/" + ehrid + "/composition")
 
 
 async def post_composition_ehrbase(
@@ -36,7 +58,7 @@ async def post_composition_ehrbase(
 ):
     logger = get_logger(request)
     logger.debug("inside post_composition_ehrbase")
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         myresp = {}
         headers = {
             "Authorization": auth,
@@ -77,15 +99,13 @@ async def post_composition_ehrbase(
             headers=headers,
             data=composition,
             params=params,
-            timeout=20000,
+            timeout=get_http_timeout(request),
         )
         response.raise_for_status()
         myresp["status_code"] = response.status_code
         if 200 <= response.status_code < 210:
             myresp["status"] = "success"
-            myresp["compositionid"] = response.headers["Location"].split(
-                "composition/"
-            )[1]
+            myresp["compositionid"] = header_after(response, "Location", "composition/")
             myresp["composition"] = {
                 "status": myresp["status"],
                 "compositionid": myresp["compositionid"],
@@ -134,7 +154,7 @@ async def put_composition_ehrbase(
 ):
     logger = get_logger(request)
     logger.debug("inside put_composition_ehrbase")
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         myresp = {}
         headers = {
             "Authorization": auth,
@@ -178,7 +198,7 @@ async def put_composition_ehrbase(
             headers=headers,
             data=composition,
             params=params,
-            timeout=20000,
+            timeout=get_http_timeout(request),
         )
         response.raise_for_status()
         myresp["status_code"] = response.status_code
@@ -238,7 +258,7 @@ async def get_composition_ehrbase(
 ):
     logger = get_logger(request)
     logger.debug("inside get_composition_ehrbase")
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         myresp = {}
         headers = {
             "Authorization": auth,
@@ -275,7 +295,7 @@ async def get_composition_ehrbase(
             url=myurl,
             headers=headers,
             params=params,
-            timeout=20000,
+            timeout=get_http_timeout(request),
         )
         response.raise_for_status()
         myresp["status_code"] = response.status_code
@@ -283,22 +303,22 @@ async def get_composition_ehrbase(
             myresp["status"] = "success"
             composition = ""
             if format == "xml":
-                root = etree.fromstring(response.text)
+                root = etree.fromstring(response.content)
                 composition = etree.tostring(
                     root, encoding="unicode", method="xml", pretty_print=True
                 )
             elif format == "json":
-                composition = json.loads(response.text)
+                composition = parse_json_response(response)
             elif format == "structured":
                 if compareEhrbaseVersions(ehrbase_version, "2.5.0") > 0:
-                    composition = json.loads(response.text)
+                    composition = parse_json_response(response)
                 else:
-                    composition = json.loads(response.text)["composition"]
+                    composition = parse_json_response(response)["composition"]
             elif format == "flat":
                 if compareEhrbaseVersions(ehrbase_version, "2.5.0") > 0:
-                    composition = json.loads(response.text)
+                    composition = parse_json_response(response)
                 else:
-                    composition = json.loads(response.text)["composition"]
+                    composition = parse_json_response(response)["composition"]
             else:
                 logger.error(f"Invalid enum value: {format}")
                 raise HTTPException(
@@ -320,7 +340,7 @@ async def get_compositionv_ehrbase(
 ):
     logger = get_logger(request)
     logger.debug("inside get_compositionv_ehrbase")
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         myresp = {}
         headers = {
             "Authorization": auth,
@@ -380,13 +400,13 @@ async def get_compositionv_ehrbase(
             url=myurl,
             headers=headers,
             params=params,
-            timeout=20000,
+            timeout=get_http_timeout(request),
         )
         response.raise_for_status()
         myresp["status_code"] = response.status_code
         if 200 <= response.status_code < 210:
             myresp["status"] = "success"
-            myresp["composition"] = json.loads(response.text)
+            myresp["composition"] = parse_json_response(response)
         return myresp
 
 
@@ -399,7 +419,7 @@ async def delete_composition_ehrbase(
 ):
     logger = get_logger(request)
     logger.debug("inside delete_composition_ehrbase")
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         myresp = {}
         headers = {
             "Authorization": auth,
@@ -413,7 +433,7 @@ async def delete_composition_ehrbase(
             url=myurl,
             headers=headers,
             params=params,
-            timeout=20000,
+            timeout=get_http_timeout(request),
         )
         response.raise_for_status()
         myresp["status_code"] = response.status_code
@@ -437,7 +457,7 @@ async def get_example_composition_ehrbase(
 ):
     logger = get_logger(request)
     logger.debug("inside get_example_composition_ehrbase")
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         myresp = {}
         headers = {
             "Authorization": auth,
@@ -461,7 +481,7 @@ async def get_example_composition_ehrbase(
             params = {"format": "STRUCTURED"}
             if compareEhrbaseVersions(ehrbase_version, "2.5.0") <= 0:
                 myurl = url_normalize(
-                    url_base_ecis + +"template/" + templateid + "/example"
+                    url_base_ecis + "template/" + templateid + "/example"
                 )
         elif format == "flat":
             headers["Accept"] = "application/json"
@@ -479,7 +499,7 @@ async def get_example_composition_ehrbase(
             url=myurl,
             headers=headers,
             params=params,
-            timeout=20000,
+            timeout=get_http_timeout(request),
         )
         response.raise_for_status()
         myresp["status_code"] = response.status_code
@@ -487,22 +507,22 @@ async def get_example_composition_ehrbase(
             myresp["status"] = "success"
             composition = ""
             if format == "xml":
-                root = etree.fromstring(response.text)
+                root = etree.fromstring(response.content)
                 composition = etree.tostring(
                     root, encoding="unicode", method="xml", pretty_print=True
                 )
             elif format == "json":
-                composition = json.loads(response.text)
+                composition = parse_json_response(response)
             elif format == "structured":
                 if compareEhrbaseVersions(ehrbase_version, "2.5.0") > 0:
-                    composition = json.loads(response.text)
+                    composition = parse_json_response(response)
                 else:
-                    composition = json.loads(response.text)["composition"]
+                    composition = parse_json_response(response)["composition"]
             elif format == "flat":
                 if compareEhrbaseVersions(ehrbase_version, "2.5.0") > 0:
-                    composition = json.loads(response.text)
+                    composition = parse_json_response(response)
                 else:
-                    composition = json.loads(response.text)["composition"]
+                    composition = parse_json_response(response)["composition"]
             else:
                 logger.error(f"Invalid enum value: {format}")
                 raise HTTPException(
@@ -526,11 +546,11 @@ async def post_batch_composition_ehrbase(
     check: bool,
     method: str,
     onthefly: bool,
-    redis_client: redis.StrictRedis = Depends(get_redis_client),
+    redis_client: redis.StrictRedis,
 ):
     logger = get_logger(request)
     logger.debug("inside post_batch_composition_ehrbase")
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         myresp = {}
         headers = {
             "Authorization": auth,
@@ -552,15 +572,11 @@ async def post_batch_composition_ehrbase(
             headers["Content-Type"] = "application/json"
             headers["Accept"] = "application/json"
             params = {"format": "STRUCTURED", "templateId": templateid, "ehrId": ehrid}
-            if compareEhrbaseVersions(ehrbase_version, "2.5.0") <= 0:
-                myurl = url_normalize(url_base_ecis + "composition")
         elif format == "flat":
             headers["Content-Type"] = "application/json"
             headers["Accept"] = "application/json"
             headers["Prefer"] = "return=representation"
             params = {"format": "FLAT", "templateId": templateid, "ehrId": ehrid}
-            if compareEhrbaseVersions(ehrbase_version, "2.5.0") <= 0:
-                myurl = url_normalize(url_base_ecis + "composition")
         else:
             logger.error(f"Invalid enum value: {format}")
             raise HTTPException(status_code=400, detail=f"Invalid enum value: {format}")
@@ -568,7 +584,7 @@ async def post_batch_composition_ehrbase(
         if method == "sameehrid":
             if not ehrid:
                 ehrresp = await post_ehr_by_ehrid_ehrbase(request, auth, url_base, "")
-                if 300 <= ehrresp["status_code"] < 200:
+                if ehrresp["status_code"] >= 300:
                     raise HTTPException(
                         status_code=ehrresp["status_code"],
                         detail=f"Error creating EHR: {ehrresp['status']}",
@@ -588,7 +604,7 @@ async def post_batch_composition_ehrbase(
                     ehrresp2 = await post_ehr_by_ehrid_ehrbase(
                         request, auth, url_base, ehrid
                     )
-                    if 300 <= ehrresp2["status_code"] < 200:
+                    if ehrresp2["status_code"] >= 300:
                         raise HTTPException(
                             status_code=ehrresp2["status_code"],
                             detail=f"Error creating EHR: {ehrresp2['status']}",
@@ -596,7 +612,13 @@ async def post_batch_composition_ehrbase(
                     redis_client.rpush("key_ehrs", ehrid)
 
             myresp["ehrid"] = ehrid
-            myurl = url_normalize(url_base + "ehr/" + ehrid + "/composition")
+            if "ehrId" in params:
+                # the id may have been created just above, and the ECIS
+                # endpoint of EHRbase <= 2.5.0 takes it as a query parameter
+                params["ehrId"] = ehrid
+            myurl = composition_post_url(
+                url_base, url_base_ecis, ehrid, format, ehrbase_version
+            )
             compositionids = []
             for composition in compositions:
                 response = await fetch_post_data(
@@ -605,12 +627,12 @@ async def post_batch_composition_ehrbase(
                     headers=headers,
                     data=composition,
                     params=params,
-                    timeout=20000,
+                    timeout=get_http_timeout(request),
                 )
                 response.raise_for_status()
                 if 200 <= response.status_code < 210:
                     compositionids.append(
-                        response.headers["Location"].split("composition/")[1]
+                        header_after(response, "Location", "composition/")
                     )
             myresp["compositionids"] = compositionids
             myresp["composition"] = {
@@ -665,6 +687,16 @@ async def post_batch_composition_ehrbase(
                     url_base,
                     redis_client,
                 )
+                if allehrs == [] and numofehrs > 0:
+                    # without at least one EHR the reuse ratio below would
+                    # divide by zero: ask for a different request instead
+                    raise HTTPException(
+                        status_code=400,
+                        detail=(
+                            "No EHR available on the server: create an EHR first "
+                            "or use onthefly=true"
+                        ),
+                    )
                 ehrids.extend(allehrs)
                 if len(ehrids) < numofehrs:
                     ratio = numofehrs // len(ehrids) + 1
@@ -676,7 +708,7 @@ async def post_batch_composition_ehrbase(
                     ehrresp = await post_ehr_by_ehrid_ehrbase(
                         request, auth, url_base, ""
                     )
-                    if 300 <= ehrresp["status_code"] < 200:
+                    if ehrresp["status_code"] >= 300:
                         raise HTTPException(
                             status_code=ehrresp["status_code"],
                             detail=f"Error creating EHR: {ehrresp['status']}",
@@ -686,19 +718,26 @@ async def post_batch_composition_ehrbase(
             myresp["ehrids"] = ehrids
             compositionids = []
             for i, composition in enumerate(compositions):
-                myurl = url_normalize(url_base + "ehr/" + ehrids[i] + "/composition")
+                myurl = composition_post_url(
+                    url_base, url_base_ecis, ehrids[i], format, ehrbase_version
+                )
+                post_params = dict(params)
+                if "ehrId" in post_params:
+                    # one target EHR per composition: the ECIS endpoint of
+                    # EHRbase <= 2.5.0 reads the id from the query parameters
+                    post_params["ehrId"] = ehrids[i]
                 response = await fetch_post_data(
                     client=client,
                     url=myurl,
                     headers=headers,
                     data=composition,
-                    params=params,
-                    timeout=20000,
+                    params=post_params,
+                    timeout=get_http_timeout(request),
                 )
                 response.raise_for_status()
                 if 200 <= response.status_code < 210:
                     compositionids.append(
-                        response.headers["Location"].split("composition/")[1]
+                        header_after(response, "Location", "composition/")
                     )
             myresp["compositionids"] = compositionids
             myresp["composition"] = {

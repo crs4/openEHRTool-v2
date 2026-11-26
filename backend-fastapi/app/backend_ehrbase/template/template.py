@@ -7,6 +7,9 @@ from app.backend_redis.myredis import get_redis_status
 import redis
 from app.utils import get_logger, compareEhrbaseVersions
 from app.backend_ehrbase import (
+    get_http_timeout,
+    parse_json_response,
+    shared_http_client,
     fetch_get_data,
     fetch_post_data,
     fetch_put_data,
@@ -18,22 +21,22 @@ from lxml import etree
 async def get_templates_ehrbase(request: Request, auth: str, url_base: str):
     logger = get_logger(request)
     logger.debug("inside get_templates_ehrbase")
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         myresp = {}
-        params = {format: "json"}
+        params = {"format": "json"}
         myurl = url_normalize(url_base + "definition/template/adl1.4")
         headers = {
             "Authorization": auth,
             "Content-Type": "application/json",
         }
         response = await fetch_get_data(
-            client=client, url=myurl, headers=headers, timeout=20000, params=params
+            client=client, url=myurl, headers=headers, timeout=get_http_timeout(request), params=params
         )
         response.raise_for_status()
         myresp["status_code"] = response.status_code
         if 200 <= response.status_code < 210:
             myresp["status"] = "success"
-            myresp["template"] = json.loads(response.text)
+            myresp["template"] = parse_json_response(response)
         return myresp
 
 
@@ -48,7 +51,7 @@ async def get_template_ehrbase(
 ):
     logger = get_logger(request)
     logger.debug("inside get_template_ehrbase")
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         myresp = {}
         params = {"format": "JSON"}
         if format == "opt":
@@ -57,13 +60,13 @@ async def get_template_ehrbase(
             )
             headers = {"Authorization": auth, "Content-Type": "application/xml"}
             response = await fetch_get_data(
-                client=client, url=myurl, headers=headers, timeout=20000, params=params
+                client=client, url=myurl, headers=headers, timeout=get_http_timeout(request), params=params
             )
             response.raise_for_status()
             myresp["status_code"] = response.status_code
             if 200 <= response.status_code < 210:
                 myresp["status"] = "success"
-                root = etree.fromstring(response.text)
+                root = etree.fromstring(response.content)
                 responsexml = etree.tostring(
                     root, encoding="unicode", method="xml", pretty_print=True
                 )
@@ -84,7 +87,7 @@ async def get_template_ehrbase(
                     client=client,
                     url=myurl,
                     headers=headers,
-                    timeout=20000,
+                    timeout=get_http_timeout(request),
                     params=params,
                 )
                 response.raise_for_status()
@@ -98,14 +101,14 @@ async def get_template_ehrbase(
                     client=client,
                     url=myurl,
                     headers=headers,
-                    timeout=20000,
+                    timeout=get_http_timeout(request),
                     params=params,
                 )
                 response.raise_for_status()
             myresp["status_code"] = response.status_code
             if 200 <= response.status_code < 210:
                 myresp["status"] = "success"
-                myresp["template"] = json.loads(response.text)
+                myresp["template"] = parse_json_response(response)
             return myresp
 
 
@@ -114,7 +117,7 @@ async def post_template_ehrbase(
 ):
     logger = get_logger(request)
     logger.debug("inside post_template_ehrbase")
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         myresp = {}
         headers = {
             "Authorization": auth,
@@ -128,7 +131,7 @@ async def post_template_ehrbase(
             headers=headers,
             params=params,
             data=template,
-            timeout=20000,
+            timeout=get_http_timeout(request),
         )
 
         response.raise_for_status()

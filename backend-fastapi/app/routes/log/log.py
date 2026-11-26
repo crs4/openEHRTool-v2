@@ -1,5 +1,4 @@
 from fastapi import APIRouter, HTTPException, Request, Depends, Query
-from app.security import verify_jwt_token, get_token_from_header
 from uuid import UUID
 from app.utils import get_logger
 from fastapi.responses import JSONResponse
@@ -13,6 +12,7 @@ from app.utils import (
 )
 import redis
 from app.dependencies.redis_dependency import get_redis_client
+from app.dependencies.session_dependency import require_session as get_session_dep
 from typing import Optional
 import json
 
@@ -28,14 +28,11 @@ async def get_log(
     order: str = Query(...),
     customsearch: str = Query(""),
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside get_log")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
     try:
         dvalues = redis_client.lrange("log", 0, -1)
         if not dvalues:
@@ -70,14 +67,11 @@ async def get_log(
 async def delete_log(
     request: Request,
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside delete_log")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
     try:
         logger.debug("before")
         redis_client.delete("log")

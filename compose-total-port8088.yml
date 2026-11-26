@@ -1,6 +1,6 @@
 services:
   traefik:
-    image: traefik:v3.0  
+    image: traefik:v3.7
     ports:
       - "8088:80"           
       - "9090:8080"       #traefik dashboard
@@ -39,6 +39,11 @@ services:
     environment:
       - REDISSERVER_hostname=redis
       - EHRBASESERVER_hostname=host.docker.internal
+      # REQUIRED: replace with a long random value; it signs the JWT auth tokens.
+      - SECRET_KEY=change-me-to-a-long-random-string
+      # The frontend origin carries the Traefik port: it must match the address
+      # you open in the browser, or the browser blocks every call to the backend.
+      - CORS_ORIGINS=http://frontend.localhost:8088
     # ports:
     #   - 5000:5000
     depends_on:

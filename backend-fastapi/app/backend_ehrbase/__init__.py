@@ -1,9 +1,96 @@
+import contextlib
 import datetime
 import json
 import httpx
 from url_normalize import url_normalize
 from app.backend_redis.myredis import get_redis_status
 from fastapi import HTTPException
+
+DEFAULT_HTTP_TIMEOUT_SECONDS = 20
+
+# Shared client so that connections to EHRBase are pooled and reused
+# instead of opening a new TLS/TCP connection for every request.
+_shared_client: httpx.AsyncClient | None = None
+
+
+def init_http_client(timeout: int = DEFAULT_HTTP_TIMEOUT_SECONDS) -> httpx.AsyncClient:
+    """Create the shared AsyncClient (called once from the app lifespan)."""
+    global _shared_client
+    if _shared_client is None or _shared_client.is_closed:
+        _shared_client = httpx.AsyncClient(timeout=timeout)
+    return _shared_client
+
+
+async def close_http_client() -> None:
+    """Close the shared AsyncClient (called on app shutdown)."""
+    global _shared_client
+    if _shared_client is not None and not _shared_client.is_closed:
+        await _shared_client.aclose()
+    _shared_client = None
+
+
+def get_http_client(request) -> httpx.AsyncClient:
+    """Return the shared AsyncClient, creating it lazily if needed."""
+    client = getattr(getattr(request, "app", None), "state", None)
+    client = getattr(client, "httpx_client", None) if client is not None else None
+    if isinstance(client, httpx.AsyncClient) and not client.is_closed:
+        return client
+    return init_http_client()
+
+
+@contextlib.asynccontextmanager
+async def shared_http_client(request):
+    """Drop-in replacement for ``async with httpx.AsyncClient() as client``
+    that reuses the shared client instead of opening a new one and never
+    closes it (it is closed once, on app shutdown)."""
+    yield get_http_client(request)
+
+
+def get_http_timeout(request) -> int:
+    """Per-request timeout (seconds) for EHRBase calls, from app state/config."""
+    state = getattr(getattr(request, "app", None), "state", None)
+    value = getattr(state, "http_timeout_seconds", None)
+    if isinstance(value, int) and value > 0:
+        return value
+    return DEFAULT_HTTP_TIMEOUT_SECONDS
+
+
+def header_after(response, header: str, marker: str) -> str:
+    """Extract the part of ``header`` that follows ``marker``.
+
+    Raises a clean 500 instead of crashing with KeyError/IndexError when a
+    non-standard upstream reply is missing the header or its shape differs.
+    """
+    value = response.headers.get(header)
+    if value is None or marker not in value:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Unexpected response from server: missing or malformed {header} header",
+        )
+    return value.split(marker)[1]
+
+
+def header_value(response, header: str) -> str:
+    """Read a mandatory response header, with a clean 500 when absent."""
+    value = response.headers.get(header)
+    if value is None:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Unexpected response from server: missing {header} header",
+        )
+    return value
+
+
+def parse_json_response(response):
+    """Parse a 2xx body as JSON, with a clean 500 instead of a crash when
+    the upstream returns an empty or non-JSON body."""
+    try:
+        return json.loads(response.text)
+    except ValueError:
+        raise HTTPException(
+            status_code=500,
+            detail="Unexpected response from server: invalid JSON body",
+        )
 
 
 # Helper function to make GET requests
@@ -30,7 +117,7 @@ async def fetch_get_data(
                 status_code=e.response.status_code,
                 detail=f"HTTP Error: {error_details}",
             )
-            raise HTTPException(status_code=500, detail=f"Error fetching data: {e}")
+        raise HTTPException(status_code=500, detail=f"Error fetching data: {e}")
 
 
 # Helper function to make POST requests

@@ -7,6 +7,8 @@ from app.backend_redis.myredis import get_redis_status
 import redis
 from app.utils import get_logger, compareEhrbaseVersions
 from app.backend_ehrbase import (
+    get_http_timeout,
+    shared_http_client,
     fetch_get_data,
     fetch_post_data,
     fetch_put_data,
@@ -23,14 +25,14 @@ async def delete_composition_admin_ehrbase(
 ):
     logger = get_logger(request)
     logger.debug("inside delete_composition_admin_ehrbase")
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         myurl = url_normalize(
             url_base_admin + "ehr/" + ehrid + "/composition/" + compositionid
         )
         myresp = {}
         headers = {"Authorization": auth, "Content-Type": "application/json"}
         response = await fetch_delete_data(
-            client=client, url=myurl, headers=headers, timeout=20000
+            client=client, url=myurl, headers=headers, timeout=get_http_timeout(request)
         )
         response.raise_for_status()
         myresp["status_code"] = response.status_code

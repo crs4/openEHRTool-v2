@@ -7,6 +7,11 @@ from app.backend_redis.myredis import get_redis_status
 import redis
 from app.utils import get_logger, compareEhrbaseVersions
 from app.backend_ehrbase import (
+    get_http_timeout,
+    parse_json_response,
+    header_after,
+    header_value,
+    shared_http_client,
     fetch_get_data,
     fetch_post_data,
     fetch_put_data,
@@ -19,7 +24,7 @@ from urllib.parse import quote_plus
 async def get_queries_ehrbase(request: Request, auth: str, url_base: str):
     logger = get_logger(request)
     logger.debug("inside get_queries_ehrbase")
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         myresp = {}
         myurl = url_normalize(url_base + "definition/query")
         params = {}
@@ -28,16 +33,20 @@ async def get_queries_ehrbase(request: Request, auth: str, url_base: str):
             "Content-Type": "application/json",
         }
         response = await fetch_get_data(
-            client=client, url=myurl, headers=headers, timeout=20000, params=params
+            client=client, url=myurl, headers=headers, timeout=get_http_timeout(request), params=params
         )
         response.raise_for_status()
         myresp["status_code"] = response.status_code
         if 200 <= response.status_code < 210:
             myresp["status"] = "success"
-            queriesinfo = json.loads(response.text)
+            queriesinfo = parse_json_response(response)
+            # EHRbase answers with a bare JSON array; the openEHR docs show
+            # the {"versions": [...]} wrapper: accept both shapes.
+            if isinstance(queriesinfo, dict):
+                queriesinfo = queriesinfo.get("versions", [])
             ntv = {}
             queries = set()
-            for q in queriesinfo["versions"]:
+            for q in queriesinfo:
                 logger.debug(f"q={q}")
                 queries.add(q["name"])
                 if q["name"] in ntv:
@@ -64,7 +73,7 @@ async def get_query_ehrbase(
 ):
     logger = get_logger(request)
     logger.debug("inside get_query_ehrbase")
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         myresp = {}
         params = {}
         if version:
@@ -80,13 +89,13 @@ async def get_query_ehrbase(
             "Accept": "application/json",
         }
         response = await fetch_get_data(
-            client=client, url=myurl, headers=headers, timeout=20000, params=params
+            client=client, url=myurl, headers=headers, timeout=get_http_timeout(request), params=params
         )
         response.raise_for_status()
         myresp["status_code"] = response.status_code
         if 200 <= response.status_code < 210:
             myresp["status"] = "success"
-            myresp["query"] = json.loads(response.text)
+            myresp["query"] = parse_json_response(response)
         return myresp
 
 
@@ -101,7 +110,7 @@ async def put_query_ehrbase(
 ):
     logger = get_logger(request)
     logger.debug("inside put_query_ehrbase")
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         myresp = {}
         params = {"type": qtype, "format": "RAW"}
         if version:
@@ -126,7 +135,7 @@ async def put_query_ehrbase(
             client=client,
             url=myurl,
             headers=headers,
-            timeout=20000,
+            timeout=get_http_timeout(request),
             params=params,
             data=q,
         )
@@ -141,8 +150,8 @@ async def put_query_ehrbase(
             myresp["status"] = "success"
             logger.debug(f"response.headers={response.headers}")
             if not version:
-                version = response.headers["Location"].split("::")[1].split("/")[1]
-            saved = response.headers["date"]
+                version = header_after(response, "Location", "::").split("/")[1]
+            saved = header_value(response, "date")
             myresp["query"] = {
                 "name": queryname,
                 "version": version,
@@ -165,7 +174,7 @@ async def runstored_query_get_ehrbase(
 ):
     logger = get_logger(request)
     logger.debug("inside runstored_query_get_ehrbase")
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         myresp = {}
         params = {}
         myurl = url_normalize(url_base + "query/" + queryname + "/" + version)
@@ -181,13 +190,13 @@ async def runstored_query_get_ehrbase(
         if queryparams:
             params["query_parameters"] = queryparams.replace(",", "&")
         response = await fetch_get_data(
-            client=client, url=myurl, headers=headers, timeout=20000, params=params
+            client=client, url=myurl, headers=headers, timeout=get_http_timeout(request), params=params
         )
         response.raise_for_status()
         myresp["status_code"] = response.status_code
         if 200 <= response.status_code < 210:
             myresp["status"] = "success"
-            myresp["query"] = json.loads(response.text)
+            myresp["query"] = parse_json_response(response)
         return myresp
 
 
@@ -203,7 +212,7 @@ async def runstored_query_post_ehrbase(
 ):
     logger = get_logger(request)
     logger.debug("inside runstored_query_post_ehrbase")
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         myresp = {}
         data = {}
         params = {}
@@ -213,27 +222,33 @@ async def runstored_query_post_ehrbase(
             "Content-Type": "application/json",
             "Accept": "application/json",
         }
-        if fetch:
+        if fetch is not None:
             data["fetch"] = fetch
-        if offset:
+        if offset is not None:
             data["offset"] = offset
         if queryparams:
             qplist = queryparams.split(",")
             myqp = {}
             for qp in qplist:
-                key = qp.split("=")[0]
-                value = qp.split("=")[1]
+                parts = qp.split("=", 1)
+                key = parts[0].strip()
+                if len(parts) < 2:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"Invalid query parameter {qp!r}: expected name=value",
+                    )
+                value = parts[1].strip()
                 try:
                     val = int(value)
                 except ValueError:
                     val = value
                 myqp[key] = val
-                data["query_parameters"] = myqp
+            data["query_parameters"] = myqp
         response = await fetch_post_data(
             client=client,
             url=myurl,
             headers=headers,
-            timeout=20000,
+            timeout=get_http_timeout(request),
             params=params,
             data=json.dumps(data),
         )
@@ -241,7 +256,7 @@ async def runstored_query_post_ehrbase(
         myresp["status_code"] = response.status_code
         if 200 <= response.status_code < 210:
             myresp["status"] = "success"
-            myresp["query"] = json.loads(response.text)
+            myresp["query"] = parse_json_response(response)
         return myresp
 
 
@@ -256,7 +271,7 @@ async def run_query_get_ehrbase(
 ):
     logger = get_logger(request)
     logger.debug("inside run_query_get_ehrbase")
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         myresp = {}
         params = {}
         myurl = url_normalize(url_base + "query/aql")
@@ -264,23 +279,35 @@ async def run_query_get_ehrbase(
             "Authorization": auth,
             "Content-Type": "application/json",
         }
-        if "$" in q:
-            q.replace("$", quote_plus("$"))
+        # httpx encodes the query string itself: no manual quoting needed
         params["q"] = q
-        if fetch:
+        if fetch is not None:
             params["fetch"] = fetch
-        if offset:
+        if offset is not None:
             params["offset"] = offset
         if queryparams:
-            params["query_parameters"] = queryparams.replace(",", "&")
+            # EHRbase's AQL endpoint takes a single query_parameters value
+            # carrying every bound variable as "name=value" pairs joined with
+            # "&" (httpx encodes it). The repeated "p:name=value" form of the
+            # newer platform spec is rejected with a 500 by EHRbase.
+            qp_pairs = []
+            for qp in queryparams.split(","):
+                parts = qp.split("=", 1)
+                if len(parts) < 2:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"Invalid query parameter {qp!r}: expected name=value",
+                    )
+                qp_pairs.append(f"{parts[0].strip()}={parts[1].strip()}")
+            params["query_parameters"] = "&".join(qp_pairs)
         response = await fetch_get_data(
-            client=client, url=myurl, headers=headers, timeout=20000, params=params
+            client=client, url=myurl, headers=headers, timeout=get_http_timeout(request), params=params
         )
         response.raise_for_status()
         myresp["status_code"] = response.status_code
         if 200 <= response.status_code < 210:
             myresp["status"] = "success"
-            myresp["query"] = json.loads(response.text)
+            myresp["query"] = parse_json_response(response)
         return myresp
 
 
@@ -295,7 +322,7 @@ async def run_query_post_ehrbase(
 ):
     logger = get_logger(request)
     logger.debug("inside run_query_post_ehrbase")
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         myresp = {}
         data = {}
         params = {}
@@ -305,27 +332,33 @@ async def run_query_post_ehrbase(
             "Content-Type": "application/json",
         }
         data["q"] = q
-        if fetch:
+        if fetch is not None:
             data["fetch"] = fetch
-        if offset:
+        if offset is not None:
             data["offset"] = offset
         if queryparams:
             qplist = queryparams.split(",")
             myqp = {}
             for qp in qplist:
-                key = qp.split("=")[0]
-                value = qp.split("=")[1]
+                parts = qp.split("=", 1)
+                key = parts[0].strip()
+                if len(parts) < 2:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"Invalid query parameter {qp!r}: expected name=value",
+                    )
+                value = parts[1].strip()
                 try:
                     val = int(value)
                 except ValueError:
                     val = value
                 myqp[key] = val
-                data["query_parameters"] = myqp
+            data["query_parameters"] = myqp
         response = await fetch_post_data(
             client=client,
             url=myurl,
             headers=headers,
-            timeout=20000,
+            timeout=get_http_timeout(request),
             params=params,
             data=json.dumps(data),
         )
@@ -333,5 +366,5 @@ async def run_query_post_ehrbase(
         myresp["status_code"] = response.status_code
         if 200 <= response.status_code < 210:
             myresp["status"] = "success"
-            myresp["query"] = json.loads(response.text)
+            myresp["query"] = parse_json_response(response)
         return myresp

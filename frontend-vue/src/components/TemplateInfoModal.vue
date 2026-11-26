@@ -30,7 +30,7 @@ export default {
       required: true,
     },
     templateData: {
-      type: Object,
+      type: Array,
       required: true,
     },
   },

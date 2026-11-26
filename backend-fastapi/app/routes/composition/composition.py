@@ -1,8 +1,8 @@
 from fastapi import APIRouter, HTTPException, Request, Depends, Query
-from app.security import verify_jwt_token, get_token_from_header
 from uuid import UUID
 from app.utils import get_logger
 from app.utils import insertlogline
+from app.utils import get_exception_status_code
 from fastapi.responses import JSONResponse
 
 from app.backend_ehrbase.composition.composition import (
@@ -16,6 +16,7 @@ from app.backend_ehrbase.composition.composition import (
 )
 import redis
 from app.dependencies.redis_dependency import get_redis_client
+from app.dependencies.session_dependency import require_session as get_session_dep
 from typing import Optional
 import json
 from app.models.composition.composition import (
@@ -39,14 +40,11 @@ async def post_composition(
     format: str = Query(None),
     check: Optional[bool] = Query(None),
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside post_composition")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
     composition = data.composition
     logger.debug(f"composition: {composition}")
     format = get_composition_enum_value(format)
@@ -66,9 +64,9 @@ async def post_composition(
             logger.error(f"unable to read composition: {e}")
             raise HTTPException(status_code=400, detail="Unable to read composition")
     try:
-        url_base = request.app.state.url_base
-        url_base_ecis = request.app.state.url_base_ecis
-        ehrbase_version = request.app.state.ehrbase_version
+        url_base = session["url_base"]
+        url_base_ecis = session["url_base_ecis"]
+        ehrbase_version = session["ehrbase_version"]
         ehrid = str(ehrid)
         response = await post_composition_ehrbase(
             request,
@@ -96,13 +94,13 @@ async def post_composition(
         )
     except Exception as e:
         logger.error(f"An exception occurred during post_composition: {e}")
-        if 400 <= e.status_code < 500:
+        if 400 <= get_exception_status_code(e) < 500:
             insertlogline(
                 redis_client,
                 f"Post composition: composition, for templateid={templateid} and ehrid={ehrid}, could not be inserted successfully",
             )
             return JSONResponse(
-                content={"composition": e.__dict__}, status_code=e.status_code
+                content={"composition": e.__dict__}, status_code=get_exception_status_code(e)
             )
         else:
             print(f"An exception occurred during post_composition: {e}")
@@ -121,14 +119,11 @@ async def put_composition(
     format: str = Query(None),
     check: Optional[bool] = Query(None),
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside put_composition")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
     composition = data.composition
     logger.debug(f"composition: {composition}")
     format = get_composition_enum_value(format)
@@ -156,9 +151,9 @@ async def put_composition(
             logger.error(f"unable to read composition: {e}")
             raise HTTPException(status_code=400, detail="Unable to read composition")
     try:
-        url_base = request.app.state.url_base
-        url_base_ecis = request.app.state.url_base_ecis
-        ehrbase_version = request.app.state.ehrbase_version
+        url_base = session["url_base"]
+        url_base_ecis = session["url_base_ecis"]
+        ehrbase_version = session["ehrbase_version"]
         ehrid = str(ehrid)
         response = await put_composition_ehrbase(
             request,
@@ -186,13 +181,13 @@ async def put_composition(
         )
     except Exception as e:
         logger.error(f"An exception occurred during put_composition: {e}")
-        if 400 <= e.status_code < 500:
+        if 400 <= get_exception_status_code(e) < 500:
             insertlogline(
                 redis_client,
                 f"Put composition: composition, for templateid={templateid} and ehrid={ehrid}, could not be updated successfully",
             )
             return JSONResponse(
-                content={"composition": e.__dict__}, status_code=e.status_code
+                content={"composition": e.__dict__}, status_code=get_exception_status_code(e)
             )
         else:
             raise HTTPException(
@@ -206,19 +201,16 @@ async def get_example_composition(
     templateid: str = Query(None),
     format: str = Query(None),
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside get_composition")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
 
     try:
-        url_base = request.app.state.url_base
-        url_base_ecis = request.app.state.url_base_ecis
-        ehrbase_version = request.app.state.ehrbase_version
+        url_base = session["url_base"]
+        url_base_ecis = session["url_base_ecis"]
+        ehrbase_version = session["ehrbase_version"]
         format = get_composition_enum_value(format)
         response = await get_example_composition_ehrbase(
             request,
@@ -238,13 +230,13 @@ async def get_example_composition(
         )
     except Exception as e:
         logger.error(f"An exception occurred during get_example_composition: {e}")
-        if 400 <= e.status_code < 500:
+        if 400 <= get_exception_status_code(e) < 500:
             insertlogline(
                 redis_client,
                 f"Get example composition: example composition for templateid={templateid} and format={format} could not be retrieved",
             )
             return JSONResponse(
-                content={"composition": e.__dict__}, status_code=e.status_code
+                content={"composition": e.__dict__}, status_code=get_exception_status_code(e)
             )
         else:
             print(f"An exception occurred during get_examaple_composition: {e}")
@@ -260,14 +252,11 @@ async def get_composition(
     ehrid: UUID = Query(None),
     format: str = Query(None),
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside get_composition")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
     try:
         compositionid = compositionid.replace("%3A", ":")
         if ":" in compositionid:
@@ -280,9 +269,9 @@ async def get_composition(
 
     try:
         ehrid = str(ehrid)
-        url_base = request.app.state.url_base
-        url_base_ecis = request.app.state.url_base_ecis
-        ehrbase_version = request.app.state.ehrbase_version
+        url_base = session["url_base"]
+        url_base_ecis = session["url_base_ecis"]
+        ehrbase_version = session["ehrbase_version"]
         format = get_composition_enum_value(format)
         response = await get_composition_ehrbase(
             request,
@@ -303,13 +292,13 @@ async def get_composition(
         )
     except Exception as e:
         logger.error(f"An exception occurred during get_composition: {e}")
-        if 400 <= e.status_code < 500:
+        if 400 <= get_exception_status_code(e) < 500:
             insertlogline(
                 redis_client,
                 f"Get composition: composition compid={compositionid} ehrid={ehrid} and format={format} could not be retrieved",
             )
             return JSONResponse(
-                content={"composition": e.__dict__}, status_code=e.status_code
+                content={"composition": e.__dict__}, status_code=get_exception_status_code(e)
             )
         else:
             print(f"An exception occurred during get_composition: {e}")
@@ -325,19 +314,16 @@ async def get_compositionv(
     ehrid: UUID = Query(None),
     data: str = Query(None),
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside get_compositionv")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
     option = 0
     try:
         compositionid = str(compositionid)
         ehrid = str(ehrid)
-        url_base = request.app.state.url_base
+        url_base = session["url_base"]
         if data == "":
             option = 5
         elif data == "versionedinfo":
@@ -401,7 +387,7 @@ async def get_compositionv(
         )
     except Exception as e:
         logger.error(f"An exception occurred during get_compositionv: {e}")
-        if 400 <= e.status_code < 500:
+        if 400 <= get_exception_status_code(e) < 500:
             if option == 1:
                 insertlogline(
                     redis_client,
@@ -429,7 +415,7 @@ async def get_compositionv(
                 )
 
             return JSONResponse(
-                content={"composition": e.__dict__}, status_code=e.status_code
+                content={"composition": e.__dict__}, status_code=get_exception_status_code(e)
             )
         else:
             print(f"An exception occurred during get_compositionv: {e}")
@@ -444,14 +430,11 @@ async def delete_composition(
     compositionvid: str,
     ehrid: UUID = Query(None),
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside delete_composition")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
     try:
         compositionvid = compositionvid.replace("%3A", ":")
         VersionedObjectId(compositionvid)
@@ -461,7 +444,7 @@ async def delete_composition(
 
     try:
         ehrid = str(ehrid)
-        url_base = request.app.state.url_base
+        url_base = session["url_base"]
         response = await delete_composition_ehrbase(
             request,
             auth,
@@ -478,13 +461,13 @@ async def delete_composition(
         )
     except Exception as e:
         logger.error(f"An exception occurred during delete_composition: {e}")
-        if 400 <= e.status_code < 500:
+        if 400 <= get_exception_status_code(e) < 500:
             insertlogline(
                 redis_client,
                 f"Delete composition: composition compvid={compositionvid} ehrid={ehrid} could not be deleted",
             )
             return JSONResponse(
-                content={"composition": e.__dict__}, status_code=e.status_code
+                content={"composition": e.__dict__}, status_code=get_exception_status_code(e)
             )
         else:
             print(f"An exception occurred during delete_composition: {e}")
@@ -504,14 +487,11 @@ async def post_batch_composition(
     method: str = Query(...),
     onthefly: bool = Query(...),
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside post_batch_composition")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
     compositions = data.compositions
     logger.debug(f"#composition: {len(compositions)}")
     format = get_composition_enum_value(format)
@@ -533,7 +513,7 @@ async def post_batch_composition(
             except Exception as e:
                 logger.error(f"unable to read composition {i}: {e}")
                 raise HTTPException(
-                    status_code=400, detail="Unable to read composition {i}"
+                    status_code=400, detail=f"Unable to read composition {i}"
                 )
     if ehrid is not None:
         try:
@@ -544,9 +524,9 @@ async def post_batch_composition(
             raise HTTPException(status_code=400, detail="Invalid ehrid")
 
     try:
-        url_base = request.app.state.url_base
-        url_base_ecis = request.app.state.url_base_ecis
-        ehrbase_version = request.app.state.ehrbase_version
+        url_base = session["url_base"]
+        url_base_ecis = session["url_base_ecis"]
+        ehrbase_version = session["ehrbase_version"]
         response = await post_batch_composition_ehrbase(
             request,
             auth,
@@ -590,13 +570,13 @@ async def post_batch_composition(
         )
     except Exception as e:
         logger.error(f"An exception occurred during post_batch_composition: {e}")
-        if 400 <= e.status_code < 500:
+        if 400 <= get_exception_status_code(e) < 500:
             insertlogline(
                 redis_client,
                 f"Post batch composition: some composition, for templateid={templateid} and ehrid={ehrid}, could not be inserted successfully",
             )
             return JSONResponse(
-                content={"composition": e.__dict__}, status_code=e.status_code
+                content={"composition": e.__dict__}, status_code=get_exception_status_code(e)
             )
         else:
             print(f"An exception occurred during post_batch_composition: {e}")

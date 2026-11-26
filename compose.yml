@@ -1,6 +1,6 @@
 services:
   traefik:
-    image: traefik:v3.0
+    image: traefik:v3.7
     ports:
       - "80:80"
       - "9090:8080" #traefik dashboard
@@ -39,6 +39,10 @@ services:
     environment:
       - REDISSERVER_hostname=redis
       - EHRBASESERVER_hostname=host.docker.internal
+      # REQUIRED: replace with a long random value; it signs the JWT auth tokens.
+      - SECRET_KEY=change-me-to-a-long-random-string
+      # CORS_ORIGINS defaults to http://frontend.localhost (plus the Vite dev
+      # origins); set it here if you serve the frontend on another address/port.
     # ports:
     #   - 5000:5000
     depends_on:

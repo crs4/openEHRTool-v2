@@ -1,8 +1,8 @@
 from fastapi import APIRouter, HTTPException, Request, Depends, Query
-from app.security import verify_jwt_token, get_token_from_header
 from uuid import UUID
 from app.utils import get_logger
 from app.utils import insertlogline
+from app.utils import get_exception_status_code
 from fastapi.responses import JSONResponse
 from app.backend_ehrbase.admin.template import (
     put_template_admin_ehrbase,
@@ -27,6 +27,7 @@ from app.backend_ehrbase.admin.contribution import (
 )
 import redis
 from app.dependencies.redis_dependency import get_redis_client
+from app.dependencies.session_dependency import require_session as get_session_dep
 from typing import Optional
 import json
 from app.models.template.template import (
@@ -52,17 +53,14 @@ router = APIRouter()
 async def get_admin_status(
     request: Request,
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside get_admin_status")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
 
     try:
-        url_base_admin = request.app.state.url_base_admin
+        url_base_admin = session["url_base_admin"]
         response = await get_status_admin_ehrbase(request, auth, url_base_admin)
         insertlogline(
             redis_client,
@@ -71,13 +69,13 @@ async def get_admin_status(
         return JSONResponse(content={"status": response["message"]}, status_code=200)
     except Exception as e:
         logger.error(f"An exception occurred during get_admin_status: {e}")
-        if 400 <= e.status_code < 500:
+        if 400 <= get_exception_status_code(e) < 500:
             insertlogline(
                 redis_client,
                 f"Get admin status: user does not have admin permissions",
             )
             return JSONResponse(
-                content={"status": e.__dict__}, status_code=e.status_code
+                content={"status": e.__dict__}, status_code=get_exception_status_code(e)
             )
         else:
             print(f"An exception occurred during get_admin_status: {e}")
@@ -91,14 +89,11 @@ async def put_admin_template(
     request: Request,
     data: TemplatePost,
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside put_admin_template")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
     template = data.template
     try:
         xml_bytes = template.encode("utf-8")
@@ -115,7 +110,7 @@ async def put_admin_template(
         )
 
     try:
-        url_base_admin = request.app.state.url_base_admin
+        url_base_admin = session["url_base_admin"]
         response = await put_template_admin_ehrbase(
             request, auth, url_base_admin, templateid, template
         )
@@ -127,13 +122,13 @@ async def put_admin_template(
         return JSONResponse(content={"template": templatetext}, status_code=200)
     except Exception as e:
         logger.error(f"An exception occurred during put_admin_template: {e}")
-        if 400 <= e.status_code < 500:
+        if 400 <= get_exception_status_code(e) < 500:
             insertlogline(
                 redis_client,
                 f"Put admin template: template {templateid} could not be updated successfully",
             )
             return JSONResponse(
-                content={"template": e.__dict__}, status_code=e.status_code
+                content={"template": e.__dict__}, status_code=get_exception_status_code(e)
             )
         else:
             print(f"An exception occurred during put_template: {e}")
@@ -147,17 +142,14 @@ async def delete_admin_template(
     request: Request,
     template_name: str = Query(...),
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside delete_admin_template")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
 
     try:
-        url_base_admin = request.app.state.url_base_admin
+        url_base_admin = session["url_base_admin"]
         response = await delete_template_admin_ehrbase(
             request, auth, url_base_admin, template_name
         )
@@ -168,13 +160,13 @@ async def delete_admin_template(
         return JSONResponse(content={"template": response["template"]}, status_code=200)
     except Exception as e:
         logger.error(f"An exception occurred during delete_template: {e}")
-        if 400 <= e.status_code < 500:
+        if 400 <= get_exception_status_code(e) < 500:
             insertlogline(
                 redis_client,
                 f"Delete admin template: template {template_name} could not be deleted successfully",
             )
             return JSONResponse(
-                content={"template": e.__dict__}, status_code=e.status_code
+                content={"template": e.__dict__}, status_code=get_exception_status_code(e)
             )
         else:
             print(f"An exception occurred during delete_admin_template: {e}")
@@ -187,17 +179,14 @@ async def delete_admin_template(
 async def delete_admin_templates(
     request: Request,
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside delete_admin_templates")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
 
     try:
-        url_base_admin = request.app.state.url_base_admin
+        url_base_admin = session["url_base_admin"]
         response = await delete_templates_admin_ehrbase(request, auth, url_base_admin)
         insertlogline(
             redis_client,
@@ -209,13 +198,13 @@ async def delete_admin_templates(
         )
     except Exception as e:
         logger.error(f"An exception occurred during delete_admin_templates: {e}")
-        if 400 <= e.status_code < 500:
+        if 400 <= get_exception_status_code(e) < 500:
             insertlogline(
                 redis_client,
                 f"Delete admin templates: templates could not be deleted successfully",
             )
             return JSONResponse(
-                content={"template": e.__dict__}, status_code=e.status_code
+                content={"template": e.__dict__}, status_code=get_exception_status_code(e)
             )
         else:
             print(f"An exception occurred during delete_admin_templates: {e}")
@@ -229,18 +218,15 @@ async def delete_admin_ehr(
     request: Request,
     ehrid: UUID,
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside delete_admin_ehr")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
 
     try:
         ehrid = str(ehrid)
-        url_base_admin = request.app.state.url_base_admin
+        url_base_admin = session["url_base_admin"]
         response = await delete_ehr_admin_ehrbase(request, auth, url_base_admin, ehrid)
         insertlogline(
             redis_client,
@@ -253,12 +239,12 @@ async def delete_admin_ehr(
         return JSONResponse(content={"ehr": response["ehr"]}, status_code=200)
     except Exception as e:
         logger.error(f"An exception occurred during delete_ehr: {e}")
-        if 400 <= e.status_code < 500:
+        if 400 <= get_exception_status_code(e) < 500:
             insertlogline(
                 redis_client,
                 f"Delete admin ehr: ehr with {ehrid} could not be deleted successfully",
             )
-            return JSONResponse(content={"ehr": e.__dict__}, status_code=e.status_code)
+            return JSONResponse(content={"ehr": e.__dict__}, status_code=get_exception_status_code(e))
         else:
             print(f"An exception occurred during delete_admin_ehr: {e}")
             raise HTTPException(
@@ -272,14 +258,11 @@ async def delete_admin_query(
     queryname: str = Query(...),
     version: str = Query(...),
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside delete_admin_query")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
     try:
         if version != None:
             AQLVersion(root=version)
@@ -297,7 +280,7 @@ async def delete_admin_query(
             detail="Invalid query name format. Must be like org.ehrbase.local::myquery",
         )
     try:
-        url_base_admin = request.app.state.url_base_admin
+        url_base_admin = session["url_base_admin"]
         response = await delete_query_admin_ehrbase(
             request, auth, url_base_admin, queryname, version
         )
@@ -314,13 +297,13 @@ async def delete_admin_query(
         return JSONResponse(content={"query": response["query"]}, status_code=200)
     except Exception as e:
         logger.error(f"An exception occurred during delete_query: {e}")
-        if 400 <= e.status_code < 500:
+        if 400 <= get_exception_status_code(e) < 500:
             insertlogline(
                 redis_client,
                 f"Delete admin query: query={queryname} version={version} could not be deleted successfully",
             )
             return JSONResponse(
-                content={"query": e.__dict__}, status_code=e.status_code
+                content={"query": e.__dict__}, status_code=get_exception_status_code(e)
             )
         else:
             print(f"An exception occurred during delete_admin_template: {e}")
@@ -335,20 +318,17 @@ async def delete_directory_admin(
     ehrid: UUID,
     directoryid: UUID,
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside delete_directory admin")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
     try:
         logger.debug(f"data={directoryid}")
         logger.debug(f"ehrid={ehrid}")
         ehrid = str(ehrid)
         directoryid = str(directoryid)
-        url_base_admin = request.app.state.url_base_admin
+        url_base_admin = session["url_base_admin"]
         response = await delete_directory_admin_ehrbase(
             request, auth, url_base_admin, ehrid, directoryid
         )
@@ -364,13 +344,13 @@ async def delete_directory_admin(
         return JSONResponse(content={"folder": response["ehr"]}, status_code=200)
     except Exception as e:
         logger.error(f"An exception occurred during delete_directory_admin: {e}")
-        if 400 <= e.status_code < 500:
+        if 400 <= get_exception_status_code(e) < 500:
             insertlogline(
                 redis_client,
                 f"Delete EHR directory: Directory folder for ehr {ehrid} directoryId {directoryid} could not be deleted",
             )
             return JSONResponse(
-                content={"folder": e.__dict__}, status_code=e.status_code
+                content={"folder": e.__dict__}, status_code=get_exception_status_code(e)
             )
         else:
             print(f"An exception occurred during delete_directory_admin: {e}")
@@ -386,19 +366,16 @@ async def delete_admin_composition(
     ehrid: UUID,
     compositionid: UUID,
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside delete_admin_composition")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
 
     try:
         ehrid = str(ehrid)
         compositionid = str(compositionid)
-        url_base_admin = request.app.state.url_base_admin
+        url_base_admin = session["url_base_admin"]
         response = await delete_composition_admin_ehrbase(
             request, auth, url_base_admin, ehrid, compositionid
         )
@@ -419,13 +396,13 @@ async def delete_admin_composition(
         )
     except Exception as e:
         logger.error(f"An exception occurred during delete_composition: {e}")
-        if 400 <= e.status_code < 500:
+        if 400 <= get_exception_status_code(e) < 500:
             insertlogline(
                 redis_client,
                 f"Delete admin composition: composition {compositionid} from ehr {ehrid} could not be deleted successfully",
             )
             return JSONResponse(
-                content={"composition": e.__dict__}, status_code=e.status_code
+                content={"composition": e.__dict__}, status_code=get_exception_status_code(e)
             )
         else:
             print(f"An exception occurred during delete_admin_composition: {e}")
@@ -442,14 +419,11 @@ async def put_admin_contribution(
     ehrid: UUID = Query(...),
     format: str = Query(...),
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside put_admin_contribution")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
     contribution = data.contribution
     format = get_contribution_enum_value(format)
     if format == "xml":
@@ -481,7 +455,7 @@ async def put_admin_contribution(
         )
 
     try:
-        url_base_admin = request.app.state.url_base_admin
+        url_base_admin = session["url_base_admin"]
         ehrid = str(ehrid)
         response = await put_contribution_admin_ehrbase(
             request, auth, url_base_admin, contributionid, ehrid, contribution, format
@@ -497,13 +471,13 @@ async def put_admin_contribution(
         return JSONResponse(content={"contribution": contributiontext}, status_code=200)
     except Exception as e:
         logger.error(f"An exception occurred during put_admin_contribution: {e}")
-        if 400 <= e.status_code < 500:
+        if 400 <= get_exception_status_code(e) < 500:
             insertlogline(
                 redis_client,
                 f"Put admin contribution: contribution {contributionid} could not be updated successfully",
             )
             return JSONResponse(
-                content={"contribution": e.__dict__}, status_code=e.status_code
+                content={"contribution": e.__dict__}, status_code=get_exception_status_code(e)
             )
         else:
             print(f"An exception occurred during put_contribution: {e}")

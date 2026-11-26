@@ -4,7 +4,7 @@ import httpx
 from app.dependencies.redis_dependency import get_redis_client
 from app.backend_redis.myredis import get_redis_status
 import redis
-from app.backend_ehrbase import fetch_get_data
+from app.backend_ehrbase import get_http_timeout, shared_http_client, fetch_get_data
 from app.utils import get_logger
 
 
@@ -12,7 +12,7 @@ from app.utils import get_logger
 async def get_status(request: Request, auth : str,url_status: str):
     logger = get_logger(request)
     logger.debug('inside get_status') 
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         # Retrieve data from EHRBase server
         status = []
         myurl = url_normalize(url_status)

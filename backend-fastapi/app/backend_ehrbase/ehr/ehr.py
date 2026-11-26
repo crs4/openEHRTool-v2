@@ -7,6 +7,10 @@ from app.backend_redis.myredis import get_redis_status
 import redis
 from app.utils import get_logger
 from app.backend_ehrbase import (
+    get_http_timeout,
+    parse_json_response,
+    header_value,
+    shared_http_client,
     fetch_get_data,
     fetch_post_data,
     fetch_put_data,
@@ -20,7 +24,7 @@ async def get_ehr_by_ehrid_ehrbase(
 ):
     logger = get_logger(request)
     logger.debug("inside get_ehr_by_ehrid_ehrbase")
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         myresp = {}
         myurl = url_normalize(url_base + "ehr/" + ehrid)
         headers = {
@@ -30,13 +34,13 @@ async def get_ehr_by_ehrid_ehrbase(
             "Prefer": "return={representation|minimal}",
         }
         response = await fetch_get_data(
-            client=client, url=myurl, headers=headers, timeout=20000
+            client=client, url=myurl, headers=headers, timeout=get_http_timeout(request)
         )
         response.raise_for_status()
         myresp["status_code"] = response.status_code
         if 200 <= response.status_code < 210:
             myresp["status"] = "success"
-            myresp["ehr"] = json.loads(response.text)
+            myresp["ehr"] = parse_json_response(response)
         return myresp
 
 
@@ -45,7 +49,7 @@ async def get_ehr_by_sid_sns_ehrbase(
 ):
     logger = get_logger(request)
     logger.debug("inside get_ehr_by_sid_sns_ehrbase")
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         myurl = url_normalize(url_base + "ehr")
         myresp = {}
         headers = {
@@ -56,13 +60,13 @@ async def get_ehr_by_sid_sns_ehrbase(
         }
         params = {"subject_id": subjectid, "subject_namespace": subjectnamespace}
         response = await fetch_get_data(
-            client=client, url=myurl, headers=headers, params=params, timeout=20000
+            client=client, url=myurl, headers=headers, params=params, timeout=get_http_timeout(request)
         )
         response.raise_for_status()
         myresp["status_code"] = response.status_code
         if 200 <= response.status_code < 210:
             myresp["status"] = "success"
-            myresp["ehr"] = json.loads(response.text)
+            myresp["ehr"] = parse_json_response(response)
             myresp["ehrid"] = myresp["ehr"]["ehr_id"]["value"]
         return myresp
 
@@ -72,7 +76,7 @@ async def post_ehr_by_ehrid_ehrbase(
 ):
     logger = get_logger(request)
     logger.debug("inside post_ehr_by_ehrid_ehrbase")
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         myresp = {}
         headers = {
             "Authorization": auth,
@@ -83,18 +87,18 @@ async def post_ehr_by_ehrid_ehrbase(
         if ehrid:
             myurl = url_normalize(url_base + "ehr/" + ehrid)
             response = await fetch_put_data(
-                client=client, url=myurl, headers=headers, timeout=20000
+                client=client, url=myurl, headers=headers, timeout=get_http_timeout(request)
             )
         else:
             myurl = url_normalize(url_base + "ehr")
             response = await fetch_post_data(
-                client=client, url=myurl, headers=headers, timeout=20000
+                client=client, url=myurl, headers=headers, timeout=get_http_timeout(request)
             )
         response.raise_for_status()
         myresp["status_code"] = response.status_code
         if 200 <= response.status_code < 210:
             myresp["status"] = "success"
-            myresp["ehrid"] = response.headers["ETag"].replace('"', "")
+            myresp["ehrid"] = header_value(response, "ETag").replace('"', "")
             myresp["ehr"] = {"status": myresp["status"], "ehrid": myresp["ehrid"]}
         return myresp
 
@@ -138,7 +142,7 @@ async def post_ehr_by_sid_sns_ehrbase(
     "is_queryable" : true
     }
     """
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         myresp = {}
         headers = {
             "Authorization": auth,
@@ -150,18 +154,18 @@ async def post_ehr_by_sid_sns_ehrbase(
         if ehrid:
             myurl = url_normalize(url_base + "ehr/" + ehrid)
             response = await fetch_put_data(
-                client=client, url=myurl, headers=headers, timeout=20000, data=body
+                client=client, url=myurl, headers=headers, timeout=get_http_timeout(request), data=body
             )
         else:
             myurl = url_normalize(url_base + "ehr")
             response = await fetch_post_data(
-                client=client, url=myurl, headers=headers, timeout=20000, data=body
+                client=client, url=myurl, headers=headers, timeout=get_http_timeout(request), data=body
             )
         response.raise_for_status()
         myresp["status_code"] = response.status_code
         if 200 <= response.status_code < 210:
             myresp["status"] = "success"
-            myresp["ehrid"] = response.headers["ETag"].replace('"', "")
+            myresp["ehrid"] = header_value(response, "ETag").replace('"', "")
             myresp["ehr"] = {"status": myresp["status"], "ehrid": myresp["ehrid"]}
         return myresp
 
@@ -171,7 +175,7 @@ async def post_ehr_by_ehrstatus_ehrbase(
 ):
     logger = get_logger(request)
     logger.debug("inside post_ehr_by_ehrstatus_ehrbase")
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         myresp = {}
         headers = {
             "Authorization": auth,
@@ -181,13 +185,13 @@ async def post_ehr_by_ehrstatus_ehrbase(
         }
         myurl = url_normalize(url_base + "ehr")
         response = await fetch_post_data(
-            client=client, url=myurl, headers=headers, data=ehrstatus, timeout=20000
+            client=client, url=myurl, headers=headers, data=ehrstatus, timeout=get_http_timeout(request)
         )
         response.raise_for_status()
         myresp["status_code"] = response.status_code
         if 200 <= response.status_code < 210:
             myresp["status"] = "success"
-            myresp["ehrid"] = response.headers["ETag"].replace('"', "")
+            myresp["ehrid"] = header_value(response, "ETag").replace('"', "")
             myresp["ehr"] = {"status": myresp["status"], "ehrid": myresp["ehrid"]}
         return myresp
 
@@ -202,7 +206,7 @@ async def put_ehrstatus_ehrbase(
 ):
     logger = get_logger(request)
     logger.debug("inside put_ehrstatus_ehrbase")
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         myresp = {}
         params = {"format": "RAW"}
         headers = {
@@ -219,7 +223,7 @@ async def put_ehrstatus_ehrbase(
             headers=headers,
             data=ehrstatus,
             params=params,
-            timeout=20000,
+            timeout=get_http_timeout(request),
         )
         response.raise_for_status()
         myresp["status_code"] = response.status_code
@@ -243,7 +247,7 @@ async def get_ehrstatus_ehrbase(
 ):
     logger = get_logger(request)
     logger.debug("inside get_ehrstatus_ehrbase")
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         myresp = {}
         myurl = url_normalize(url_base + "ehr/" + ehrid + "/ehr_status")
         params = {}
@@ -258,14 +262,14 @@ async def get_ehrstatus_ehrbase(
         logger.debug("option: %s", option)
         logger.debug("data: %s", data)
         response = await fetch_get_data(
-            client=client, url=myurl, headers=headers, params=params, timeout=20000
+            client=client, url=myurl, headers=headers, params=params, timeout=get_http_timeout(request)
         )
         # logger.debug(f"response.text={response.text}")
         response.raise_for_status()
         myresp["status_code"] = response.status_code
         if 200 <= response.status_code < 210:
             myresp["status"] = "success"
-            myresp["ehrstatus"] = json.loads(response.text)
+            myresp["ehrstatus"] = parse_json_response(response)
         return myresp
 
 
@@ -279,7 +283,7 @@ async def get_ehrstatus_versioned_ehrbase(
 ):
     logger = get_logger(request)
     logger.debug("inside get_ehrstatus_versioned_ehrbase")
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         myresp = {}
         myurl = url_normalize(url_base + "ehr/" + ehrid + "/versioned_ehr_status")
         params = {}
@@ -307,14 +311,14 @@ async def get_ehrstatus_versioned_ehrbase(
         logger.debug("option: %s", option)
         logger.debug("data: %s", data)
         response = await fetch_get_data(
-            client=client, url=myurl, headers=headers, params=params, timeout=20000
+            client=client, url=myurl, headers=headers, params=params, timeout=get_http_timeout(request)
         )
         # logger.debug(f"response.text={response.text}")
         response.raise_for_status()
         myresp["status_code"] = response.status_code
         if 200 <= response.status_code < 210:
             myresp["status"] = "success"
-            myresp["ehrstatus"] = json.loads(response.text)
+            myresp["ehrstatus"] = parse_json_response(response)
         return myresp
 
 
@@ -323,7 +327,7 @@ async def post_directory_ehrbase(
 ):
     logger = get_logger(request)
     logger.debug("inside post_directory_ehrbase")
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         myresp = {}
         headers = {
             "Authorization": auth,
@@ -333,13 +337,13 @@ async def post_directory_ehrbase(
         }
         myurl = url_normalize(url_base + "ehr/" + ehrid + "/directory")
         response = await fetch_post_data(
-            client=client, url=myurl, headers=headers, data=folder, timeout=20000
+            client=client, url=myurl, headers=headers, data=folder, timeout=get_http_timeout(request)
         )
         response.raise_for_status()
         myresp["status_code"] = response.status_code
         if 200 <= response.status_code < 210:
             myresp["status"] = "success"
-            myresp["json"] = json.loads(response.text)
+            myresp["json"] = parse_json_response(response)
         return myresp
 
 
@@ -348,7 +352,7 @@ async def put_directory_ehrbase(
 ):
     logger = get_logger(request)
     logger.debug("inside put_directory_ehrbase")
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         myresp = {}
         headers = {
             "Authorization": auth,
@@ -369,13 +373,13 @@ async def put_directory_ehrbase(
             headers=headers,
             data=folder,
             params=params,
-            timeout=20000,
+            timeout=get_http_timeout(request),
         )
         response.raise_for_status()
         myresp["status_code"] = response.status_code
         if 200 <= response.status_code < 210:
             myresp["status"] = "success"
-            myresp["json"] = json.loads(response.text)
+            myresp["json"] = parse_json_response(response)
         return myresp
 
 
@@ -391,7 +395,7 @@ async def get_directory_ehrbase(
 ):
     logger = get_logger(request)
     logger.debug("inside get_directory_ehrbase")
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         myresp = {}
         myurl = url_normalize(url_base + "ehr/" + ehrid + "/directory")
         params = {}
@@ -420,7 +424,7 @@ async def get_directory_ehrbase(
         logger.debug("option: %s", option)
         logger.debug("data: %s", data)
         response = await fetch_get_data(
-            client=client, url=myurl, headers=headers, params=params, timeout=20000
+            client=client, url=myurl, headers=headers, params=params, timeout=get_http_timeout(request)
         )
         # logger.debug(f"response.text={response.text}")
         response.raise_for_status()
@@ -428,21 +432,15 @@ async def get_directory_ehrbase(
         if 200 <= response.status_code < 210:
             myresp["status"] = "success"
             if format == "xml":
-                xmlstringwithencoding = response.text
-                positionfirstgreaterthan = xmlstringwithencoding.find(">")
-                if (
-                    "encoding"
-                    in xmlstringwithencoding[0 : positionfirstgreaterthan + 1]
-                ):
-                    xmlstring = xmlstringwithencoding[positionfirstgreaterthan + 1 :]
-                else:
-                    xmlstring = xmlstringwithencoding
-                root = etree.fromstring(xmlstring)
+                # bytes input: lxml rejects str bodies that carry an
+                # encoding declaration ("Unicode strings with encoding
+                # declaration are not supported")
+                root = etree.fromstring(response.content)
                 myresp["xml"] = etree.tostring(
                     root, encoding="unicode", method="xml", pretty_print=True
                 )
             elif format == "json":
-                myresp["json"] = json.loads(response.text)
+                myresp["json"] = parse_json_response(response)
         return myresp
 
 
@@ -455,7 +453,7 @@ async def delete_directory_ehrbase(
 ):
     logger = get_logger(request)
     logger.debug("inside delete_directory_ehrbase")
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         myresp = {}
         myurl = url_normalize(url_base + "ehr/" + ehrid + "/directory")
         params = {}
@@ -467,7 +465,7 @@ async def delete_directory_ehrbase(
             "If-Match": versionid,
         }
         response = await fetch_delete_data(
-            client=client, url=myurl, headers=headers, params=params, timeout=20000
+            client=client, url=myurl, headers=headers, params=params, timeout=get_http_timeout(request)
         )
         response.raise_for_status()
         myresp["status_code"] = response.status_code

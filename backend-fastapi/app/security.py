@@ -5,9 +5,12 @@ from fastapi.security import OAuth2PasswordBearer
 from typing import Optional
 
 # Create JWT token
-def create_jwt_token(user_id: str, secret_key: str):
-    expiration_time = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=100000)
-    token = jwt.encode({'user_id': user_id, 'exp': expiration_time}, secret_key, algorithm='HS256')
+def create_jwt_token(user_id: str, secret_key: str, session_id: str | None = None):
+    expiration_time = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=8)
+    payload = {'user_id': user_id, 'exp': expiration_time}
+    if session_id is not None:
+        payload['session_id'] = session_id
+    token = jwt.encode(payload, secret_key, algorithm='HS256')
     return token
 
 # Verify JWT token
@@ -26,5 +29,8 @@ def get_token_from_header(request: Request):
     tokeninauthheader = request.headers.get('Authorization')
     if not tokeninauthheader:
         raise HTTPException(status_code=401, detail="Unauthorized")
-    token = tokeninauthheader.split('Bearer ')[1]
+    scheme, separator, token = tokeninauthheader.partition(' ')
+    token = token.strip()
+    if scheme.lower() != 'bearer' or not separator or not token:
+        raise HTTPException(status_code=401, detail="Unauthorized")
     return token

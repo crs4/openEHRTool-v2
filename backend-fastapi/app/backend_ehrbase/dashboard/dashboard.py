@@ -3,8 +3,23 @@ import httpx
 from fastapi import FastAPI, HTTPException, Depends, Request
 from url_normalize import url_normalize
 import redis
-from app.backend_ehrbase import fetch_get_data, fetch_post_data
+from app.backend_ehrbase import (
+    get_http_timeout,
+    parse_json_response,
+    shared_http_client,
+    fetch_get_data,
+    fetch_post_data,
+)
 from app.utils import get_logger
+
+
+async def _try_fetch(coro):
+    """Run one dashboard sub-request; return None (instead of failing the
+    whole dashboard) when the upstream call errors out."""
+    try:
+        return await coro
+    except HTTPException:
+        return None
 
 
 async def get_dashboard_data_ehrbase(
@@ -13,27 +28,26 @@ async def get_dashboard_data_ehrbase(
     url_base: str,
     url_base_status: str,
     url_base_management: str,
-    app: FastAPI = Depends(),
 ):
     logger = get_logger(request)
     logger.debug("inside get_dashboard data ehrbase")
-    async with httpx.AsyncClient() as client:
-        print("dashboard data")
+    async with shared_http_client(request) as client:
         metrics = {}
         barData = {}
         pieData = {}
         # get metrics: ehrsInUse, ehrsCount, compositionsCount, templatesInUse,templatesCount, aqlsCount
         myurl = url_normalize(url_base + "/definition/query/")
-        print(myurl)
         # aqlsCount
         headers = {"Authorization": auth, "Content-Type": "application/json"}
-        response = await fetch_get_data(client=client, url=myurl, headers=headers)
-        print(response.status_code)
-        if 199 < response.status_code < 210:
-            if "versions" in json.loads(response.text):
-                aqls = json.loads(response.text)["versions"]
+        response = await _try_fetch(
+            fetch_get_data(client=client, url=myurl, headers=headers)
+        )
+        if response is not None and 199 < response.status_code < 210:
+            payload = parse_json_response(response)
+            if "versions" in payload:
+                aqls = payload["versions"]
             else:
-                aqls = json.loads(response.text)
+                aqls = payload
             metrics["aqlsCount"] = len(aqls)
         else:
             metrics["aqlsCount"] = "Unavailable"
@@ -43,11 +57,13 @@ async def get_dashboard_data_ehrbase(
         aqltext = "SELECT e/ehr_id/value FROM EHR e"
         data["q"] = aqltext
         headers = {"Authorization": auth, "Content-Type": "application/json"}
-        response = await fetch_post_data(
-            client=client, url=myurl, headers=headers, data=json.dumps(data)
+        response = await _try_fetch(
+            fetch_post_data(
+                client=client, url=myurl, headers=headers, data=json.dumps(data)
+            )
         )
-        if 199 < response.status_code < 210:
-            ehrs = json.loads(response.text)["rows"]
+        if response is not None and 199 < response.status_code < 210:
+            ehrs = parse_json_response(response)["rows"]
             metrics["ehrsCount"] = len(ehrs)
         else:
             metrics["ehrsCount"] = "Unavailable"
@@ -58,14 +74,16 @@ async def get_dashboard_data_ehrbase(
         aqltext = "SELECT e/ehr_id/value,c/uid/value,c/archetype_details/template_id/value FROM EHR e CONTAINS COMPOSITION c"
         data["q"] = aqltext
         headers = {"Authorization": auth, "Content-Type": "application/json"}
-        response = await fetch_post_data(
-            client=client, url=myurl, headers=headers, data=json.dumps(data)
+        response = await _try_fetch(
+            fetch_post_data(
+                client=client, url=myurl, headers=headers, data=json.dumps(data)
+            )
         )
         ehrs_in_use = set()
         templates_in_use = set()
         compositions = {}
-        if 199 < response.status_code < 210:
-            compositions = json.loads(response.text)["rows"]
+        if response is not None and 199 < response.status_code < 210:
+            compositions = parse_json_response(response)["rows"]
             metrics["compositionsCount"] = len(compositions)
             # compute ehrsInUse,templatesInUse
             ehrs_in_use = set(r[0] for r in compositions)
@@ -81,11 +99,13 @@ async def get_dashboard_data_ehrbase(
         myurl = url_normalize(url_base + "/definition/template/adl1.4")
         params = {"format": "JSON"}
         headers = {"Authorization": auth, "Content-Type": "application/XML"}
-        response = await fetch_get_data(
-            client=client, url=myurl, headers=headers, params=params
+        response = await _try_fetch(
+            fetch_get_data(
+                client=client, url=myurl, headers=headers, params=params
+            )
         )
-        if 199 < response.status_code < 210:
-            templates = json.loads(response.text)
+        if response is not None and 199 < response.status_code < 210:
+            templates = parse_json_response(response)
             metrics["templatesCount"] = len(templates)
         else:
             metrics["templatesCount"] = "Unavailable"
@@ -119,16 +139,18 @@ async def get_dashboard_data_ehrbase(
                 pieData[k] = round((v / total_compositions) * 100, 2)
         # get info
         # info from status
-        myurl = url_normalize(url_base_status)
         headers = {
             "Authorization": auth,
             "Content-Type": "application/json",
             "Accept": "application/json",
         }
-        response = await fetch_get_data(
-            client=client, url=url_base_status, headers=headers
+        response = await _try_fetch(
+            fetch_get_data(client=client, url=url_base_status, headers=headers)
         )
         info = {"status": "Unavailable"}
-        if 199 < response.status_code < 210:
-            info = response.json()
+        if response is not None and 199 < response.status_code < 210:
+            try:
+                info = parse_json_response(response)
+            except HTTPException:
+                info = {"status": "Unavailable"}
         return metrics, barData, pieData, info

@@ -7,6 +7,9 @@ from app.backend_redis.myredis import get_redis_status
 import redis
 from app.utils import get_logger, compareEhrbaseVersions
 from app.backend_ehrbase import (
+    get_http_timeout,
+    parse_json_response,
+    shared_http_client,
     fetch_get_data,
     fetch_post_data,
     fetch_put_data,
@@ -20,7 +23,7 @@ async def delete_templates_admin_ehrbase(
 ):
     logger = get_logger(request)
     logger.debug("inside delete_templates_admin_ehrbase")
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         myresp = {}
         myurl = url_normalize(url_base_admin + "template/all")
         headers = {
@@ -28,14 +31,22 @@ async def delete_templates_admin_ehrbase(
             "Content-Type": "application/json",
         }
         response = await fetch_delete_data(
-            client=client, url=myurl, headers=headers, timeout=20000
+            client=client, url=myurl, headers=headers, timeout=get_http_timeout(request)
         )
         response.raise_for_status()
         myresp["status_code"] = response.status_code
         if 200 <= response.status_code < 210:
             myresp["status"] = "success"
             myresp["templates"] = {"template": "All Templates deleted successfully"}
-            myresp["templates"].update(json.loads(response.text))
+            # EHRBase usually answers 204 No Content: parsing an empty body
+            # would crash a delete that actually succeeded
+            if response.status_code != 204 and response.text:
+                try:
+                    payload = parse_json_response(response)
+                except ValueError:
+                    payload = None
+                if isinstance(payload, dict):
+                    myresp["templates"].update(payload)
         return myresp
 
 
@@ -47,12 +58,12 @@ async def delete_template_admin_ehrbase(
 ):
     logger = get_logger(request)
     logger.debug("inside delete_template_admin_ehrbase")
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         myurl = url_normalize(url_base_admin + "template/" + template_id)
         myresp = {}
         headers = {"Authorization": auth, "Content-Type": "application/json"}
         response = await fetch_delete_data(
-            client=client, url=myurl, headers=headers, timeout=20000
+            client=client, url=myurl, headers=headers, timeout=get_http_timeout(request)
         )
         response.raise_for_status()
         myresp["status_code"] = response.status_code
@@ -61,7 +72,15 @@ async def delete_template_admin_ehrbase(
             myresp["template"] = {
                 "template": f"Template {template_id} deleted successfully."
             }
-            myresp["template"].update(json.loads(response.text))
+            # EHRBase usually answers 204 No Content: parsing an empty body
+            # would crash a delete that actually succeeded
+            if response.status_code != 204 and response.text:
+                try:
+                    payload = parse_json_response(response)
+                except ValueError:
+                    payload = None
+                if isinstance(payload, dict):
+                    myresp["template"].update(payload)
         return myresp
 
 
@@ -70,7 +89,7 @@ async def put_template_admin_ehrbase(
 ):
     logger = get_logger(request)
     logger.debug("inside put_template_admin_ehrbase")
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         myresp = {}
         headers = {
             "Authorization": auth,
@@ -85,7 +104,7 @@ async def put_template_admin_ehrbase(
             headers=headers,
             params=params,
             data=template,
-            timeout=20000,
+            timeout=get_http_timeout(request),
         )
 
         response.raise_for_status()

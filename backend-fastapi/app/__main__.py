@@ -1,8 +1,8 @@
 import uvicorn
-from app.app_factory import create_app
 
 if __name__ == "__main__":
-    app = create_app()
+    # factory=True: uvicorn (and --reload) builds the app itself via create_app;
+    # calling create_app() here too would read config and connect Redis twice.
     uvicorn.run(
         "app.app_factory:create_app",
         host="0.0.0.0",

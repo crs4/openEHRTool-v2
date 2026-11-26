@@ -2,7 +2,7 @@ import base64
 from app.backend_redis.myredis import get_redis_status
 from datetime import datetime
 import asyncio
-from fastapi import Request
+from fastapi import HTTPException, Request
 import json
 from json_tools import diff
 from lxml import etree
@@ -15,7 +15,7 @@ import copy
 
 def getauth(username, password):
     message = username + ":" + password
-    message_bytes = message.encode("ascii")
+    message_bytes = message.encode("utf-8")
     base64_bytes = base64.b64encode(message_bytes)
     base64_message = base64_bytes.decode("ascii")
     auth = "Basic " + base64_message
@@ -24,6 +24,9 @@ def getauth(username, password):
 
 def setEHRbasepaths(input_url):
     """set base paths for EHRBase"""
+    # tolerate a missing trailing slash in the login URL
+    if not input_url.endswith("/"):
+        input_url += "/"
     url_base = input_url + "rest/openehr/v1/"
     url_base_ecis = input_url + "rest/ecis/v1/"
     url_base_admin = input_url + "rest/admin/"
@@ -57,24 +60,31 @@ def get_logger(request: Request):
     return request.app.state.logger
 
 
-class EHRBaseVersion(Exception):
-    def __init__(self, message="Error in parsing ehrbase version"):
-        self.message = message
-        super().__init__(self.message)
+class EHRBaseVersion(HTTPException):
+    def __init__(self, message="Error in parsing ehrbase version", code=400):
+        super().__init__(status_code=code, detail=message)
 
 
 def compareEhrbaseVersions(runningversion, specificversion):
     if runningversion == "latest":
         return 1
-    if not runningversion[-1].isdigit():
-        raise EHRBaseVersion(code=400, message="Error in parsing ehrbase version")
-    rv = runningversion.split(".")
-    sv = specificversion.split(".")
+    if not runningversion or not str(runningversion)[-1:].isdigit():
+        raise EHRBaseVersion(message="Error in parsing ehrbase version")
+    try:
+        rv = [int(part) for part in str(runningversion).split(".")]
+        sv = [int(part) for part in str(specificversion).split(".")]
+    except (TypeError, ValueError):
+        raise EHRBaseVersion(message="Error in parsing ehrbase version") from None
+    # pad the shorter list with zeros: "2.5.0.1" must NOT compare equal to "2.5.0"
+    length = max(len(rv), len(sv))
+    rv += [0] * (length - len(rv))
+    sv += [0] * (length - len(sv))
     for r, s in zip(rv, sv):
-        if int(r) > int(s):
+        if r > s:
             return 1
-        elif int(r) < int(s):
+        elif r < s:
             return 0
+    return 0
 
 
 def composition_check(composition, composition_get, format):
@@ -174,20 +184,21 @@ def analyze_comparison(comparison_results, format):
 def analyze_comparison_xml(comparison_results):
     ndifferences = 0
     for l in comparison_results:
-        if "hunk" not in l[0]:
+        if not l or "hunk" not in l[0]:
             continue
-        else:
-            if "<uid" in l[1]:  # uid
-                continue
-            elif "<value>" in l[1]:
-                text1 = l[1].split("<value>")[1].split("</value>")[0]
-                if text1.startswith("P"):
-                    text2 = l[2].split("<value>")[1].split("</value>")[0]
-                    if convert_duration_to_days(text1) == convert_duration_to_days(
-                        text2
-                    ):
-                        continue
-                ndifferences += 1
+        if len(l) < 3:
+            continue
+        if "<uid" in l[1]:  # uid
+            continue
+        if "<value>" in l[1]:
+            text1 = l[1].split("<value>")[1].split("</value>")[0]
+            if text1.startswith("P"):
+                text2 = l[2].split("<value>")[1].split("</value>")[0]
+                if convert_duration_to_days(text1) == convert_duration_to_days(
+                    text2
+                ):
+                    continue
+            ndifferences += 1
     return ndifferences
 
 
@@ -211,14 +222,10 @@ def analyze_comparison_json(comparison_results: list) -> int:
                 print(
                     f"difference replace:{l['replace']} value={l['value']} prev={l['prev']}"
                 )
-            elif (
-                l["value"].startswith("P")
-                and l["value"].endswith("D")
-                and l["prev"].endswith("W")
-            ):
-                daysvalue = int(l["value"][1:-1])
-                daysprev = int(l["prev"][1:-1])
-                if daysvalue == daysprev:
+            elif l["value"].startswith("P") and l["prev"].startswith("P"):
+                daysvalue = duration_to_days(l["value"])
+                daysprev = duration_to_days(l["prev"])
+                if daysvalue is not None and daysvalue == daysprev:
                     continue
                 ndifferences += 1
                 print(
@@ -230,6 +237,25 @@ def analyze_comparison_json(comparison_results: list) -> int:
                     f"difference replace:{l['replace']} value={l['value']} prev={l['prev']}"
                 )
     return ndifferences
+
+
+def duration_to_days(duration_string):
+    """Converte una durata ISO 8601 semplificata in giorni.
+
+    Supporta solo giorni (D), settimane (W) e anni (Y). Per valori non
+    supportati (mesi, ore, formato libero) restituisce None, così i chiamanti
+    possono trattarli come non confrontabili.
+    """
+    if not isinstance(duration_string, str) or len(duration_string) < 3:
+        return None
+    if not duration_string.startswith("P"):
+        return None
+    if duration_string[-1] not in ("D", "W", "Y"):
+        return None
+    body = duration_string[1:-1]
+    if not body.isdigit():
+        return None
+    return convert_duration_to_days(duration_string)
 
 
 def convert_duration_to_days(duration_string):
@@ -245,12 +271,29 @@ def convert_duration_to_days(duration_string):
         return -1
 
 
+def get_exception_status_code(exception, default: int = 500) -> int:
+    """Restituisce lo status code di un'eccezione, con fallback per quelle generiche."""
+    status_code = getattr(exception, "status_code", None)
+    if isinstance(status_code, int):
+        return status_code
+    return default
+
+
+def _log_line_segment(line, index=2):
+    """Colon-separated segment of a log line, "" when the line is malformed
+    (a malformed line must not crash the whole log endpoint)."""
+    parts = line.split(":")
+    if len(parts) <= index:
+        return ""
+    return parts[index]
+
+
 def filter_methods(dvalues, methodType):
     if methodType == "All":
         return dvalues
     else:
         results = []
-        dvaluesuntilcolon = [d.split(":")[2] for d in dvalues]
+        dvaluesuntilcolon = [_log_line_segment(d) for d in dvalues]
         for i, d in enumerate(dvaluesuntilcolon):
             if methodType in d:
                 results.append(dvalues[i])
@@ -263,7 +306,7 @@ def filter_type(dvalues, onwhat):
     else:
         results = []
         onwhat = onwhat.lower()
-        dvaluesuntilcolon = [d.split(":")[2] for d in dvalues]
+        dvaluesuntilcolon = [_log_line_segment(d) for d in dvalues]
         for i, d in enumerate(dvaluesuntilcolon):
             if onwhat in d.lower():
                 results.append(dvalues[i])
@@ -271,78 +314,82 @@ def filter_type(dvalues, onwhat):
 
 
 def filter_outcome(dvalues, outcome):
-    if outcome == "All":
+    outcome_normalized = outcome.strip().lower()
+    if outcome_normalized == "all":
         return dvalues
-    else:
-        success = []
-        failure = []
-        dvaluesuntilcolon = [d.split(":")[2] for d in dvalues]
-        results = []
-        for i, d in enumerate(dvaluesuntilcolon):
-            if "template" in d:
-                if "could not" in dvalues[i]:
-                    failure.append(dvalues[i])
-                else:
-                    success.append(dvalues[i])
-            elif "query" in d:
-                if "could not" in dvalues[i] or "unsuccessfully" in dvalues[i]:
-                    failure.append(dvalues[i])
-                else:
-                    success.append(dvalues[i])
-            elif "composition" in d:
-                if "could not" in dvalues[i]:
-                    failure.append(dvalues[i])
-                else:
-                    success.append(dvalues[i])
-            elif "ehrstatus" in d:
-                if "could not" in dvalues[i]:
-                    failure.append(dvalues[i])
-                else:
-                    success.append(dvalues[i])
-            elif "directory" in d:
-                if "could not" in dvalues[i]:
-                    failure.append(dvalues[i])
-                else:
-                    success.append(dvalues[i])
-            elif "EHR" in d:
-                if "could not" in dvalues[i]:
-                    failure.append(dvalues[i])
-                else:
-                    success.append(dvalues[i])
-            elif "contribution" in d:
-                if "could not" in dvalues[i]:
-                    failure.append(dvalues[i])
-                else:
-                    success.append(dvalues[i])
-            elif "form" in d:
-                if "could not" in dvalues[i]:
-                    failure.append(dvalues[i])
-                else:
-                    success.append(dvalues[i])
-            elif "logged in" in d:
-                if "Unsuccessfully" in dvalues[i]:
-                    failure.append(dvalues[i])
-                else:
-                    success.append(dvalues[i])
+    if outcome_normalized not in ("success", "failure"):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid outcome {outcome!r}: allowed values are All, Success, Failure",
+        )
+    success = []
+    failure = []
+    dvaluesuntilcolon = [_log_line_segment(d) for d in dvalues]
+    for i, d in enumerate(dvaluesuntilcolon):
+        if "template" in d:
+            if "could not" in dvalues[i]:
+                failure.append(dvalues[i])
+            else:
+                success.append(dvalues[i])
+        elif "query" in d:
+            if "could not" in dvalues[i] or "unsuccessfully" in dvalues[i]:
+                failure.append(dvalues[i])
+            else:
+                success.append(dvalues[i])
+        elif "composition" in d:
+            if "could not" in dvalues[i]:
+                failure.append(dvalues[i])
+            else:
+                success.append(dvalues[i])
+        elif "ehrstatus" in d:
+            if "could not" in dvalues[i]:
+                failure.append(dvalues[i])
+            else:
+                success.append(dvalues[i])
+        elif "directory" in d:
+            if "could not" in dvalues[i]:
+                failure.append(dvalues[i])
+            else:
+                success.append(dvalues[i])
+        elif "EHR" in d:
+            if "could not" in dvalues[i]:
+                failure.append(dvalues[i])
+            else:
+                success.append(dvalues[i])
+        elif "contribution" in d:
+            if "could not" in dvalues[i]:
+                failure.append(dvalues[i])
+            else:
+                success.append(dvalues[i])
+        elif "form" in d:
+            if "could not" in dvalues[i]:
+                failure.append(dvalues[i])
+            else:
+                success.append(dvalues[i])
+        elif "logged in" in d:
+            if "Unsuccessfully" in dvalues[i]:
+                failure.append(dvalues[i])
+            else:
+                success.append(dvalues[i])
 
-        if outcome == "Success":
-            return success
-        elif outcome == "Failure":
-            return failure
+    if outcome_normalized == "success":
+        return success
+    return failure
 
 
 def filter_order(dvalues, order):
     time_format = "%Y/%m/%d-%H:%M:%S"
-    if order == "oldest":  # oldest first = ascending
-        sorted_oldest = sorted(
-            dvalues, key=lambda x: datetime.strptime(x[:19], time_format)
-        )
-        return sorted_oldest
-    elif order == "newest":  # newest first=descending
-        sorted_newest = sorted(
+    order_normalized = order.strip().lower()
+    if order_normalized == "oldest":  # oldest first = ascending
+        return sorted(dvalues, key=lambda x: datetime.strptime(x[:19], time_format))
+    elif order_normalized == "newest":  # newest first = descending
+        return sorted(
             dvalues, key=lambda x: datetime.strptime(x[:19], time_format), reverse=True
         )
-        return sorted_newest
+    raise HTTPException(
+        status_code=400,
+        detail=f"Invalid order {order!r}: allowed values are oldest, newest",
+    )
 
 
 def is_input_safe(user_input):
@@ -384,52 +431,120 @@ def findexprandtokens(custom_search):
     return python_expr, tokens
 
 
-def evaluate_custom_search(python_expr, tokens, test_string):
-    pe = copy.deepcopy(python_expr)
-    test_string_split = test_string.split()
-    otr = ["and", "or", "not", "(", ")"]
-    test_string_corrected = [word for word in test_string_split if word not in otr]
-    context = {token: (token in test_string_corrected) for token in tokens}
-    wordsinstring = [word for word in test_string.split()]
-    # Sostituisci i token con True/False dal context
-    for token in tokens:
-        if "*" in token:
-            print(f"Checking for token: {token}")
-            print(f"words in string: {wordsinstring}")
-            if token.startswith("*") and token.endswith("*"):
-                for word in wordsinstring:
-                    if token[1:-1] in word:
-                        pe = pe.replace(token, f"True")
-                        break
-                pe = pe.replace(token, f"False")
-            elif token.startswith("*"):
-                for word in wordsinstring:
-                    if word.endswith(token[1:]):
-                        pe = pe.replace(token, f"True")
-                        break
-                pe = pe.replace(token, f"False")
-            elif token.endswith("*"):
-                for word in wordsinstring:
-                    if word.startswith(token[:-1]):
-                        pe = pe.replace(token, f"True")
-                        break
-                pe = pe.replace(token, f"False")
-            else:
-                pe = pe.replace(token, f"False")
+# -- custom search: safe parser (no eval of user input) --------------------
+
+SEARCH_OPERATORS = ("and", "or", "not")
+
+
+def _tokenize_search_expression(expression):
+    tokens = []
+    current = ""
+    for char in expression:
+        if char in "()":
+            if current:
+                tokens.append(current)
+                current = ""
+            tokens.append(char)
+        elif char.isspace():
+            if current:
+                tokens.append(current)
+                current = ""
         else:
-            pe = pe.replace(token, f"context['{token}']")
-    return eval(pe, {"context": context})
+            current += char
+    if current:
+        tokens.append(current)
+    return tokens
+
+
+def _parse_search_or(tokens, pos):
+    node, pos = _parse_search_and(tokens, pos)
+    while pos < len(tokens) and tokens[pos].lower() == "or":
+        right, pos = _parse_search_and(tokens, pos + 1)
+        node = ("or", node, right)
+    return node, pos
+
+
+def _parse_search_and(tokens, pos):
+    node, pos = _parse_search_not(tokens, pos)
+    while pos < len(tokens) and tokens[pos].lower() == "and":
+        right, pos = _parse_search_not(tokens, pos + 1)
+        node = ("and", node, right)
+    return node, pos
+
+
+def _parse_search_not(tokens, pos):
+    if pos < len(tokens) and tokens[pos].lower() == "not":
+        node, pos = _parse_search_not(tokens, pos + 1)
+        return ("not", node), pos
+    if pos >= len(tokens):
+        raise ValueError("unexpected end of search expression")
+    if tokens[pos] == "(":
+        node, pos = _parse_search_or(tokens, pos + 1)
+        if pos >= len(tokens) or tokens[pos] != ")":
+            raise ValueError("missing closing parenthesis in search expression")
+        return node, pos + 1
+    term = tokens[pos]
+    if term.lower() in SEARCH_OPERATORS or term in "()":
+        raise ValueError(f"unexpected token {term!r} in search expression")
+    return ("term", term), pos + 1
+
+
+def parse_search_expression(custom_search):
+    """Parse a custom search into a small AST (no eval involved).
+
+    Grammar: or := and ('or' and)* ; and := not ('and' not)* ;
+    not := 'not' not | '(' or ')' | term.
+    """
+    tokens = _tokenize_search_expression(custom_search)
+    if not tokens:
+        raise ValueError("empty search expression")
+    node, pos = _parse_search_or(tokens, 0)
+    if pos != len(tokens):
+        raise ValueError("unbalanced search expression")
+    return node
+
+
+def _search_terms(node):
+    if node[0] == "term":
+        return {node[1]}
+    if node[0] == "not":
+        return _search_terms(node[1])
+    return _search_terms(node[1]) | _search_terms(node[2])
+
+
+def evaluate_custom_search(node, test_string):
+    """Evaluate a parsed search AST against a log line."""
+    kind = node[0]
+    if kind == "not":
+        return not evaluate_custom_search(node[1], test_string)
+    if kind == "and":
+        return evaluate_custom_search(node[1], test_string) and evaluate_custom_search(
+            node[2], test_string
+        )
+    if kind == "or":
+        return evaluate_custom_search(node[1], test_string) or evaluate_custom_search(
+            node[2], test_string
+        )
+    term = node[1]
+    words = [word for word in test_string.split() if word.lower() not in SEARCH_OPERATORS]
+    if "*" in term:
+        if term.startswith("*") and term.endswith("*") and len(term) > 2:
+            return any(term[1:-1] in word for word in words)
+        if term.startswith("*"):
+            return any(word.endswith(term[1:]) for word in words)
+        if term.endswith("*"):
+            return any(word.startswith(term[:-1]) for word in words)
+        return False
+    return term in words
 
 
 def filter_customsearch(dvalues, customsearch):
     if not customsearch:
         return dvalues
-    if not is_input_safe(customsearch):
-        return dvalues
-    else:
-        python_expr, tokens = findexprandtokens(customsearch)
-        results = []
-        for d in dvalues:
-            if evaluate_custom_search(python_expr, tokens, d):
-                results.append(d)
-        return results
+    try:
+        ast = parse_search_expression(customsearch)
+    except ValueError as e:
+        raise HTTPException(
+            status_code=400, detail=f"Invalid search expression: {e}"
+        ) from e
+    return [d for d in dvalues if evaluate_custom_search(ast, d)]

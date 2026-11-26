@@ -1,0 +1,10 @@
+# Test image: runs the backend unit + integration suite.
+# Build and run from the backend-fastapi directory:
+#   docker build -t openehrtool-backend-test -f Dockerfile.test .
+#   docker run --rm openehrtool-backend-test
+FROM python:3.11-slim
+WORKDIR /app
+COPY requirements.txt requirements-test.txt ./
+RUN pip install --no-cache-dir -r requirements.txt -r requirements-test.txt
+COPY . .
+CMD ["python", "-m", "pytest", "tests", "-q"]

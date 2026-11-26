@@ -1,0 +1,5 @@
+# Artefatti generati dall'esecuzione dei test backend
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/

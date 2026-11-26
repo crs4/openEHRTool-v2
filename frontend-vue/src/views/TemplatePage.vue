@@ -181,6 +181,7 @@ import { defineComponent } from "vue";
 import axios from 'axios';  // Import axios for making HTTP requests
 import Circle4Spinner from '@/components/ui/Circle4Spinner.vue';
 import { BACKEND_HOST } from '@/config';
+import { clearAuth } from '@/auth';
 
 
 
@@ -236,7 +237,7 @@ export default defineComponent({
       templateNames: [],
       templates: [],
       isLoadingTemplateNames: false,
-      // selectedMethodIndex: null,
+      selectedMethodIndex: null,
     };
   },
   computed: {
@@ -261,21 +262,14 @@ export default defineComponent({
   mounted() {
     // Fetch data when the component is first mounted
     this.fetchEHRdata();
-    this.fetchTemplateData();
+    this.fetchTemplateData().catch(() => {});
     this.fetchCompositionData();
     this.fetchAQLData();
     this.currentMethods = this.getMethodsForTemplate();
   },
   watch: {
-    '$route'() {
-      // Fetch data when the route changes
-      this.fetchEHRdata();
-      this.fetchTemplateData();
-      this.fetchCompositionData();
-      this.fetchAQLData();
-    },
     methodType() {
-      // this.selectedMethodIndex=null;
+      this.selectedMethodIndex = null;
       this.selectedMethod = null;
     },
     onwhat() {
@@ -320,7 +314,7 @@ export default defineComponent({
       console.log("index", index)
       console.log("index2", index2)
       this.selectedMethod = index;
-      // this.selectedMethodIndex = index;
+      this.selectedMethodIndex = index;
       this.methodActions = this.getActionsForMethod(index2);
       this.currentParams = this.getParamsForMethod(index2);
       this.currentRadioParams = this.getRadioParamsForMethod(index2);
@@ -331,7 +325,7 @@ export default defineComponent({
       console.log('labelFile', this.labelFile);
       this.results = null; // Reset results
       if (index2 === 1) {
-        this.fetchTemplateNames();
+        this.fetchTemplateNames().catch(() => {});
       }
     },
     getMethodsForTemplate() {
@@ -505,31 +499,36 @@ export default defineComponent({
     },
     logout() {
       this.isUserInfoVisible = false;
-      localStorage.removeItem("authToken"); // Remove stored token
-      localStorage.removeItem("username"); // Remove stored username
-      localStorage.removeItem("isAuthenticated"); // Remove authentication flag
-      localStorage.clear(); // Clear local storage
-      sessionStorage.clear(); // Clear session storage
+      // Invalidate the backend session (fire and forget)
+      const token = localStorage.getItem("authToken");
+      if (token) {
+        try {
+          const req = axios.post(`http://${BACKEND_HOST}/auth/logout`, null, {
+            headers: { 'Authorization': `Bearer ${token}` },
+          });
+          if (req && typeof req.catch === 'function') {
+            req.catch(() => {});
+          }
+        } catch (error) {
+          // ignore: the local cleanup below is what matters
+        }
+      }
+      clearAuth(); // Remove token, username and authentication flag
       this.$router.push("/login"); // Redirect to login page
     },
     //for template list and get
     async fetchTemplateNames() {
+      if (!localStorage.getItem("authToken")) {
+        return;
+      }
       try {
         console.log('fetchTemplateNames called');
         this.isLoadingTemplateNames = true;
         this.templateNames = [];
         const response = await axios.get(`http://${BACKEND_HOST}/template/templates`,
-          { method: 'GET', headers: { 'Authorization': `Bearer ${localStorage.getItem("authToken")}` }, },
-          { timeout: 2000000 });
-        this.isLoadingTemplateNames = false;
-        if (response.status === 401) {
-          console.error("Unauthorized access. Please login again.");
-          this.logout();
-          return
-        }
+          { method: 'GET', headers: { 'Authorization': `Bearer ${localStorage.getItem("authToken")}` }, timeout: 2000000 });
         if (response.status != 200) {
-          console.error("Error fetching templates list:", response);
-          return;
+          throw new Error(`Request failed with status ${response.status}`);
         }
         // Assuming the backend returns data in this structure
         console.log(response)
@@ -542,35 +541,26 @@ export default defineComponent({
 
       } catch (error) {
         console.error("Error fetching templates:", error);
-        if (error?.response?.status) {
-          if (error.response.status === 401) {
-            console.error("Unauthorized access. Please login again.");
-            this.logout();
-            return
-          }
-        }
+        throw error;
       }
       finally {
         this.isLoadingNames = false;
+        this.isLoadingTemplateNames = false;
       }
 
       return this.templates;
     },
     //for ehr info modal
     async fetchEHRdata() {
+      if (!localStorage.getItem("authToken")) {
+        return;
+      }
       try {
         this.isLoadingEHR = true;
         const response = await axios.get(`http://${BACKEND_HOST}/rsidebar/ehrs`,
-          { method: 'GET', headers: { 'Authorization': `Bearer ${localStorage.getItem("authToken")}` }, },
-          { timeout: 2000000 });
-        if (response.status === 401) {
-          console.error("Unauthorized access. Please login again.");
-          this.logout();
-          return
-        }
+          { method: 'GET', headers: { 'Authorization': `Bearer ${localStorage.getItem("authToken")}` }, timeout: 2000000 });
         if (response.status != 200) {
-          console.error("Error fetching data:", response);
-          return;
+          throw new Error(`Request failed with status ${response.status}`);
         }
         console.log(response)
         const ehrData = response.data.ehrs;
@@ -598,26 +588,26 @@ export default defineComponent({
     async openEHRInfo() {
       this.toggleEHRInfoModal()
       //this.isEHRInfoVisible = true;
-      this.ehrData = await this.fetchEHRdata();
+      try {
+        this.ehrData = await this.fetchEHRdata();
+      } catch (error) {
+        console.error("Error loading ehrData:", error);
+      }
     },
     closeEHRInfo() {
       this.isEHRInfoVisible = false;
     },
     //for template info modal
     async fetchTemplateData() {
+      if (!localStorage.getItem("authToken")) {
+        return;
+      }
       try {
         this.isLoadingTemplate = true;
         const response = await axios.get(`http://${BACKEND_HOST}/rsidebar/templates`,
-          { method: 'GET', headers: { 'Authorization': `Bearer ${localStorage.getItem("authToken")}` }, },
-          { timeout: 2000000 });
-        if (response.status === 401) {
-          console.error("Unauthorized access. Please login again.");
-          this.logout();
-          return
-        }
+          { method: 'GET', headers: { 'Authorization': `Bearer ${localStorage.getItem("authToken")}` }, timeout: 2000000 });
         if (response.status != 200) {
-          console.error("Error fetching templates:", response);
-          return;
+          throw new Error(`Request failed with status ${response.status}`);
         }
         // Assuming the backend returns data in this structure
         console.log(response)
@@ -626,13 +616,7 @@ export default defineComponent({
         console.log('this.templateData', this.templateData);
       } catch (error) {
         console.error("Error fetching templates:", error);
-        if (error?.response?.status) {
-          if (error.response.status === 401) {
-            console.error("Unauthorized access. Please login again.");
-            this.logout();
-            return
-          }
-        }
+        throw error;
       }
       finally {
         this.isLoadingTemplate = false;
@@ -645,7 +629,11 @@ export default defineComponent({
     async openTemplateInfo() {
       this.toggleTemplateInfoModal()
       //this.isTemplateInfoVisible = true;
-      this.templateData = await this.fetchTemplateData();
+      try {
+        this.templateData = await this.fetchTemplateData();
+      } catch (error) {
+        console.error("Error loading templateData:", error);
+      }
     },
     closeTemplateInfo() {
       this.isTemplateInfoVisible = false;
@@ -657,19 +645,15 @@ export default defineComponent({
 
     // Fetch composition data here
     async fetchCompositionData() {
+      if (!localStorage.getItem("authToken")) {
+        return;
+      }
       try {
         this.isLoadingComposition = true;
         const response = await axios.get(`http://${BACKEND_HOST}/rsidebar/compositions`,
-          { method: 'GET', headers: { 'Authorization': `Bearer ${localStorage.getItem("authToken")}` }, },
-          { timeout: 2000000 });
-        if (response.status === 401) {
-          console.error("Unauthorized access. Please login again.");
-          this.logout();
-          return
-        }
+          { method: 'GET', headers: { 'Authorization': `Bearer ${localStorage.getItem("authToken")}` }, timeout: 2000000 });
         if (response.status != 200) {
-          console.error("Error fetching compositions:", response);
-          return;
+          throw new Error(`Request failed with status ${response.status}`);
         }
         console.log(response)
         const compositionData = response.data.compositions;
@@ -693,7 +677,11 @@ export default defineComponent({
     async openCompositionInfo() {
       this.toggleCompositionInfoModal()
       //this.isCompositionInfoVisible = true;
-      this.compositionData = await this.fetchCompositionData();
+      try {
+        this.compositionData = await this.fetchCompositionData();
+      } catch (error) {
+        console.error("Error loading compositionData:", error);
+      }
     },
     closeCompositionInfo() {
       this.isCompositionInfoVisible = false;
@@ -703,20 +691,16 @@ export default defineComponent({
       this.isAQLInfoVisible = !this.isAQLInfoVisible;
     },
     async fetchAQLData() {
+      if (!localStorage.getItem("authToken")) {
+        return;
+      }
       // Fetch AQL data here
       try {
         this.isLoadingAQL = true;
         const response = await axios.get(`http://${BACKEND_HOST}/rsidebar/queries`,
-          { method: 'GET', headers: { 'Authorization': `Bearer ${localStorage.getItem("authToken")}` }, },
-          { timeout: 2000000 });
-        if (response.status === 401) {
-          console.error("Unauthorized access. Please login again.");
-          this.logout();
-          return
-        }
+          { method: 'GET', headers: { 'Authorization': `Bearer ${localStorage.getItem("authToken")}` }, timeout: 2000000 });
         if (response.status != 200) {
-          console.error("Error fetching queries:", response);
-          return;
+          throw new Error(`Request failed with status ${response.status}`);
         }
         const aqlData = response.data.queries;
         this.aqlData = aqlData;
@@ -750,7 +734,11 @@ export default defineComponent({
     async openAQLInfo() {
       this.toggleAQLInfoModal()
       //this.isAQLInfoVisible = true;
-      this.aqlData = await this.fetchAQLData();
+      try {
+        this.aqlData = await this.fetchAQLData();
+      } catch (error) {
+        console.error("Error loading aqlData:", error);
+      }
     },
     closeAQLInfo() {
       this.isAQLInfoVisible = false;
@@ -795,27 +783,15 @@ export default defineComponent({
             timeout: 2000000
           });
         this.isLoading = false;
-        if (response.status === 401) {
-          console.error("Unauthorized access. Please login again.");
-          this.logout();
-          return
-        }
         if (response.status != 200) {
-          console.error("Error fetching templates list:", response);
-          return;
+          throw new Error(`Request failed with status ${response.status}`);
         }
         this.resultsOK = true;
         return response.data.template;
 
       } catch (error) {
         console.error("Error fetching template", error);
-        if (error?.response?.status) {
-          if (error.response.status === 401) {
-            console.error("Unauthorized access. Please login again.");
-            this.logout();
-            return
-          }
-        }
+        throw error;
       }
       finally {
         this.isLoading = false;
@@ -850,7 +826,7 @@ export default defineComponent({
             this.logout();
             return
           }
-          if (402 <= error.response.status <= 500) {
+          if (error.response.status >= 402 && error.response.status <= 500) {
             return error.response.data;
           }
 

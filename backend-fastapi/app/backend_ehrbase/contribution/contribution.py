@@ -7,6 +7,10 @@ from app.backend_redis.myredis import get_redis_status
 import redis
 from app.utils import get_logger
 from app.backend_ehrbase import (
+    get_http_timeout,
+    parse_json_response,
+    header_after,
+    shared_http_client,
     fetch_get_data,
     fetch_post_data,
     fetch_put_data,
@@ -32,7 +36,7 @@ async def post_contribution_ehrbase(
 ):
     logger = get_logger(request)
     logger.debug("inside post_contribution_ehrbase")
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         myresp = {}
         headers = {
             "Authorization": auth,
@@ -56,15 +60,13 @@ async def post_contribution_ehrbase(
             headers=headers,
             data=contribution,
             params=params,
-            timeout=20000,
+            timeout=get_http_timeout(request),
         )
         response.raise_for_status()
         myresp["status_code"] = response.status_code
         if 200 <= response.status_code < 210:
             myresp["status"] = "success"
-            myresp["contributionid"] = response.headers["Location"].split(
-                "contribution/"
-            )[1]
+            myresp["contributionid"] = header_after(response, "Location", "contribution/")
             myresp["contribution"] = {
                 "status": myresp["status"],
                 "contributionid": myresp["contributionid"],
@@ -82,7 +84,7 @@ async def get_contribution_ehrbase(
 ):
     logger = get_logger(request)
     logger.debug("inside get_contribution_ehrbase")
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         myresp = {}
         headers = {
             "Authorization": auth,
@@ -107,7 +109,7 @@ async def get_contribution_ehrbase(
             url=myurl,
             headers=headers,
             params=params,
-            timeout=20000,
+            timeout=get_http_timeout(request),
         )
         response.raise_for_status()
         myresp["status_code"] = response.status_code
@@ -115,12 +117,12 @@ async def get_contribution_ehrbase(
             myresp["status"] = "success"
             contribution = ""
             if format == "xml":
-                root = etree.fromstring(response.text)
+                root = etree.fromstring(response.content)
                 contribution = etree.tostring(
                     root, encoding="unicode", method="xml", pretty_print=True
                 )
             elif format == "json":
-                contribution = json.loads(response.text)
+                contribution = parse_json_response(response)
             else:
                 logger.error(f"Invalid enum value: {format}")
                 raise HTTPException(

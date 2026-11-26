@@ -1,0 +1,87 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { mount } from '@vue/test-utils';
+import axios from 'axios';
+import Login from '@/views/Login.vue';
+import { makeRouter, blankRoutes, resetStorage, flush, httpError } from '../support';
+
+vi.mock('axios');
+
+function makeWrapper() {
+  const router = makeRouter([
+    ...blankRoutes(['/home', '/login']),
+    { path: '/', redirect: '/login' },
+  ]);
+  const wrapper = mount(Login, { global: { plugins: [router] } });
+  return { wrapper, router };
+}
+
+describe('Login (unit)', () => {
+  beforeEach(() => {
+    resetStorage();
+    vi.resetModules();
+    axios.post = vi.fn();
+  });
+
+  it('invia username, password e url a /auth/login', async () => {
+    axios.post.mockResolvedValue({ status: 200, data: { token: 'tok-1' } });
+    const { wrapper } = makeWrapper();
+    wrapper.vm.username = 'tester';
+    wrapper.vm.password = 'secret';
+    wrapper.vm.url = 'http://ehrbase:8080/ehrbase/';
+    await wrapper.vm.handleLogin();
+    await flush();
+
+    expect(axios.post).toHaveBeenCalledTimes(1);
+    const [url, payload] = axios.post.mock.calls[0];
+    expect(url).toBe('http://localhost:5000/auth/login');
+    expect(payload).toEqual({
+      username: 'tester',
+      password: 'secret',
+      url: 'http://ehrbase:8080/ehrbase/',
+    });
+  });
+
+  it('login riuscito salva token e utente e va a /home', async () => {
+    axios.post.mockResolvedValue({ status: 200, data: { token: 'tok-1' } });
+    const { wrapper, router } = makeWrapper();
+    wrapper.vm.username = 'tester';
+    wrapper.vm.password = 'secret';
+    wrapper.vm.url = 'http://ehrbase:8080/ehrbase/';
+    await wrapper.vm.handleLogin();
+    await flush();
+    await router.isReady();
+
+    expect(localStorage.getItem('authToken')).toBe('tok-1');
+    expect(localStorage.getItem('username')).toBe('tester');
+    expect(router.currentRoute.value.path).toBe('/home');
+  });
+
+  it('login fallito mostra un messaggio d’errore e non salva nulla', async () => {
+    axios.post.mockRejectedValue(httpError(401, { detail: 'Invalid credentials' }));
+    const { wrapper, router } = makeWrapper();
+    wrapper.vm.username = 'tester';
+    wrapper.vm.password = 'wrong';
+    wrapper.vm.url = 'http://ehrbase:8080/ehrbase/';
+    await wrapper.vm.handleLogin();
+    await flush();
+    await router.isReady();
+
+    expect(wrapper.vm.errorMessage).toContain('Invalid credentials');
+    expect(localStorage.getItem('authToken')).toBeNull();
+    expect(router.currentRoute.value.path).not.toBe('/home');
+  });
+
+  it('risposta 200 senza token non effettua il redirect', async () => {
+    axios.post.mockResolvedValue({ status: 200, data: {} });
+    const { wrapper, router } = makeWrapper();
+    wrapper.vm.username = 'tester';
+    wrapper.vm.password = 'secret';
+    wrapper.vm.url = 'http://ehrbase:8080/ehrbase/';
+    await wrapper.vm.handleLogin();
+    await flush();
+    await router.isReady();
+
+    expect(localStorage.getItem('authToken')).toBeNull();
+    expect(router.currentRoute.value.path).not.toBe('/home');
+  });
+});

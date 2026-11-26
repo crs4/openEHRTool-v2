@@ -31,7 +31,7 @@ export default {
       required: true,
     },
     aqlData: {
-      type: Object,
+      type: Array,
       required: true,
     },
   },

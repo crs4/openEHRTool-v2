@@ -1,8 +1,8 @@
 from fastapi import APIRouter, HTTPException, Request, Depends, Query
-from app.security import verify_jwt_token, get_token_from_header
 from uuid import UUID
 from app.utils import get_logger
 from app.utils import insertlogline
+from app.utils import get_exception_status_code
 from fastapi.responses import JSONResponse
 from app.backend_ehrbase.ehr.ehr import (
     get_ehr_by_ehrid_ehrbase,
@@ -20,6 +20,7 @@ from app.backend_ehrbase.ehr.ehr import (
 )
 import redis
 from app.dependencies.redis_dependency import get_redis_client
+from app.dependencies.session_dependency import require_session as get_session_dep
 from typing import Optional
 import json
 from app.models.ehr.ehr import (
@@ -40,17 +41,14 @@ async def get_ehr_by_ehrid(
     request: Request,
     ehrid: UUID,
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside get_ehr_by_ehrid")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
     try:
         ehrid = str(ehrid)
-        url_base = request.app.state.url_base
+        url_base = session["url_base"]
         response = await get_ehr_by_ehrid_ehrbase(request, auth, url_base, ehrid)
         insertlogline(
             redis_client, "Get EHR by ehrid: ehr " + ehrid + " retrieved successfully"
@@ -58,12 +56,12 @@ async def get_ehr_by_ehrid(
         return JSONResponse(content={"ehr": response["ehr"]}, status_code=200)
     except Exception as e:
         logger.error(f"An exception occurred during get_ehr_by_ehrid: {e}")
-        if 400 <= e.status_code < 500:
+        if 400 <= get_exception_status_code(e) < 500:
             insertlogline(
                 redis_client,
                 "Get EHR by ehrid: ehr " + ehrid + " could not be retrieved",
             )
-            return JSONResponse(content={"ehr": e.__dict__}, status_code=e.status_code)
+            return JSONResponse(content={"ehr": e.__dict__}, status_code=get_exception_status_code(e))
         else:
             print(f"An exception occurred during get_ehr_by_ehrid: {e}")
             raise HTTPException(
@@ -77,16 +75,13 @@ async def get_ehr_by_sid_sns(
     subjectid: str,
     subjectnamespace: str,
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside get_ehr_by_sid_sns")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
     try:
-        url_base = request.app.state.url_base
+        url_base = session["url_base"]
         response = await get_ehr_by_sid_sns_ehrbase(
             request, auth, url_base, subjectid, subjectnamespace
         )
@@ -99,12 +94,12 @@ async def get_ehr_by_sid_sns(
         return JSONResponse(content={"ehr": response["ehr"]}, status_code=200)
     except Exception as e:
         logger.error(f"An exception occurred during get_ehr_by_sid_sns: {e}")
-        if 400 <= e.status_code < 500:
+        if 400 <= get_exception_status_code(e) < 500:
             insertlogline(
                 redis_client,
                 f"Get EHR by subjectid={subjectid} and subjectnamespace={subjectnamespace}: ehr could not be retrieved",
             )
-            return JSONResponse(content={"ehr": e.__dict__}, status_code=e.status_code)
+            return JSONResponse(content={"ehr": e.__dict__}, status_code=get_exception_status_code(e))
         else:
             print(
                 f"An exception occurred during get_ehr_by_subjectid_subjectnamespace: {e}"
@@ -120,14 +115,11 @@ async def post_ehr_by_ehrstatus(
     request: Request,
     data: EhrStatusPost,
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside post_ehr_by_ehrstatus")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
     try:
         ehrstatus = data.ehrstatus
         print(ehrstatus)
@@ -137,7 +129,7 @@ async def post_ehr_by_ehrstatus(
     except Exception as e:
         raise HTTPException(status_code=400, detail="Invalid JSON")
     try:
-        url_base = request.app.state.url_base
+        url_base = session["url_base"]
         response = await post_ehr_by_ehrstatus_ehrbase(
             request, auth, url_base, ehrstatus
         )
@@ -155,11 +147,11 @@ async def post_ehr_by_ehrstatus(
         return JSONResponse(content={"ehr": responsetext}, status_code=200)
     except Exception as e:
         logger.error(f"An exception occurred during post_ehr_by_ehrstatus: {e}")
-        if 400 <= e.status_code < 500:
+        if 400 <= get_exception_status_code(e) < 500:
             insertlogline(
                 redis_client, "Post EHR by ehrstatus: EHRStatus could not be inserted"
             )
-            return JSONResponse(content={"ehr": e.__dict__}, status_code=e.status_code)
+            return JSONResponse(content={"ehr": e.__dict__}, status_code=get_exception_status_code(e))
         else:
             print(f"An exception occurred during post_ehr_by_ehrstatus: {e}")
             raise HTTPException(
@@ -173,14 +165,11 @@ async def get_ehrstatus(
     ehrid: UUID,
     data: Optional[str] = Query(None),
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside get_ehrstatus")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
     option = 0
     try:
         if data == "" or data == None:
@@ -207,7 +196,7 @@ async def get_ehrstatus(
         logger.debug(f"option={option}")
         logger.debug(f"ehrid={ehrid}")
         ehrid = str(ehrid)
-        url_base = request.app.state.url_base
+        url_base = session["url_base"]
         response = await get_ehrstatus_ehrbase(
             request, auth, url_base, ehrid, data, option
         )
@@ -241,7 +230,7 @@ async def get_ehrstatus(
         )
     except Exception as e:
         logger.error(f"An exception occurred during get_ehrstatus: {e}")
-        if 400 <= e.status_code < 500:
+        if 400 <= get_exception_status_code(e) < 500:
             if option == 1:
                 insertlogline(
                     redis_client,
@@ -273,7 +262,7 @@ async def get_ehrstatus(
                     "Get EHR ehrstatus: It could not be retrieved",
                 )
 
-            return JSONResponse(content={"ehr": e.__dict__}, status_code=e.status_code)
+            return JSONResponse(content={"ehr": e.__dict__}, status_code=get_exception_status_code(e))
         else:
             print(f"An exception occurred during get_ehrstatus: {e}")
             raise HTTPException(
@@ -286,14 +275,11 @@ async def put_ehrstatus(
     request: Request,
     data: EhrStatusGetPut,
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside put_ehrstatus")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
     try:
         ehrstatus = data.ehrstatus
         ehrid = str(data.ehrid)
@@ -306,7 +292,7 @@ async def put_ehrstatus(
     except Exception as e:
         raise HTTPException(status_code=400, detail="Invalid JSON")
     try:
-        url_base = request.app.state.url_base
+        url_base = session["url_base"]
         response = await put_ehrstatus_ehrbase(
             request, auth, url_base, ehrstatus, ehrid, ehrstatusVersionedId
         )
@@ -327,11 +313,11 @@ async def put_ehrstatus(
         return JSONResponse(content={"ehr": responsetext}, status_code=200)
     except Exception as e:
         logger.error(f"An exception occurred during put_ehrstatus: {e}")
-        if 400 <= e.status_code < 500:
+        if 400 <= get_exception_status_code(e) < 500:
             insertlogline(
                 redis_client, "Put EHR ehrstatus: EHRStatus could not be updated"
             )
-            return JSONResponse(content={"ehr": e.__dict__}, status_code=e.status_code)
+            return JSONResponse(content={"ehr": e.__dict__}, status_code=get_exception_status_code(e))
         else:
             print(f"An exception occurred during put_ehrstatus: {e}")
             raise HTTPException(
@@ -343,17 +329,14 @@ async def put_ehrstatus(
 async def post_ehr_by_ehrid_without(
     request: Request,
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside post_ehr_by_ehrid without")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
     try:
         ehrid = ""
-        url_base = request.app.state.url_base
+        url_base = session["url_base"]
         response = await post_ehr_by_ehrid_ehrbase(request, auth, url_base, ehrid)
         ehrid = response["ehrid"]
         insertlogline(
@@ -367,12 +350,12 @@ async def post_ehr_by_ehrid_without(
         return JSONResponse(content={"ehr": response["ehr"]}, status_code=200)
     except Exception as e:
         logger.error(f"An exception occurred during post_ehr_by_ehrid_without: {e}")
-        if 400 <= e.status_code < 500:
+        if 400 <= get_exception_status_code(e) < 500:
             insertlogline(
                 redis_client,
                 "Post EHR by ehrid without ehrid: ehr could not be created",
             )
-            return JSONResponse(content={"ehr": e.__dict__}, status_code=e.status_code)
+            return JSONResponse(content={"ehr": e.__dict__}, status_code=get_exception_status_code(e))
         else:
             print(f"An exception occurred during post_ehr_by_ehrid_without: {e}")
             raise HTTPException(
@@ -385,17 +368,14 @@ async def post_ehr_by_ehrid_with(
     request: Request,
     ehrid: UUID,
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside post_ehr_by_ehrid_with")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
     try:
         ehrid = str(ehrid)
-        url_base = request.app.state.url_base
+        url_base = session["url_base"]
         response = await post_ehr_by_ehrid_ehrbase(request, auth, url_base, ehrid)
         ehrid = response["ehrid"]
         insertlogline(
@@ -408,12 +388,12 @@ async def post_ehr_by_ehrid_with(
         return JSONResponse(content={"ehr": response["ehr"]}, status_code=200)
     except Exception as e:
         logger.error(f"An exception occurred during post_ehr_by_ehrid_with: {e}")
-        if 400 <= e.status_code < 500:
+        if 400 <= get_exception_status_code(e) < 500:
             insertlogline(
                 redis_client,
                 "Post EHR by ehrid: ehr " + ehrid + " could not be created",
             )
-            return JSONResponse(content={"ehr": e.__dict__}, status_code=e.status_code)
+            return JSONResponse(content={"ehr": e.__dict__}, status_code=get_exception_status_code(e))
         else:
             print(f"An exception occurred during post_ehr_by_ehrid_with: {e}")
             raise HTTPException(
@@ -428,17 +408,14 @@ async def post_ehr_by_sid_sns_with(
     subjectnamespace: str,
     ehrid: UUID,
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside post_ehr_by_sid_sns_with")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
     try:
         ehrid = str(ehrid)
-        url_base = request.app.state.url_base
+        url_base = session["url_base"]
         response = await post_ehr_by_sid_sns_ehrbase(
             request, auth, url_base, ehrid, subjectid, subjectnamespace
         )
@@ -461,12 +438,12 @@ async def post_ehr_by_sid_sns_with(
         return JSONResponse(content={"ehr": response["ehr"]}, status_code=200)
     except Exception as e:
         logger.error(f"An exception occurred during post_ehr_by_sid_sns_with: {e}")
-        if 400 <= e.status_code < 500:
+        if 400 <= get_exception_status_code(e) < 500:
             insertlogline(
                 redis_client,
                 f"Post EHR by subjectid and subjectnamespace: EHR with ehrid={ehrid} subjectid={subjectid} and subjectnamespace={subjectnamespace} could not created",
             )
-            return JSONResponse(content={"ehr": e.__dict__}, status_code=e.status_code)
+            return JSONResponse(content={"ehr": e.__dict__}, status_code=get_exception_status_code(e))
         else:
             print(f"An exception occurred during post_ehr_by_sid_sns_with: {e}")
             raise HTTPException(
@@ -480,17 +457,14 @@ async def post_ehr_by_sid_sns_without(
     subjectid: str,
     subjectnamespace: str,
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside post_ehr_by_sid_sns_without")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
     try:
         ehrid = ""
-        url_base = request.app.state.url_base
+        url_base = session["url_base"]
         response = await post_ehr_by_sid_sns_ehrbase(
             request, auth, url_base, ehrid, subjectid, subjectnamespace
         )
@@ -513,7 +487,7 @@ async def post_ehr_by_sid_sns_without(
         return JSONResponse(content={"ehr": response["ehr"]}, status_code=200)
     except Exception as e:
         logger.error(f"An exception occurred during post_ehr_by_sid_sns_without: {e}")
-        if e.status_code == 404:
+        if get_exception_status_code(e) == 404:
             insertlogline(
                 redis_client,
                 f"Post EHR by subjectid and subjectnamespace: EHR with subjectid={subjectid} and subjectnamespace={subjectnamespace} could not be created",
@@ -533,14 +507,11 @@ async def get_ehrstatus_versioned(
     ehrid: UUID,
     data: Optional[str] = Query(None),
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside get_ehrstatus_versioned")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
     option = 0
     try:
         if data == "":
@@ -571,7 +542,7 @@ async def get_ehrstatus_versioned(
         logger.debug(f"option={option}")
         logger.debug(f"ehrid={ehrid}")
         ehrid = str(ehrid)
-        url_base = request.app.state.url_base
+        url_base = session["url_base"]
         response = await get_ehrstatus_versioned_ehrbase(
             request, auth, url_base, ehrid, data, option
         )
@@ -612,7 +583,7 @@ async def get_ehrstatus_versioned(
         )
     except Exception as e:
         logger.error(f"An exception occurred during get_ehrstatus_versioned: {e}")
-        if 400 <= e.status_code < 500:
+        if 400 <= get_exception_status_code(e) < 500:
             if option == 1:
                 insertlogline(
                     redis_client,
@@ -650,7 +621,7 @@ async def get_ehrstatus_versioned(
                     redis_client,
                     "Get EHR ehrstatus versioned: It could not be retrieved",
                 )
-            return JSONResponse(content={"ehr": e.__dict__}, status_code=e.status_code)
+            return JSONResponse(content={"ehr": e.__dict__}, status_code=get_exception_status_code(e))
         else:
             print(f"An exception occurred during get_ehrstatus_versioned: {e}")
             raise HTTPException(
@@ -664,14 +635,11 @@ async def post_directory(
     folder: DirectoryPost,
     ehrid: UUID,
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside post_directory")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
     try:
         ehrid = str(ehrid)
         logger.debug(f"ehrid={ehrid}")
@@ -682,7 +650,7 @@ async def post_directory(
     except Exception as e:
         raise HTTPException(status_code=400, detail="Invalid JSON")
     try:
-        url_base = request.app.state.url_base
+        url_base = session["url_base"]
         response = await post_directory_ehrbase(request, auth, url_base, ehrid, folder)
         insertlogline(
             redis_client,
@@ -694,7 +662,7 @@ async def post_directory(
         return JSONResponse(content={"folder": response["json"]}, status_code=200)
     except Exception as e:
         logger.error(f"An exception occurred during post_directory: {e}")
-        if 400 <= e.status_code < 500:
+        if 400 <= get_exception_status_code(e) < 500:
             insertlogline(
                 redis_client,
                 "Post EHR directory folder: Directory folder for ehr "
@@ -702,7 +670,7 @@ async def post_directory(
                 + " could not be inserted",
             )
             return JSONResponse(
-                content={"folder": e.__dict__}, status_code=e.status_code
+                content={"folder": e.__dict__}, status_code=get_exception_status_code(e)
             )
         else:
             print(f"An exception occurred during post_directory: {e}")
@@ -717,14 +685,11 @@ async def put_directory(
     data: DirectoryPut,
     ehrid: UUID,
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside put_directory")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
     try:
         ehrid = str(ehrid)
         logger.debug(f"ehrid={ehrid}")
@@ -737,7 +702,7 @@ async def put_directory(
     except Exception as e:
         raise HTTPException(status_code=400, detail="Invalid JSON")
     try:
-        url_base = request.app.state.url_base
+        url_base = session["url_base"]
         response = await put_directory_ehrbase(
             request, auth, url_base, ehrid, folder, versionedid
         )
@@ -751,7 +716,7 @@ async def put_directory(
         return JSONResponse(content={"folder": response["json"]}, status_code=200)
     except Exception as e:
         logger.error(f"An exception occurred during put_directory: {e}")
-        if 400 <= e.status_code < 500:
+        if 400 <= get_exception_status_code(e) < 500:
             insertlogline(
                 redis_client,
                 "Put EHR directory folder: Directory folder for ehr"
@@ -759,7 +724,7 @@ async def put_directory(
                 + " could not be updated",
             )
             return JSONResponse(
-                content={"folder": e.__dict__}, status_code=e.status_code
+                content={"folder": e.__dict__}, status_code=get_exception_status_code(e)
             )
         else:
             print(f"An exception occurred during put_directory: {e}")
@@ -776,14 +741,11 @@ async def get_directory(
     path: Optional[str] = Query(None),
     format: str = Query(...),
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside get_ehrstatus")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
     option = 0
     logger.debug(f"dddddddata={data}")
     logger.debug(f"ddddddformat={format}")
@@ -815,7 +777,7 @@ async def get_directory(
         logger.debug(f"path={path}")
         logger.debug(f"format={format}")
         ehrid = str(ehrid)
-        url_base = request.app.state.url_base
+        url_base = session["url_base"]
         response = await get_directory_ehrbase(
             request, auth, url_base, ehrid, data, path, option, format
         )
@@ -850,7 +812,7 @@ async def get_directory(
             return JSONResponse(content={"folder": response["xml"]}, status_code=200)
     except Exception as e:
         logger.error(f"An exception occurred during get_directory: {e}")
-        if 400 <= e.status_code < 500:
+        if 400 <= get_exception_status_code(e) < 500:
             if option == 1:
                 insertlogline(
                     redis_client,
@@ -871,7 +833,7 @@ async def get_directory(
                     redis_client,
                     "Get EHR directory: Directory folder could not be retrieved",
                 )
-            return JSONResponse(content={"ehr": e.__dict__}, status_code=e.status_code)
+            return JSONResponse(content={"ehr": e.__dict__}, status_code=get_exception_status_code(e))
         else:
             print(f"An exception occurred during get_directory: {e}")
             raise HTTPException(
@@ -883,22 +845,25 @@ async def get_directory(
 async def delete_directory(
     request: Request,
     ehrid: UUID,
-    directoryversionedId: VersionedObjectId = Query(...),
+    directoryversionedId: str = Query(...),
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside delete_directory")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
+    try:
+        directoryversionedId = directoryversionedId.replace("%3A", ":")
+        VersionedObjectId(directoryversionedId)
+    except Exception as e:
+        logger.error(f"Invalid directoryversionedId: {directoryversionedId}")
+        raise HTTPException(status_code=400, detail="Invalid directoryversionedId")
     try:
         logger.debug(f"data={directoryversionedId}")
         logger.debug(f"ehrid={ehrid}")
         ehrid = str(ehrid)
         version = str(directoryversionedId)
-        url_base = request.app.state.url_base
+        url_base = session["url_base"]
         response = await delete_directory_ehrbase(
             request, auth, url_base, ehrid, version
         )
@@ -914,13 +879,13 @@ async def delete_directory(
         return JSONResponse(content={"folder": response["json"]}, status_code=200)
     except Exception as e:
         logger.error(f"An exception occurred during get_directory: {e}")
-        if 400 <= e.status_code < 500:
+        if 400 <= get_exception_status_code(e) < 500:
             insertlogline(
                 redis_client,
                 f"Delete EHR directory: Directory folder for ehr {ehrid} versionedId {directoryversionedId} could not be deleted",
             )
             return JSONResponse(
-                content={"folder": e.__dict__}, status_code=e.status_code
+                content={"folder": e.__dict__}, status_code=get_exception_status_code(e)
             )
         else:
             print(f"An exception occurred during delete_directory: {e}")

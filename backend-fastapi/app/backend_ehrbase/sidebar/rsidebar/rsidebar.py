@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException, Depends, Request
+from fastapi import FastAPI, HTTPException, Request
 from url_normalize import url_normalize
 import json
 import httpx
@@ -7,18 +7,24 @@ from app.dependencies.redis_dependency import get_redis_client
 from app.backend_redis.myredis import get_redis_status
 import redis
 from app.utils import get_logger
-from app.backend_ehrbase import fetch_get_data, fetch_post_data
+from app.backend_ehrbase import (
+    get_http_timeout,
+    parse_json_response,
+    shared_http_client,
+    fetch_get_data,
+    fetch_post_data,
+)
 
 
 async def get_sidebar_ehrs_ehrbase(
     request: Request,
     auth: str,
     url_base: str,
-    redis_client: redis.StrictRedis = Depends(get_redis_client),
+    redis_client: redis.StrictRedis | None,
 ):
     logger = get_logger(request)
     logger.debug("Inside get_sidebar_ehrs_ehrbase")
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         if redis_client:
             redistatus = get_redis_status(redis_client)
             if (
@@ -47,7 +53,7 @@ async def get_sidebar_ehrs_ehrbase(
         )
 
         if 199 < response.status_code < 210:
-            ehrs_rows = json.loads(response.text)["rows"]
+            ehrs_rows = parse_json_response(response)["rows"]
             ehrs = [t[0] for t in ehrs_rows]
 
             if redis_client and get_redis_status(redis_client) == "ok":
@@ -62,11 +68,11 @@ async def get_sidebar_templates_ehrbase(
     request: Request,
     auth: str,
     url_base: str,
-    redis_client: redis.StrictRedis = Depends(get_redis_client),
+    redis_client: redis.StrictRedis | None,
 ):
     logger = get_logger(request)
     logger.debug("inside get_sidebar_templates")
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         # if redis_client:
         #     redistatus = get_redis_status(redis_client)
         #     if (
@@ -91,7 +97,7 @@ async def get_sidebar_templates_ehrbase(
             client=client, url=myurl, headers=headers, params=params
         )
         if 199 < response.status_code < 210:
-            templates = json.loads(response.text)
+            templates = parse_json_response(response)
             if redis_client and get_redis_status(redis_client) == "ok":
                 redis_client.delete("key_templates")
                 for t in templates:
@@ -106,11 +112,11 @@ async def get_sidebar_compositions_ehrbase(
     request: Request,
     auth: str,
     url_base: str,
-    redis_client: redis.StrictRedis = Depends(get_redis_client),
+    redis_client: redis.StrictRedis | None,
 ):
     logger = get_logger(request)
     logger.debug("Inside get_sidebar_compositions_ehrbase")
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         if redis_client:
             redistatus = get_redis_status(redis_client)
             if (
@@ -139,7 +145,7 @@ async def get_sidebar_compositions_ehrbase(
         )
         compositions = {}
         if 199 < response.status_code < 210:
-            comp_rows = json.loads(response.text)["rows"]
+            comp_rows = parse_json_response(response)["rows"]
             compositions = [str(c[0]) + " # " + str(c[1]) for c in comp_rows]
             if redis_client and get_redis_status(redis_client) == "ok":
                 redis_client.delete("key_compositions")
@@ -153,11 +159,11 @@ async def get_sidebar_queries_ehrbase(
     request: Request,
     auth: str,
     url_base: str,
-    redis_client: redis.StrictRedis = Depends(get_redis_client),
+    redis_client: redis.StrictRedis | None,
 ):
     logger = get_logger(request)
     logger.debug("inside get_sidebar_queries")
-    async with httpx.AsyncClient() as client:
+    async with shared_http_client(request) as client:
         if redis_client:
             redistatus = get_redis_status(redis_client)
             if (
@@ -180,9 +186,10 @@ async def get_sidebar_queries_ehrbase(
         response = await fetch_get_data(client=client, url=myurl, headers=headers)
         print(response.status_code)
         if 199 < response.status_code < 210:
-            if "versions" not in json.loads(response.text):
-                return ["Unavailable"]
-            queries = json.loads(response.text)["versions"]
+            payload = parse_json_response(response)
+            # EHRbase answers with a bare JSON array; the openEHR docs show
+            # the {"versions": [...]} wrapper: accept both shapes.
+            queries = payload.get("versions", []) if isinstance(payload, dict) else payload
             if len(queries) == 0:
                 queries = ["Unavailable"]
                 return queries

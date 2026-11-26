@@ -1,8 +1,8 @@
 from fastapi import APIRouter, HTTPException, Request, Depends, Query
-from app.security import verify_jwt_token, get_token_from_header
 from uuid import UUID
 from app.utils import get_logger
 from app.utils import insertlogline
+from app.utils import get_exception_status_code
 from fastapi.responses import JSONResponse
 from app.backend_ehrbase.template.template import (
     get_templates_ehrbase,
@@ -11,6 +11,7 @@ from app.backend_ehrbase.template.template import (
 )
 import redis
 from app.dependencies.redis_dependency import get_redis_client
+from app.dependencies.session_dependency import require_session as get_session_dep
 from typing import Optional
 import json
 from app.models.template.template import (
@@ -27,27 +28,24 @@ router = APIRouter()
 async def get_templates(
     request: Request,
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside get_templates")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
     try:
-        url_base = request.app.state.url_base
+        url_base = session["url_base"]
         response = await get_templates_ehrbase(request, auth, url_base)
         insertlogline(redis_client, "Get templates: templates retrieved successfully")
         return JSONResponse(content={"template": response["template"]}, status_code=200)
     except Exception as e:
         logger.error(f"An exception occurred during get_templates: {e}")
-        if 400 <= e.status_code < 500:
+        if 400 <= get_exception_status_code(e) < 500:
             insertlogline(
                 redis_client, "Get templates: templates could not be retrieved"
             )
             return JSONResponse(
-                content={"template": e.__dict__}, status_code=e.status_code
+                content={"template": e.__dict__}, status_code=get_exception_status_code(e)
             )
         else:
             print(f"An exception occurred during get_templates: {e}")
@@ -62,20 +60,17 @@ async def get_template(
     templateid: str = Query(...),
     format: str = Query(...),
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside get_template")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
     try:
         format = get_template_enum_value(format)
         logger.debug(f"format: {format}")
-        url_base = request.app.state.url_base
-        url_base_ecis = request.app.state.url_base_ecis
-        ehrbase_version = request.app.state.ehrbase_version
+        url_base = session["url_base"]
+        url_base_ecis = session["url_base_ecis"]
+        ehrbase_version = session["ehrbase_version"]
         response = await get_template_ehrbase(
             request, auth, url_base, url_base_ecis, templateid, format, ehrbase_version
         )
@@ -85,13 +80,13 @@ async def get_template(
         return JSONResponse(content={"template": response["template"]}, status_code=200)
     except Exception as e:
         logger.error(f"An exception occurred during get_template: {e}")
-        if 400 <= e.status_code < 500:
+        if 400 <= get_exception_status_code(e) < 500:
             insertlogline(
                 redis_client,
-                f"Get template: template {template_id} could not be retrieved",
+                f"Get template: template {templateid} could not be retrieved",
             )
             return JSONResponse(
-                content={"template": e.__dict__}, status_code=e.status_code
+                content={"template": e.__dict__}, status_code=get_exception_status_code(e)
             )
         else:
             print(f"An exception occurred during get_template: {e}")
@@ -105,14 +100,11 @@ async def post_template(
     request: Request,
     data: TemplatePost,
     redis_client: redis.StrictRedis = Depends(get_redis_client),
-    token: str = Depends(get_token_from_header),
+    session: dict = Depends(get_session_dep),
 ):
+    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside post_template")
-    auth = getattr(request.app.state, "auth", None)
-    secret_key = getattr(request.app.state, "secret_key", None)
-    if not auth or not verify_jwt_token(token, secret_key):
-        raise HTTPException(status_code=401, detail="Unauthorized")
     template = data.template
     logger.debug(f"template: {template}")
     try:
@@ -130,7 +122,7 @@ async def post_template(
         )
 
     try:
-        url_base = request.app.state.url_base
+        url_base = session["url_base"]
         response = await post_template_ehrbase(request, auth, url_base, template)
         insertlogline(
             redis_client,
@@ -140,13 +132,13 @@ async def post_template(
         return JSONResponse(content={"template": templatetext}, status_code=200)
     except Exception as e:
         logger.error(f"An exception occurred during post_template: {e}")
-        if 400 <= e.status_code < 500:
+        if 400 <= get_exception_status_code(e) < 500:
             insertlogline(
                 redis_client,
                 f"Post template: template {templateid} could not be inserted successfully",
             )
             return JSONResponse(
-                content={"template": e.__dict__}, status_code=e.status_code
+                content={"template": e.__dict__}, status_code=get_exception_status_code(e)
             )
         else:
             print(f"An exception occurred during post_template: {e}")

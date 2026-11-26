@@ -103,6 +103,7 @@ import MyBarChart from '@/components/MyBarChart.vue'; // Import the chart compon
 import MyPieChart from '@/components/MyPieChart.vue'; // Import the PieChart component
 import RotateSquare2 from '@/components/ui/RotateSquare2.vue'; // Import the RotateSquare2 
 import { BACKEND_HOST } from '@/config';
+import { clearAuth } from '@/auth';
 // component
 
 
@@ -194,19 +195,11 @@ export default defineComponent({
     // Fetch data when the component is first mounted
     this.fetchDashboardData();
     this.fetchEHRdata();
-    this.fetchTemplateData();
+    this.fetchTemplateData().catch(() => {});
     this.fetchCompositionData();
     this.fetchAQLData();
   },
   watch: {
-    '$route'() {
-      // Fetch data when the route changes
-      this.fetchDashboardData();
-      this.fetchEHRdata();
-      this.fetchTemplateData();
-      this.fetchCompositionData();
-      this.fetchAQLData();
-    },
   },
   methods: {
     async fetchDashboardData() {
@@ -214,16 +207,9 @@ export default defineComponent({
         this.isLoadingDashboard = true;
         // Replace with your Flask API endpoint
         const response = await axios.get(`http://${BACKEND_HOST}/dashboard`,
-          { method: 'GET', headers: { 'Authorization': `Bearer ${localStorage.getItem("authToken")}` }, },
-          { timeout: 2000000 }); // Adjust the URL to your Flask API
-        if (response.status === 401) {
-          console.error("Unauthorized access. Please login again.");
-          this.logout();
-          return
-        }
+          { method: 'GET', headers: { 'Authorization': `Bearer ${localStorage.getItem("authToken")}` }, timeout: 2000000 }); // Adjust the URL to your Flask API
         if (response.status != 200) {
-          console.error("Error fetching data:", response);
-          return;
+          throw new Error(`Request failed with status ${response.status}`);
         }
         // Assuming the backend returns data in this structure
         console.log(response)
@@ -268,11 +254,21 @@ export default defineComponent({
     },
     logout() {
       this.isUserInfoVisible = false;
-      localStorage.removeItem("authToken"); // Remove stored token
-      localStorage.removeItem("username"); // Remove stored username
-      localStorage.removeItem("isAuthenticated"); // Remove authentication flag
-      localStorage.clear(); // Clear local storage
-      sessionStorage.clear(); // Clear session storage
+      // Invalidate the backend session (fire and forget)
+      const token = localStorage.getItem("authToken");
+      if (token) {
+        try {
+          const req = axios.post(`http://${BACKEND_HOST}/auth/logout`, null, {
+            headers: { 'Authorization': `Bearer ${token}` },
+          });
+          if (req && typeof req.catch === 'function') {
+            req.catch(() => {});
+          }
+        } catch (error) {
+          // ignore: the local cleanup below is what matters
+        }
+      }
+      clearAuth(); // Remove token, username and authentication flag
       this.$router.push("/login"); // Redirect to login page
     },
     //for ehr info modal
@@ -280,20 +276,16 @@ export default defineComponent({
       return new Promise(resolve => setTimeout(resolve, ms));
     },
     async fetchEHRdata() {
+      if (!localStorage.getItem("authToken")) {
+        return;
+      }
       try {
         this.isLoadingEHR = true;
         // await this.sleep(5000);
         const response = await axios.get(`http://${BACKEND_HOST}/rsidebar/ehrs`,
-          { method: 'GET', headers: { 'Authorization': `Bearer ${localStorage.getItem("authToken")}` }, },
-          { timeout: 2000000 });
-        if (response.status === 401) {
-          console.error("Unauthorized access. Please login again.");
-          this.logout();
-          return
-        }
+          { method: 'GET', headers: { 'Authorization': `Bearer ${localStorage.getItem("authToken")}` }, timeout: 2000000 });
         if (response.status != 200) {
-          console.error("Error fetching data:", response);
-          return;
+          throw new Error(`Request failed with status ${response.status}`);
         }
         console.log(response)
         const ehrData = response.data.ehrs;
@@ -321,7 +313,11 @@ export default defineComponent({
     async openEHRInfo() {
       this.toggleEHRInfoModal()
       //this.isEHRInfoVisible = true;
-      this.ehrData = await this.fetchEHRdata();
+      try {
+        this.ehrData = await this.fetchEHRdata();
+      } catch (error) {
+        console.error("Error loading ehrData:", error);
+      }
       this.isLoadingEHR = false;
     },
     closeEHRInfo() {
@@ -329,20 +325,16 @@ export default defineComponent({
     },
     //for template info modal
     async fetchTemplateData() {
+      if (!localStorage.getItem("authToken")) {
+        return;
+      }
       try {
         this.isLoadingTemplate = true;
         // await this.sleep(20000);
         const response = await axios.get(`http://${BACKEND_HOST}/rsidebar/templates`,
-          { method: 'GET', headers: { 'Authorization': `Bearer ${localStorage.getItem("authToken")}` }, },
-          { timeout: 2000000 });
-        if (response.status === 401) {
-          console.error("Unauthorized access. Please login again.");
-          this.logout();
-          return
-        }
+          { method: 'GET', headers: { 'Authorization': `Bearer ${localStorage.getItem("authToken")}` }, timeout: 2000000 });
         if (response.status != 200) {
-          console.error("Error fetching templates:", response);
-          return;
+          throw new Error(`Request failed with status ${response.status}`);
         }
         // Assuming the backend returns data in this structure
         console.log(response)
@@ -351,13 +343,7 @@ export default defineComponent({
         console.log('this.templateData', this.templateData);
       } catch (error) {
         console.error("Error fetching templates:", error);
-        if (error?.response?.status) {
-          if (error.response.status === 401) {
-            console.error("Unauthorized access. Please login again.");
-            this.logout();
-            return
-          }
-        }
+        throw error;
       }
       finally {
         this.isLoadingTemplate = false;
@@ -380,7 +366,11 @@ export default defineComponent({
     async openTemplateInfo() {
       this.toggleTemplateInfoModal()
       //this.isTemplateInfoVisible = true;
-      this.templateData = await this.fetchTemplateData();
+      try {
+        this.templateData = await this.fetchTemplateData();
+      } catch (error) {
+        console.error("Error loading templateData:", error);
+      }
     },
     closeTemplateInfo() {
       this.isTemplateInfoVisible = false;
@@ -392,20 +382,16 @@ export default defineComponent({
 
     // Fetch composition data here
     async fetchCompositionData() {
+      if (!localStorage.getItem("authToken")) {
+        return;
+      }
       try {
         this.isLoadingComposition = true;
         // await this.sleep(20000);
         const response = await axios.get(`http://${BACKEND_HOST}/rsidebar/compositions`,
-          { method: 'GET', headers: { 'Authorization': `Bearer ${localStorage.getItem("authToken")}` }, },
-          { timeout: 2000000 });
-        if (response.status === 401) {
-          console.error("Unauthorized access. Please login again.");
-          this.logout();
-          return
-        }
+          { method: 'GET', headers: { 'Authorization': `Bearer ${localStorage.getItem("authToken")}` }, timeout: 2000000 });
         if (response.status != 200) {
-          console.error("Error fetching compositions:", response);
-          return;
+          throw new Error(`Request failed with status ${response.status}`);
         }
         console.log(response)
         const compositionData = response.data.compositions;
@@ -430,7 +416,11 @@ export default defineComponent({
     async openCompositionInfo() {
       this.toggleCompositionInfoModal()
       //this.isCompositionInfoVisible = true;
-      this.compositionData = await this.fetchCompositionData();
+      try {
+        this.compositionData = await this.fetchCompositionData();
+      } catch (error) {
+        console.error("Error loading compositionData:", error);
+      }
     },
     closeCompositionInfo() {
       this.isCompositionInfoVisible = false;
@@ -440,21 +430,17 @@ export default defineComponent({
       this.isAQLInfoVisible = !this.isAQLInfoVisible;
     },
     async fetchAQLData() {
+      if (!localStorage.getItem("authToken")) {
+        return;
+      }
       // Fetch AQL data here
       try {
         this.isLoadingAQL = true;
         // await this.sleep(20000);
         const response = await axios.get(`http://${BACKEND_HOST}/rsidebar/queries`,
-          { method: 'GET', headers: { 'Authorization': `Bearer ${localStorage.getItem("authToken")}` }, },
-          { timeout: 2000000 });
-        if (response.status === 401) {
-          console.error("Unauthorized access. Please login again.");
-          this.logout();
-          return
-        }
+          { method: 'GET', headers: { 'Authorization': `Bearer ${localStorage.getItem("authToken")}` }, timeout: 2000000 });
         if (response.status != 200) {
-          console.error("Error fetching queries:", response);
-          return;
+          throw new Error(`Request failed with status ${response.status}`);
         }
         const aqlData = response.data.queries;
         this.aqlData = aqlData;
@@ -488,7 +474,11 @@ export default defineComponent({
     async openAQLInfo() {
       this.toggleAQLInfoModal()
       //this.isAQLInfoVisible = true;
-      this.aqlData = await this.fetchAQLData();
+      try {
+        this.aqlData = await this.fetchAQLData();
+      } catch (error) {
+        console.error("Error loading aqlData:", error);
+      }
     },
     closeAQLInfo() {
       this.isAQLInfoVisible = false;

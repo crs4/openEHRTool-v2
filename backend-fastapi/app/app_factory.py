@@ -1,10 +1,15 @@
 from fastapi import FastAPI
-from app.config import Config, get_config
+from app.config import (
+    get_config,
+    get_cors_origins,
+    get_http_timeout_seconds,
+    get_secret_key,
+)
+from app.backend_ehrbase import close_http_client, init_http_client
 from app.backend_redis.myredis import create_redis_client
 from fastapi.middleware.cors import CORSMiddleware
 import logging
 import os
-import httpx
 from app.routes.auth.login import router as auth_router
 from app.routes.home.dashboard import router as dashboard_router
 from app.routes.sidebar.rsidebar.info import router as rsidebar_router
@@ -18,24 +23,25 @@ from app.routes.log.log import router as log_router
 
 
 async def lifespan(app: FastAPI):
-    # Initialize the HTTP client
-    client = httpx.Client()
+    # Initialize the shared HTTP client (connection pooling for all EHRBase calls)
+    client = init_http_client(timeout=get_http_timeout_seconds())
     app.state.httpx_client = client
 
     yield  # This keeps the app running until shutdown
 
     # Properly close the HTTP client on shutdown
-    client.close()
+    await close_http_client()
 
 
 def create_app():
     # Initialize FastAPI app
     app = FastAPI(lifespan=lifespan)
 
-    # Enable CORS if needed
+    # Enable CORS for the configured frontend origins
+    cors_origins = get_cors_origins()
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],  # Or specific origins
+        allow_origins=cors_origins,
         allow_credentials=True,
         allow_methods=["*"],  # Allow all methods
         allow_headers=["*"],  # Allow all headers
@@ -46,6 +52,9 @@ def create_app():
     logger = logging.getLogger("my_logger")
     app.state.logger = logger
     logger.debug("created app and added logger")
+    # A frontend origin missing here shows up in the browser as an unreachable
+    # backend, so make the effective list easy to find in the logs.
+    logger.info(f"CORS allowed origins: {', '.join(cors_origins)}")
 
     # Add configuration to FastAPI's state
     # nodename, hostname, port, redishostname, redisport = get_config()
@@ -55,9 +64,10 @@ def create_app():
     # app.state.port = port
     app.state.redishostname = redishostname
     app.state.redisport = redisport
+    app.state.http_timeout_seconds = get_http_timeout_seconds()
 
     # Add Redis client to FastAPI's state
-    app.state.secret_key = Config.SECRET_KEY
+    app.state.secret_key = get_secret_key()
     app.state.redis_client = create_redis_client(
         app.state.redishostname, app.state.redisport
     )
