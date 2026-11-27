@@ -6,7 +6,8 @@
 # openEHRTool drives: no viewer and no S3 gateway (both are kept below as
 # commented blocks, uncomment them to get them back).
 #
-# Start it beside the openEHRTool stack:
+# Start it beside the openEHRTool stack (ehrbase-compose.yml starts the tool
+# without a CDR):
 #
 #   docker compose -f ferroehr-compose.yml up -d --wait
 #

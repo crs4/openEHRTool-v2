@@ -9,9 +9,9 @@
 # http://ferroehr:8080/ferroehr/ (the backend reaches the CDR by service name
 # on the shared network). See README.md, 'Docker "All in One" with FerroEHR'.
 #
-# This is the FerroEHR counterpart of compose-total.yml, which starts the same
-# openEHRTool stack against EHRbase instead. Do not run both at once: they
-# both want port 80 (Traefik) and port 8080 (the CDR).
+# This is the FerroEHR counterpart of ehrbase-compose-total.yml, which starts
+# the same openEHRTool stack against EHRbase instead. Do not run both at once:
+# they both want port 80 (Traefik) and port 8080 (the CDR).
 #
 # Requires Docker Compose 2.23.1 or newer: the FerroEHR server configuration
 # travels as an inline compose `configs:` entry.

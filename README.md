@@ -157,8 +157,8 @@ manifest), e.g. `platform: ferroehr`, `restapi_specs_version: 1.1.0`.
 - [How to install and run](#how-to-install-and-run)
   - [Which URL to open](#which-url-to-open)
   - [If the browser shows *404 page not found*](#if-the-browser-shows-404-page-not-found)
-  - [Docker "All in One"](#-docker-all-in-one-)
-  - [Docker "Separated"](#-docker-separated-)
+  - [Docker "All in One" with EHRbase](#-docker-all-in-one-with-ehrbase-)
+  - [Docker "Separated" with EHRbase](#-docker-separated-with-ehrbase-)
   - [Docker "All in One" with FerroEHR](#-docker-all-in-one-with-ferroehr-)
   - [Docker "Separated" with FerroEHR](#-docker-separated-with-ferroehr-)
   - [Installing and running locally](#-installing-and-running-locally)
@@ -181,10 +181,10 @@ The app is a single page served by the frontend, so you always open the **fronte
 
 | Setup | Open in the browser | Backend used by the page | EHRBase URL to type at login |
 | ----- | ------------------- | ------------------------ | ---------------------------- |
-| Docker All in One (`compose-total.yml`) | `http://frontend.localhost` | `http://backend.localhost` (Traefik) | `http://ehrbase:8080/ehrbase/` |
-| Docker All in One, port 80 busy (`compose-total-port8088.yml`) | `http://frontend.localhost:8088` | `http://backend.localhost:8088` (Traefik) | `http://ehrbase:8080/ehrbase/` |
-| Docker Separated (`compose.yml`) | `http://frontend.localhost` | `http://backend.localhost` (Traefik) | `http://<bridge-ip>:8080/ehrbase/`, e.g. `http://172.17.0.1:8080/ehrbase/` |
-| Docker Separated, port 80 busy (`compose-port8088.yml`) | `http://frontend.localhost:8088` | `http://backend.localhost:8088` (Traefik) | `http://<bridge-ip>:8080/ehrbase/` |
+| Docker All in One with EHRbase (`ehrbase-compose-total.yml`) | `http://frontend.localhost` | `http://backend.localhost` (Traefik) | `http://ehrbase:8080/ehrbase/` |
+| Docker All in One with EHRbase, port 80 busy (`ehrbase-compose-total-port8088.yml`) | `http://frontend.localhost:8088` | `http://backend.localhost:8088` (Traefik) | `http://ehrbase:8080/ehrbase/` |
+| Docker Separated with EHRbase (`ehrbase-compose.yml`) | `http://frontend.localhost` | `http://backend.localhost` (Traefik) | `http://<bridge-ip>:8080/ehrbase/`, e.g. `http://172.17.0.1:8080/ehrbase/` |
+| Docker Separated with EHRbase, port 80 busy (`ehrbase-compose-port8088.yml`) | `http://frontend.localhost:8088` | `http://backend.localhost:8088` (Traefik) | `http://<bridge-ip>:8080/ehrbase/` |
 | Docker All in One with FerroEHR (`ferroehr-compose-total.yml`) | `http://frontend.localhost` | `http://backend.localhost` (Traefik) | `http://ferroehr:8080/ferroehr/` |
 | Docker Separated with FerroEHR (`ferroehr-compose.yml`) | `http://frontend.localhost` | `http://backend.localhost` (Traefik) | `http://<bridge-ip>:8080/ferroehr/`, e.g. `http://172.17.0.1:8080/ferroehr/` |
 | Local install (`npm run dev` + `python -m app`) | `http://frontend.localhost:8180` (or `http://localhost:8180`) | `http://localhost:5000` | the address of your EHRBase, e.g. `http://localhost:8080/ehrbase/`, or of your FerroEHR, e.g. `http://localhost:8080/ferroehr/` |
@@ -212,7 +212,7 @@ That plain text answer comes from **Traefik**, not from the frontend: it means T
    Docker Engine 28 and newer dropped the old API versions, and `traefik:v3.0` still talks API 1.24, so its docker provider never starts (setting `DOCKER_API_VERSION` does not help: the version is hardcoded in that release). The compose files therefore use **`traefik:v3.7`**; if you pinned an older image, use v3.5 or newer.
 3. Otherwise check the two usual mistakes: the `/etc/hosts` entries are missing (the browser then talks to something else), or the stack was started from a compose file whose services are not on the `traefik-net` network that Traefik watches.
 
-### &#x1F335; Docker "All in One" &#x1F335;
+### &#x1F335; Docker "All in One" with EHRbase &#x1F335;
 If you don't already have a working ehrbase server you can opt for the docker compose script that runs all the applications(EHRBase, openEHRTool and Redis) in the same docker subnet.
 
 #### Steps
@@ -224,11 +224,11 @@ Add to /etc/hosts the following lines:
 ```
 Build the images. From the root directory of the project run:
 ```
-docker buildx bake -f compose-total.yml
+docker buildx bake -f ehrbase-compose-total.yml
 ```
 then start the services:
 ```
-docker compose -f compose-total.yml up -d
+docker compose -f ehrbase-compose-total.yml up -d
 ```
 Now open the browser and type the address:
 ```
@@ -243,22 +243,22 @@ password:  SuperSecretPassword
 server url: http://ehrbase:8080/ehrbase/
 ```
 
-**Note**: The compose-total file adopts EHRBase version 2.15.0 . That is the latest version of EHRBase tested with the tool. 
+**Note**: The ehrbase-compose-total file adopts EHRBase version 2.15.0 . That is the latest version of EHRBase tested with the tool. 
 
-**Note**2: If you have port 80 already in use by another program, e.g., you want to run aqlbetter https://github.com/crs4/aqlbetter-dockerized, then use compose-total-port8088.yml instead of compose-total.yml and optionally replace 8088 with the port of your choice. Start by removing the old frontend image:
+**Note**2: If you have port 80 already in use by another program, e.g., you want to run aqlbetter https://github.com/crs4/aqlbetter-dockerized, then use ehrbase-compose-total-port8088.yml instead of ehrbase-compose-total.yml and optionally replace 8088 with the port of your choice. Start by removing the old frontend image:
 ```
 docker image rm openehrtool-v2-frontend:latest
 ```
 and then rebuild it:
 ```
-docker compose -f compose-total-port8088.yml up -d
+docker compose -f ehrbase-compose-total-port8088.yml up -d
 ```
 and then access the frontend at http://frontend.localhost:8088 (replace 8088 with your chosen port if different).
 
 **Note**3: all compose files ship with a placeholder `SECRET_KEY=change-me-to-a-long-random-string` for the backend. **Change it before any non-local deployment** (see [Required: SECRET_KEY](#required-secret_key)).
 
 
-### &#x1F335; Docker "Separated" &#x1F335;
+### &#x1F335; Docker "Separated" with EHRbase &#x1F335;
 EHRBase is run in a network/docker-compose separated from openEHRTool.
 
 #### Steps
@@ -276,11 +276,11 @@ Add to /etc/hosts the following lines:
 ```
 Build the images. From the root directory of the project run:
 ```
-docker buildx bake
+docker buildx bake -f ehrbase-compose.yml
 ```
 then start the services:
 ```
-docker compose up -d
+docker compose -f ehrbase-compose.yml up -d
 ```
 Now open the browser and type the address:
 ```
@@ -302,13 +302,13 @@ password:  SuperSecretPassword
 server url: http://172.17.0.1:8080/ehrbase/
 ```
 
-**Note**: If you have port 80 already in use by another program, e.g., you want to run aqlbetter https://github.com/crs4/aqlbetter-dockerized, then use compose-port8088.yml instead of compose.yml and optionally replace 8088 with the port of your choice. Start by removing the old frontend image:
+**Note**: If you have port 80 already in use by another program, e.g., you want to run aqlbetter https://github.com/crs4/aqlbetter-dockerized, then use ehrbase-compose-port8088.yml instead of ehrbase-compose.yml and optionally replace 8088 with the port of your choice. Start by removing the old frontend image:
 ```
 docker image rm openehrtool-v2-frontend:latest
 ```
 and then rebuild it:
 ```
-docker compose -f compose-port8088.yml up -d
+docker compose -f ehrbase-compose-port8088.yml up -d
 ```
 and then access the frontend at http://frontend.localhost:8088 (replace 8088 with your chosen port if different).
 
@@ -347,7 +347,7 @@ The backend reaches the CDR by service name on the shared network.
 
 **Note**2: the file needs **Docker Compose 2.23.1 or newer**: the FerroEHR server configuration travels as an inline compose `configs:` entry, so no other checkout is required.
 
-**Note**3: do not run it together with `compose-total.yml` (the EHRbase one): both want port 80 (Traefik) and port 8080 (the CDR).
+**Note**3: do not run it together with `ehrbase-compose-total.yml` (the EHRbase one): both want port 80 (Traefik) and port 8080 (the CDR).
 
 **Note**4: the stack follows the official FerroEHR quickstart posture — a mock identity issuer, the `sandbox` deployment profile, open CORS and the RBAC gate off, the Basic user `ferroehr` with every SMART scope. It is meant for local evaluation, not for real data: see the installation chapter of the FerroEHR documentation (https://ferroehr.eu/docs/latest/installation/compose.html) before deploying anything real. The file also keeps commented-out blocks for the FerroEHR Viewer and for multimedia externalization to an S3 gateway (SeaweedFS): uncomment them to get them back.
 
@@ -369,11 +369,11 @@ Add to /etc/hosts the following lines:
 ```
 Build the images. From the root directory of the project run:
 ```
-docker buildx bake
+docker buildx bake -f ehrbase-compose.yml
 ```
 then start the services:
 ```
-docker compose up -d
+docker compose -f ehrbase-compose.yml up -d
 ```
 Now open the browser and type the address:
 ```
@@ -635,10 +635,10 @@ openEHRTool-v2/
 │   └── tests/                              unit + integration tests (vitest)
 ├── redis/redis.conf        Redis configuration
 ├── traefik/traefik.yml     reverse proxy used by the compose files
-├── compose.yml             openEHRTool only (external EHRBase)
-├── compose-total.yml       everything (EHRBase + openEHRTool + Redis)
-├── compose-port8088.yml    same as compose.yml on port 8088
-├── compose-total-port8088.yml  same as compose-total.yml on port 8088
+├── ehrbase-compose.yml         openEHRTool only (external EHRBase)
+├── ehrbase-compose-total.yml   everything (EHRBase + openEHRTool + Redis)
+├── ehrbase-compose-port8088.yml        same as ehrbase-compose.yml on port 8088
+├── ehrbase-compose-total-port8088.yml  same as ehrbase-compose-total.yml on port 8088
 ├── ferroehr-compose.yml    FerroEHR + FerroPIX only (external openEHRTool)
 └── ferroehr-compose-total.yml  everything (FerroEHR + openEHRTool + Redis)
 ```
