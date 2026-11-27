@@ -65,6 +65,15 @@ With a FerroEHR session the Contribution page gains *List Contributions*:
 give the EHR id and optionally the `offset`/`fetch` paging parameters, and
 the newest contributions come back first.
 
+### Stored queries (FerroEHR)
+
+The AQL page works on both platforms: listing, storing, retrieving and
+running stored queries is dispatched to the right backend automatically.
+On FerroEHR the formalism is declared with the `query_type` parameter, a
+query without an explicit version is stored as `1.0.0`, and named AQL
+parameters are bound one per query-string key on GET (instead of a packed
+`query_parameters` value) while POST keeps the JSON object.
+
 ### Archetype domain (FerroEHR)
 
 The **Archetype** page (sidebar icon, after Demographic) covers FerroEHR's

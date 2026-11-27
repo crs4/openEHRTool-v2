@@ -1,0 +1,168 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { mount } from '@vue/test-utils';
+import axios from 'axios';
+import AQLPage from '@/views/AQLPage.vue';
+import { makeRouter, blankRoutes, resetStorage, flush } from '../support';
+
+vi.mock('axios');
+
+const SIDEBAR_PATHS = [
+  '/home', '/ehr', '/template', '/composition', '/query',
+  '/form', '/contribution', '/admin', '/log', '/demographic',
+];
+
+const QUERY_NAME = 'org.example.local::myquery';
+
+function responseFor(url) {
+  if (url.includes('/rsidebar/ehrs')) return { status: 200, data: { ehrs: ['ehr-1'] } };
+  if (url.includes('/rsidebar/templates')) return { status: 200, data: { templates: [] } };
+  if (url.includes('/rsidebar/compositions')) return { status: 200, data: { compositions: [] } };
+  if (url.includes('/rsidebar/queries')) return { status: 200, data: { queries: [] } };
+  if (url.includes('/query/query')) {
+    return {
+      status: 200,
+      data: {
+        query: {
+          queriesinfo: [],
+          queries: [QUERY_NAME],
+          nametoversions: { [QUERY_NAME]: ['1.0.0'] },
+        },
+      },
+    };
+  }
+  return { status: 200, data: { query: { result: [[1]] } } };
+}
+
+function makeWrapper() {
+  const router = makeRouter([
+    ...blankRoutes(SIDEBAR_PATHS),
+    { path: '/login', name: 'login', component: { render: () => null } },
+    { path: '/query', name: 'query', component: AQLPage, meta: { sidebarIndex: 5 } },
+  ]);
+  const wrapper = mount(AQLPage, {
+    global: { plugins: [router] },
+  });
+  router.push('/query');
+  return { wrapper, router };
+}
+
+function buttonByText(wrapper, label) {
+  return wrapper.findAll('button').find((b) => b.text() === label);
+}
+
+async function selectMethod(wrapper, label) {
+  await wrapper.setData({ methodType: 'All', onwhat: 'All' });
+  await flush();
+  await buttonByText(wrapper, label).trigger('click');
+  await flush();
+}
+
+function paramInput(wrapper, label) {
+  const group = wrapper.findAll('.form-group').find((g) => {
+    const l = g.find('label');
+    return l && l.text().startsWith(label);
+  });
+  return group && group.find('input, select, textarea');
+}
+
+async function fillParam(wrapper, label, value) {
+  const input = paramInput(wrapper, label);
+  expect(input).toBeTruthy();
+  await input.setValue(value);
+  await flush();
+}
+
+describe('AQLPage: query memorizzate (integrazione)', () => {
+  beforeEach(() => {
+    resetStorage();
+    localStorage.setItem('authToken', 'tok-1');
+    localStorage.setItem('username', 'tester');
+    axios.get = vi.fn(async (url) => responseFor(url));
+    axios.put = vi.fn(async () => ({ status: 200, data: { query: { status: 'success' } } }));
+    axios.post = vi.fn(async () => ({ status: 200, data: { query: { result: [[1]] } } }));
+  });
+
+  it('List Queries chiama GET /query/query', async () => {
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'List Queries');
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    const urls = axios.get.mock.calls.map((c) => c[0]);
+    expect(urls).toContain(`http://localhost:5000/query/query`);
+  });
+
+  it('Insert Query chiama PUT /query/ con q, queryname e qtype', async () => {
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'Insert Query');
+    await fillParam(wrapper, 'Qualified Query Name', QUERY_NAME);
+    await wrapper.setData({ aql: 'SELECT e FROM EHR e' });
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    expect(axios.put).toHaveBeenCalledTimes(1);
+    const [url, , config] = axios.put.mock.calls[0];
+    expect(url).toBe('http://localhost:5000/query/');
+    expect(config.params.queryname).toBe(QUERY_NAME);
+    expect(config.params.qtype).toBe('AQL');
+    expect(config.params.q).toBe('SELECT e FROM EHR e');
+  });
+
+  it('Run Stored Query (Get) chiama GET /query/runstored con nome e versione', async () => {
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'Run Stored Query');
+    await fillParam(wrapper, 'Qualified Query Name', QUERY_NAME);
+    await fillParam(wrapper, 'Version', '1.0.0');
+    await wrapper.setData({ aql: 'SELECT e FROM EHR e' });
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    const call = axios.get.mock.calls.find(([url]) => url.includes('/query/runstored'));
+    expect(call).toBeTruthy();
+    expect(call[1].params.queryname).toBe(QUERY_NAME);
+    expect(call[1].params.version).toBe('1.0.0');
+  });
+
+  it('Run Stored Query (Post) chiama POST /query/runstored', async () => {
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'Run Stored Query');
+    await fillParam(wrapper, 'Qualified Query Name', QUERY_NAME);
+    await fillParam(wrapper, 'Version', '1.0.0');
+    await wrapper.setData({ aql: 'SELECT e FROM EHR e' });
+    const postRadio = wrapper.findAll('input[type="radio"]').find(
+      (r) => (r.attributes('id') || '').startsWith('param-') && r.element.value === 'Post'
+    );
+    expect(postRadio).toBeTruthy();
+    await postRadio.setValue(true);
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    expect(axios.post).toHaveBeenCalledTimes(1);
+    const [url, , config] = axios.post.mock.calls[0];
+    expect(url).toBe('http://localhost:5000/query/runstored');
+    expect(config.params.queryname).toBe(QUERY_NAME);
+  });
+
+  it('Run Stored Query senza versione mostra un errore e non chiama il backend', async () => {
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'Run Stored Query');
+    await fillParam(wrapper, 'Qualified Query Name', QUERY_NAME);
+    await wrapper.setData({ aql: 'SELECT e FROM EHR e' });
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    const called = axios.get.mock.calls.some(([url]) => url.includes('/query/runstored'));
+    expect(called).toBe(false);
+    expect(wrapper.text()).toContain('A Version is required');
+  });
+});

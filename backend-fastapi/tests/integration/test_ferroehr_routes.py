@@ -865,3 +865,95 @@ def test_ehr_tags_su_ehrbase_restituisce_400(client, auth_headers, method, url):
     response = getattr(client, method)(url, headers=auth_headers)
 
     assert response.status_code == 400
+
+
+# ---------------------------------------------------------------------------
+# Query memorizzate (stored queries): famiglia definition/query + query/{name}
+# ---------------------------------------------------------------------------
+QUERY_NAME = "org.example.local::myquery"
+
+
+def test_get_query_route_chiama_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    assert_ehrbase_never_called(monkeypatch, query_route, ["get_query_ehrbase"])
+    install(
+        monkeypatch,
+        query_route,
+        "get_query_ferroehr",
+        result={
+            "status_code": 200,
+            "status": "success",
+            "query": {"name": QUERY_NAME, "version": "1.0.0", "q": "SELECT e"},
+        },
+    )
+
+    response = client.get(
+        f"/query/?queryname={QUERY_NAME}&version=1.0.0",
+        headers=ferroehr_auth_headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json()["query"]["version"] == "1.0.0"
+
+
+def test_put_query_route_chiama_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    assert_ehrbase_never_called(monkeypatch, query_route, ["put_query_ehrbase"])
+    install(
+        monkeypatch,
+        query_route,
+        "put_query_ferroehr",
+        result={
+            "status_code": 200,
+            "status": "success",
+            "query": {
+                "name": QUERY_NAME,
+                "version": "1.0.0",
+                "saved": "Tue, 25 Nov 2026 10:00:00 GMT",
+                "status": "success",
+            },
+        },
+    )
+
+    response = client.put(
+        f"/query/?q=SELECT%20e&queryname={QUERY_NAME}&version=1.0.0&qtype=AQL",
+        headers=ferroehr_auth_headers,
+    )
+
+    assert response.status_code == 200
+
+
+@pytest.mark.parametrize("method", ["get", "post"])
+def test_runstored_query_route_chiama_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch, method
+):
+    assert_ehrbase_never_called(
+        monkeypatch,
+        query_route,
+        [
+            "runstored_query_get_ehrbase",
+            "runstored_query_post_ehrbase",
+        ],
+    )
+    install(
+        monkeypatch,
+        query_route,
+        f"runstored_query_{method}_ferroehr",
+        result={
+            "status_code": 200,
+            "status": "success",
+            "query": {"result": [[1]]},
+        },
+    )
+
+    url = f"/query/runstored?queryname={QUERY_NAME}&version=1.0.0"
+    response = (
+        client.get(url, headers=ferroehr_auth_headers)
+        if method == "get"
+        else client.post(url, headers=ferroehr_auth_headers)
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"query": {"result": [[1]]}}
