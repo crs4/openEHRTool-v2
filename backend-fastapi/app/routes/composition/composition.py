@@ -3,6 +3,8 @@ from uuid import UUID
 from app.utils import get_logger
 from app.utils import insertlogline
 from app.utils import get_exception_status_code
+from app.utils import select_backend
+from app.utils import is_ferroehr
 from fastapi.responses import JSONResponse
 
 from app.backend_ehrbase.composition.composition import (
@@ -14,6 +16,19 @@ from app.backend_ehrbase.composition.composition import (
     get_example_composition_ehrbase,
     post_batch_composition_ehrbase,
 )
+from app.backend_ferroehr.composition.composition import (
+    get_composition_ferroehr,
+    post_composition_ferroehr,
+    put_composition_ferroehr,
+    get_compositionv_ferroehr,
+    delete_composition_ferroehr,
+    get_example_composition_ferroehr,
+    get_example_composition_adl2_ferroehr,
+    get_composition_tags_ferroehr,
+    put_composition_tags_ferroehr,
+    delete_composition_tag_ferroehr,
+    post_batch_composition_ferroehr,
+)
 import redis
 from app.dependencies.redis_dependency import get_redis_client
 from app.dependencies.session_dependency import require_session as get_session_dep
@@ -24,6 +39,7 @@ from app.models.composition.composition import (
     CompositionPost,
     CompositionPostBatch,
 )
+from app.models.template.template import get_adl_enum_value
 from app.models import VersionedObjectId
 from datetime import datetime
 from lxml import etree
@@ -68,7 +84,9 @@ async def post_composition(
         url_base_ecis = session["url_base_ecis"]
         ehrbase_version = session["ehrbase_version"]
         ehrid = str(ehrid)
-        response = await post_composition_ehrbase(
+        response = await select_backend(
+            session, post_composition_ehrbase, post_composition_ferroehr
+        )(
             request,
             auth,
             url_base,
@@ -155,7 +173,9 @@ async def put_composition(
         url_base_ecis = session["url_base_ecis"]
         ehrbase_version = session["ehrbase_version"]
         ehrid = str(ehrid)
-        response = await put_composition_ehrbase(
+        response = await select_backend(
+            session, put_composition_ehrbase, put_composition_ferroehr
+        )(
             request,
             auth,
             url_base,
@@ -200,6 +220,7 @@ async def get_example_composition(
     request: Request,
     templateid: str = Query(None),
     format: str = Query(None),
+    adl: str = Query("adl1.4"),
     redis_client: redis.StrictRedis = Depends(get_redis_client),
     session: dict = Depends(get_session_dep),
 ):
@@ -207,20 +228,34 @@ async def get_example_composition(
     logger = get_logger(request)
     logger.debug("inside get_composition")
 
+    # the ADL generation of the source template is the user's choice
+    adl = get_adl_enum_value(adl)
+    if adl == "adl2" and not is_ferroehr(session):
+        raise HTTPException(
+            status_code=400, detail="ADL2 example compositions are only supported on FerroEHR"
+        )
+
     try:
         url_base = session["url_base"]
         url_base_ecis = session["url_base_ecis"]
         ehrbase_version = session["ehrbase_version"]
         format = get_composition_enum_value(format)
-        response = await get_example_composition_ehrbase(
-            request,
-            auth,
-            url_base,
-            url_base_ecis,
-            templateid,
-            format,
-            ehrbase_version,
-        )
+        if adl == "adl2":
+            response = await get_example_composition_adl2_ferroehr(
+                request, auth, url_base, templateid, format
+            )
+        else:
+            response = await select_backend(
+                session, get_example_composition_ehrbase, get_example_composition_ferroehr
+            )(
+                request,
+                auth,
+                url_base,
+                url_base_ecis,
+                templateid,
+                format,
+                ehrbase_version,
+            )
         insertlogline(
             redis_client,
             f"Get example composition: example composition for templateid={templateid}   retrieved successfully in format={format}",
@@ -242,6 +277,149 @@ async def get_example_composition(
             print(f"An exception occurred during get_examaple_composition: {e}")
             raise HTTPException(
                 status_code=500, detail="Server error during get_example_composition"
+            )
+
+
+@router.get("/{compositionid}/tags")
+async def get_composition_tags(
+    request: Request,
+    compositionid: UUID,
+    ehrid: UUID = Query(...),
+    redis_client: redis.StrictRedis = Depends(get_redis_client),
+    session: dict = Depends(get_session_dep),
+):
+    auth = session["auth"]
+    logger = get_logger(request)
+    logger.debug("inside get_composition_tags")
+    if not is_ferroehr(session):
+        raise HTTPException(
+            status_code=400,
+            detail="Composition item tags are only supported on FerroEHR",
+        )
+    compositionid = str(compositionid)
+    ehrid = str(ehrid)
+
+    try:
+        url_base = session["url_base"]
+        response = await get_composition_tags_ferroehr(
+            request, auth, url_base, ehrid, compositionid
+        )
+        insertlogline(
+            redis_client,
+            f"Get composition tags: tags of composition {compositionid} retrieved successfully",
+        )
+        return {"tags": response["tags"]}
+    except Exception as e:
+        logger.error(f"An exception occurred during get_composition_tags: {e}")
+        if 400 <= get_exception_status_code(e) < 500:
+            insertlogline(
+                redis_client,
+                f"Get composition tags: tags of composition {compositionid} could not be retrieved",
+            )
+            return JSONResponse(
+                content={"tags": e.__dict__}, status_code=get_exception_status_code(e)
+            )
+        else:
+            print(f"An exception occurred during get_composition_tags: {e}")
+            raise HTTPException(
+                status_code=500, detail="Server error during get_composition_tags"
+            )
+
+
+@router.put("/{compositionid}/tags")
+async def put_composition_tags(
+    request: Request,
+    compositionid: UUID,
+    data: dict = None,
+    ehrid: UUID = Query(...),
+    redis_client: redis.StrictRedis = Depends(get_redis_client),
+    session: dict = Depends(get_session_dep),
+):
+    auth = session["auth"]
+    logger = get_logger(request)
+    logger.debug("inside put_composition_tags")
+    if not is_ferroehr(session):
+        raise HTTPException(
+            status_code=400,
+            detail="Composition item tags are only supported on FerroEHR",
+        )
+    compositionid = str(compositionid)
+    ehrid = str(ehrid)
+    tags = (data or {}).get("tags", "")
+    if not tags:
+        raise HTTPException(status_code=400, detail="tags body is required")
+
+    try:
+        url_base = session["url_base"]
+        response = await put_composition_tags_ferroehr(
+            request, auth, url_base, ehrid, compositionid, tags
+        )
+        insertlogline(
+            redis_client,
+            f"Update composition tags: tags of composition {compositionid} replaced successfully",
+        )
+        return {"tags": response["tags"]}
+    except Exception as e:
+        logger.error(f"An exception occurred during put_composition_tags: {e}")
+        if 400 <= get_exception_status_code(e) < 500:
+            insertlogline(
+                redis_client,
+                f"Update composition tags: tags of composition {compositionid} could not be replaced",
+            )
+            return JSONResponse(
+                content={"tags": e.__dict__}, status_code=get_exception_status_code(e)
+            )
+        else:
+            print(f"An exception occurred during put_composition_tags: {e}")
+            raise HTTPException(
+                status_code=500, detail="Server error during put_composition_tags"
+            )
+
+
+@router.delete("/{compositionid}/tags/{tagkey}")
+async def delete_composition_tag(
+    request: Request,
+    compositionid: UUID,
+    tagkey: str,
+    ehrid: UUID = Query(...),
+    redis_client: redis.StrictRedis = Depends(get_redis_client),
+    session: dict = Depends(get_session_dep),
+):
+    auth = session["auth"]
+    logger = get_logger(request)
+    logger.debug("inside delete_composition_tag")
+    if not is_ferroehr(session):
+        raise HTTPException(
+            status_code=400,
+            detail="Composition item tags are only supported on FerroEHR",
+        )
+    compositionid = str(compositionid)
+    ehrid = str(ehrid)
+
+    try:
+        url_base = session["url_base"]
+        response = await delete_composition_tag_ferroehr(
+            request, auth, url_base, ehrid, compositionid, tagkey
+        )
+        insertlogline(
+            redis_client,
+            f"Delete composition tag: key {tagkey} of composition {compositionid} deleted successfully",
+        )
+        return {"tags": response.get("tags", {"status": "success"})}
+    except Exception as e:
+        logger.error(f"An exception occurred during delete_composition_tag: {e}")
+        if 400 <= get_exception_status_code(e) < 500:
+            insertlogline(
+                redis_client,
+                f"Delete composition tag: key {tagkey} of composition {compositionid} could not be deleted",
+            )
+            return JSONResponse(
+                content={"tags": e.__dict__}, status_code=get_exception_status_code(e)
+            )
+        else:
+            print(f"An exception occurred during delete_composition_tag: {e}")
+            raise HTTPException(
+                status_code=500, detail="Server error during delete_composition_tag"
             )
 
 
@@ -273,7 +451,9 @@ async def get_composition(
         url_base_ecis = session["url_base_ecis"]
         ehrbase_version = session["ehrbase_version"]
         format = get_composition_enum_value(format)
-        response = await get_composition_ehrbase(
+        response = await select_backend(
+            session, get_composition_ehrbase, get_composition_ferroehr
+        )(
             request,
             auth,
             url_base,
@@ -348,7 +528,9 @@ async def get_compositionv(
         raise HTTPException(status_code=400, detail="Invalid data")
 
     try:
-        response = await get_compositionv_ehrbase(
+        response = await select_backend(
+            session, get_compositionv_ehrbase, get_compositionv_ferroehr
+        )(
             request,
             auth,
             url_base,
@@ -445,7 +627,9 @@ async def delete_composition(
     try:
         ehrid = str(ehrid)
         url_base = session["url_base"]
-        response = await delete_composition_ehrbase(
+        response = await select_backend(
+            session, delete_composition_ehrbase, delete_composition_ferroehr
+        )(
             request,
             auth,
             url_base,
@@ -527,7 +711,9 @@ async def post_batch_composition(
         url_base = session["url_base"]
         url_base_ecis = session["url_base_ecis"]
         ehrbase_version = session["ehrbase_version"]
-        response = await post_batch_composition_ehrbase(
+        response = await select_backend(
+            session, post_batch_composition_ehrbase, post_batch_composition_ferroehr
+        )(
             request,
             auth,
             url_base,

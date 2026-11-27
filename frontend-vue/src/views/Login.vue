@@ -12,8 +12,15 @@
           <input type="password" v-model="password" id="password" required />
         </div>
         <div class="input-group">
+          <label for="platform">Platform:</label>
+          <select v-model="platform" id="platform" required>
+            <option value="ehrbase">EHRbase</option>
+            <option value="ferroehr">FerroEHR</option>
+          </select>
+        </div>
+        <div class="input-group">
           <label for="url">Server URL:</label>
-          <input type="url" v-model="url" id="url" required placeholder="http://ehrbase:8080/ehrbase/" />
+          <input type="url" v-model="url" id="url" required :placeholder="urlPlaceholder" />
         </div>
         <button type="submit" :disabled="isLoggingIn">{{ isLoggingIn ? 'Logging in...' : 'Login' }}</button>
         <p v-if="errorMessage" class="error-message">{{ errorMessage }}</p>
@@ -23,7 +30,7 @@
 </template>
 
 <script>
-import { ref } from 'vue';
+import { ref, computed } from 'vue';
 import axios from 'axios';
 import { useRouter } from 'vue-router';
 import { BACKEND_HOST } from '@/config';
@@ -35,11 +42,20 @@ export default {
     const username = ref('');
     const password = ref('');
     const url = ref('');
+    const platform = ref('ehrbase');
     const errorMessage = ref('');
     const isLoggingIn = ref(false);
     const router = useRouter();
     console.log('LoginPage component initialized');
     console.log('BACKEND_HOST:', `${BACKEND_HOST}`);
+
+    // the URL placeholder follows the selected platform: both servers are
+    // reached at their root path, the backend appends rest/openehr/v1/
+    const urlPlaceholder = computed(() =>
+      platform.value === 'ferroehr'
+        ? 'http://ferroehr:8080/ferroehr/'
+        : 'http://ehrbase:8080/ehrbase/'
+    );
 
     const handleLogin = async () => {
       errorMessage.value = ''; // Reset error message
@@ -53,11 +69,13 @@ export default {
           username: username.value,
           password: password.value,
           url: url.value,
+          platform: platform.value,
         });
 
         // If login is successful, redirect to another page
         if (response.status === 200 && response.data.token) {
-          saveSession(response.data.token, username.value); // Store auth token and username
+          // Store auth token, username and the platform of the session
+          saveSession(response.data.token, username.value, response.data.platform || platform.value);
           router.push({ name: 'home' }); // Navigate to dashboard
         }
       } catch (error) {
@@ -87,6 +105,8 @@ export default {
       username,
       password,
       url,
+      platform,
+      urlPlaceholder,
       errorMessage,
       isLoggingIn,
       handleLogin,

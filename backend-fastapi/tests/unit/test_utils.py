@@ -20,6 +20,9 @@ from app.utils import (
     compare_jsons,
     compare_xmls,
     composition_check,
+    is_ferroehr,
+    select_backend,
+    setFerroEHRpaths,
     convert_duration_to_days,
     convertcase,
     duration_to_days,
@@ -58,6 +61,49 @@ def test_setEHRbasepaths_restituisce_i_cinque_prefissi():
         "http://ehrbase:8080/ehrbase/management/",
         "http://ehrbase:8080/ehrbase/rest/status",
     )
+
+
+def test_setFerroEHRpaths_restituisce_i_sei_prefissi():
+    assert setFerroEHRpaths("http://ferroehr:8080/ferroehr/") == (
+        "http://ferroehr:8080/ferroehr/rest/openehr/v1/",
+        "",
+        "http://ferroehr:8080/ferroehr/rest/openehr/v1/admin/",
+        "http://ferroehr:8080/ferroehr/rest/extensions/v1/admin/",
+        "http://ferroehr:8080/ferroehr/rest/status",
+        "http://ferroehr:8080/ferroehr/rest/extensions/v1/",
+    )
+
+
+def test_setFerroEHRpaths_aggiunge_lo_slash_finale():
+    assert setFerroEHRpaths("http://ferroehr:8080/ferroehr")[0] == (
+        "http://ferroehr:8080/ferroehr/rest/openehr/v1/"
+    )
+
+
+# ---------------------------------------------------------------------------
+# selezione del backend in base alla piattaforma di sessione
+# ---------------------------------------------------------------------------
+def test_is_ferroehr_vero_solo_per_sessioni_ferroehr():
+    assert is_ferroehr({"platform": "ferroehr"}) is True
+    assert is_ferroehr({"platform": "ehrbase"}) is False
+    # le sessioni create prima della multi-piattaforma non hanno platform
+    assert is_ferroehr({}) is False
+    assert is_ferroehr(None) is False
+
+
+def test_select_backend_sceglie_la_funzione_giusta():
+    def ehrbase_fn():
+        return "ehrbase"
+
+    def ferroehr_fn():
+        return "ferroehr"
+
+    chosen = select_backend({"platform": "ferroehr"}, ehrbase_fn, ferroehr_fn)
+    assert chosen() == "ferroehr"
+    chosen = select_backend({"platform": "ehrbase"}, ehrbase_fn, ferroehr_fn)
+    assert chosen() == "ehrbase"
+    chosen = select_backend({}, ehrbase_fn, ferroehr_fn)
+    assert chosen() == "ehrbase"
 
 
 # ---------------------------------------------------------------------------

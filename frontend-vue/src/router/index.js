@@ -9,6 +9,9 @@ import LOGPage from '@/views/LOGPage.vue';
 import ADMINPage from '@/views/ADMINPage.vue';
 import FORMPage from '@/views/FORMPage.vue';
 import CONTRIBPage from '@/views/CONTRIBPage.vue';
+import DemographicPage from '@/views/DemographicPage.vue';
+import ArchetypePage from '@/views/ArchetypePage.vue';
+import TerminologyPage from '@/views/TerminologyPage.vue';
 import { getToken, verifySession } from '@/auth';
 
 const routes = [
@@ -74,6 +77,24 @@ const routes = [
     name: 'log',
     component: LOGPage,
     meta: { sidebarIndex: 9 } // Log icon is index 9
+  },
+  {
+    path: '/demographic',
+    name: 'demographic',
+    component: DemographicPage,
+    meta: { sidebarIndex: 10 } // Demographic icon is index 10
+  },
+  {
+    path: '/archetype',
+    name: 'archetype',
+    component: ArchetypePage,
+    meta: { sidebarIndex: 11 } // Archetype icon is index 11
+  },
+  {
+    path: '/terminology',
+    name: 'terminology',
+    component: TerminologyPage,
+    meta: { sidebarIndex: 12 } // Terminology icon is index 12
   },
 
 ];

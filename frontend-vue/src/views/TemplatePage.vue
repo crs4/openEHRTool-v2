@@ -181,7 +181,7 @@ import { defineComponent } from "vue";
 import axios from 'axios';  // Import axios for making HTTP requests
 import Circle4Spinner from '@/components/ui/Circle4Spinner.vue';
 import { BACKEND_HOST } from '@/config';
-import { clearAuth } from '@/auth';
+import { clearAuth, getPlatform } from '@/auth';
 
 
 
@@ -235,6 +235,7 @@ export default defineComponent({
       isLoadingAQL: false,
       selectedFile: null,
       templateNames: [],
+      templateNamesAdl2: [],
       templates: [],
       isLoadingTemplateNames: false,
       selectedMethodIndex: null,
@@ -266,6 +267,10 @@ export default defineComponent({
     this.fetchCompositionData();
     this.fetchAQLData();
     this.currentMethods = this.getMethodsForTemplate();
+    // the ADL 2 select feeds on its own list, FerroEHR only
+    if (getPlatform() === 'ferroehr') {
+      this.fetchTemplateNamesAdl2().catch(() => {});
+    }
   },
   watch: {
     methodType() {
@@ -303,6 +308,9 @@ export default defineComponent({
         { file: false, label: '' },
         { file: false, label: '' },
         { file: true, label: 'Choose Template File' },
+        { file: false, label: '' },
+        { file: false, label: '' },
+        { file: true, label: 'Choose ADL2 File' },
       ];
       return needFile[index] || { file: false, label: '' };
     },
@@ -327,6 +335,9 @@ export default defineComponent({
       if (index2 === 1) {
         this.fetchTemplateNames().catch(() => {});
       }
+      if (index2 === 4) {
+        this.fetchTemplateNamesAdl2().catch(() => {});
+      }
     },
     getMethodsForTemplate() {
       const methods = {
@@ -336,6 +347,15 @@ export default defineComponent({
           { label: 'Insert Template', type: ['Post'], what: ['template'] },//3
         ]
       };
+      // FerroEHR serves the ADL 2 generation next to the ADL 1.4 one: the
+      // user picks the generation, the tool never infers it from the artefact
+      if (getPlatform() === 'ferroehr') {
+        methods['methods'].push(
+          { label: 'List Templates (ADL2)', type: ['Get'], what: ['template'] },//4
+          { label: 'Retrieve Template by Name (ADL2)', type: ['Get'], what: ['template'] },//5
+          { label: 'Insert Template (ADL2)', type: ['Post'], what: ['template'] },//6
+        );
+      }
       return methods['methods'] || [];
     },
 
@@ -345,6 +365,9 @@ export default defineComponent({
         [{ label: 'Submit', action: 'submit_template_list' }],//1
         [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_template_get' }],//2
         [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_template_post' }],//3
+        [{ label: 'Submit', action: 'submit_template_list_adl2' }],//4
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_template_get_adl2' }],//5
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_template_post_adl2' }],//6
       ];
       return actions[index] || [];
     },
@@ -353,6 +376,9 @@ export default defineComponent({
         [],//1
         [{ label: 'Output Format', selected: "Opt", options: ['Opt', 'Webtemplate'] }],//2
         [],//3
+        [],//4
+        [{ label: 'Output Format', selected: "Adl2 Source", options: ['Adl2 Source', 'Opt Json'] }],//5
+        [],//6
       ];
       return radioParams[index] || [];
     },
@@ -378,9 +404,25 @@ export default defineComponent({
           //   placeholder: "Choose Template File",
           // }
         ],
+        [//4
+        ],
+        [//5
+          {
+            label: "Template Name",
+            value: "",
+            type: "select",
+            optionsKey: 'templateNamesAdl2',
+            placeholder: "Select Template Name",
+          }
+        ],
+        [//6
+        ],
       ];
       if (index === 1 && params[1] && params[1][0]) {
         params[1][0].value = '';
+      }
+      if (index === 4 && params[4] && params[4][0]) {
+        params[4][0].value = '';
       }
       return params[index] || [];
     },
@@ -393,6 +435,18 @@ export default defineComponent({
         try {
           this.templates = await this.fetchTemplateNames();
           console.log('templates', this.templates);
+          this.results = JSON.stringify(this.templates, null, 2);
+          this.resultsOK = true;
+        }
+        catch (error) {
+          console.error("Error in executeAction:", error);
+          this.results = `Error: ${error.message}`;
+        }
+      } else if (action == 'submit_template_list_adl2') //get ADL2 template list
+      {
+        try {
+          this.templates = await this.fetchTemplateNamesAdl2();
+          console.log('templates adl2', this.templates);
           this.results = JSON.stringify(this.templates, null, 2);
           this.resultsOK = true;
         }
@@ -459,6 +513,61 @@ export default defineComponent({
             }
             catch (error) {
               console.error("Error uploading OPT file:", error);
+              this.results = `Error: ${error.message}`;
+            }
+          };
+          reader.readAsText(this.selectedFile);
+        }
+        catch (error2) {
+          console.error("Error in posttemplate:", error2);
+          this.results = `Error: ${error2.message}`;
+        }
+      }
+      else if (action == 'submit_template_get_adl2') //get ADL2 template by name
+      {
+        this.resultsOK = false;
+        const tid = this.currentParams.find(p => p.label === 'Template Name');
+        if (!tid.value) {
+          this.results = 'Template Name is required';
+          return;
+        }
+        this.format = this.currentRadioParams.find(p => p.label === 'Output Format')?.selected || "Adl2 Source";
+        try {
+          const templateResults = await this.gettemplate(tid.value, this.format, 'adl2');
+          if (this.format.toLowerCase() == 'adl2 source') {
+            this.resultsName = 'results.adl2';
+            this.results = typeof templateResults === 'string'
+              ? templateResults
+              : JSON.stringify(templateResults, null, 2);
+          } else {
+            this.resultsName = 'results.json';
+            this.results = JSON.stringify(templateResults, null, 2);
+          }
+          this.resultsOK = true;
+        }
+        catch (error) {
+          console.error("Error in executeAction:", error);
+          this.results = `Error: ${error.message}`;
+        }
+      }
+      else if (action == 'submit_template_post_adl2') //post ADL2 template
+      {
+        this.resultsOK = false;
+        if (!this.selectedFile) {
+          this.results = 'Please select an ADL2 file'
+          return;
+        }
+        try {
+          const reader = new FileReader();
+          reader.onload = async () => {
+            try {
+              // ADL 2 artefacts travel as plain source: no XML parsing
+              const templateResults = await this.posttemplate(reader.result, 'adl2');
+              this.results = JSON.stringify(templateResults, null, 2);
+              this.resultsOK = true;
+            }
+            catch (error) {
+              console.error("Error uploading ADL2 file:", error);
               this.results = `Error: ${error.message}`;
             }
           };
@@ -541,6 +650,38 @@ export default defineComponent({
 
       } catch (error) {
         console.error("Error fetching templates:", error);
+        throw error;
+      }
+      finally {
+        this.isLoadingNames = false;
+        this.isLoadingTemplateNames = false;
+      }
+
+      return this.templates;
+    },
+    // ADL 2 template names: same endpoint, adl=adl2 (FerroEHR only)
+    async fetchTemplateNamesAdl2() {
+      if (!localStorage.getItem("authToken")) {
+        return;
+      }
+      try {
+        this.isLoadingTemplateNames = true;
+        this.templateNamesAdl2 = [];
+        const response = await axios.get(`http://${BACKEND_HOST}/template/templates`,
+          {
+            method: 'GET',
+            headers: { 'Authorization': `Bearer ${localStorage.getItem("authToken")}` },
+            params: { adl: 'adl2' },
+            timeout: 2000000,
+          });
+        if (response.status != 200) {
+          throw new Error(`Request failed with status ${response.status}`);
+        }
+        this.templates = response.data;
+        this.templateNamesAdl2 = (response.data.template || [])
+          .map(template => template.template_id);
+      } catch (error) {
+        console.error("Error fetching ADL2 templates:", error);
         throw error;
       }
       finally {
@@ -766,7 +907,14 @@ export default defineComponent({
 
 
 
-    async gettemplate(templateid, format) {
+    async gettemplate(templateid, format, adl) {
+      // the UI labels map to the backend format enum
+      const formatMap = {
+        'Opt': 'opt',
+        'Webtemplate': 'webtemplate',
+        'Adl2 Source': 'adl2source',
+        'Opt Json': 'adl2optjson',
+      };
       try {
         console.log('gettemplate called');
         this.isLoading = true;
@@ -778,7 +926,8 @@ export default defineComponent({
             headers: { 'Authorization': `Bearer ${localStorage.getItem("authToken")}` },
             params: {
               templateid: templateid,
-              format: format
+              format: formatMap[format] || format,
+              adl: adl || 'adl1.4'
             },
             timeout: 2000000
           });
@@ -797,13 +946,15 @@ export default defineComponent({
         this.isLoading = false;
       }
     },
-    async posttemplate(template) {
+    async posttemplate(template, adl) {
       console.log('inside posttemplate')
       console.log(localStorage.getItem("authToken"))
       this.isLoading = true;
       this.resultsOK = false;
-      const serializer = new XMLSerializer();
-      const templateString = serializer.serializeToString(template);
+      // ADL 2 artefacts are plain source; OPT ones are XML documents
+      const templateString = typeof template === 'string'
+        ? template
+        : new XMLSerializer().serializeToString(template);
       console.log('templateString=', templateString);
       // await this.sleep(5000);
       try {
@@ -813,6 +964,7 @@ export default defineComponent({
             headers: {
               'Authorization': `Bearer ${localStorage.getItem("authToken")}`
             },
+            params: { adl: adl || 'adl1.4' },
             timeout: 2000000,
           });
         this.isLoading = false;

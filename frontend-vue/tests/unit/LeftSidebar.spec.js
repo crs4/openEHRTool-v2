@@ -5,7 +5,7 @@ import { makeRouter, blankRoutes, resetStorage, flush } from '../support';
 
 const PATHS = [
   '/home', '/ehr', '/template', '/composition', '/query',
-  '/form', '/contribution', '/admin', '/log',
+  '/form', '/contribution', '/admin', '/log', '/demographic', '/archetype', '/terminology',
 ];
 
 function makeWrapper(path = '/home') {
@@ -39,6 +39,9 @@ describe('LeftSidebar', () => {
     [7, '/contribution'],
     [8, '/admin'],
     [9, '/log'],
+    [10, '/demographic'],
+    [11, '/archetype'],
+    [12, '/terminology'],
   ];
 
   it.each(navigation)('selectIcon(%i) naviga a %s', async (index, path) => {

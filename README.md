@@ -1,11 +1,83 @@
 # openEHRTool
 
-A tool meant to make it easier to interact with a **EHRBase** server. This is the version 2 of openEHRTool. The old one can be found at https://github.com/crs4/openEHR-tool
+A tool meant to make it easier to interact with an **openEHR** server. This is the version 2 of openEHRTool. The old one can be found at https://github.com/crs4/openEHR-tool
 
 | Version | Sync/Async | Frontend | Backend | Redis use | Authorization |
 | ------  | ---- | -------- | ------- | ----- | --------- |
 |   1     | Synchronous | HTML,JS,Bootstrap | Flask | Activity log | configuration file | 
 |   2     | Asynchronous | Vue3 | FastAPI | Activity log, Caching of artefacts id, login sessions | login |
+
+## Supported platforms
+
+openEHRTool works against two openEHR data platforms, chosen with the
+**Platform** dropdown on the login page:
+
+- **EHRbase** (the default): the server URL is the usual `http://<host>/ehrbase/`.
+- **FerroEHR** (https://ferroehr.eu): type the server root, e.g. `http://<host>/ferroehr/`;
+  the backend talks to its `rest/openehr/v1` API and to the `rest/extensions/v1`
+  admin extensions.
+
+Both platforms share the same login convention (username, password and server
+root URL). A few operations that FerroEHR does not expose — contribution
+update, bulk template delete, admin directory delete, XML contributions —
+return a clear error message instead of being silently skipped.
+
+### ADL generations (FerroEHR)
+
+FerroEHR serves the **ADL 1.4** and **ADL 2** template generations side by
+side. The tool never guesses the generation from the artefact: with a FerroEHR
+session the Template page gains three extra methods — *List Templates (ADL2)*,
+*Retrieve Template by Name (ADL2)* (source or compiled OPT JSON) and *Insert
+Template (ADL2)* (plain ADL 2 source) — and you pick which one to run. The
+*Retrieve Example Composition* method on the Composition page gets the same
+ADL choice when the session is FerroEHR.
+
+### Demographic domain (FerroEHR)
+
+The **Demographic** page (sidebar icon, last entry) covers FerroEHR's
+party endpoints: create, retrieve, update and delete parties of every kind
+(*person*, *organisation*, *role*, *group*, *agent* — the kind is always
+chosen explicitly, never inferred), retrieve/replace/delete party item
+tags, and retrieve versioned parties (latest version, versioned info,
+revision history, at a given time or by version uid). With an EHRbase
+session the page explains that the domain is FerroEHR-only.
+
+### Composition item tags (FerroEHR)
+
+FerroEHR stores openEHR item tags on compositions; EHRbase does not expose
+them. With a FerroEHR session the Composition page gains *Retrieve
+Composition Tags*, *Replace Composition Tags* and *Delete Composition Tag*.
+
+### Contribution listing (FerroEHR)
+
+EHRbase has no endpoint to list the CONTRIBUTIONs of an EHR, FerroEHR does.
+With a FerroEHR session the Contribution page gains *List Contributions*:
+give the EHR id and optionally the `offset`/`fetch` paging parameters, and
+the newest contributions come back first.
+
+### Archetype domain (FerroEHR)
+
+The **Archetype** page (sidebar icon, after Demographic) covers FerroEHR's
+raw archetype storage under `rest/extensions/v1/definition/archetype`:
+list, store, retrieve and delete **ADL 1.4** archetypes (the source text is
+posted and served as-is), convert a stored ADL 1.4 archetype to its **ADL 2**
+(AOM2) JSON form, list ADL 2 archetypes and count them. As everywhere else,
+the ADL generation is never inferred: each generation has its own method.
+With an EHRbase session the page explains that the domain is FerroEHR-only.
+
+### Terminology domain (FerroEHR)
+
+The **Terminology** page (sidebar icon, after Archetype) covers FerroEHR's
+terminology lookup under `rest/extensions/v1/terminology`: list the
+terminologies the server knows, retrieve a terminology descriptor, retrieve
+a single term (optionally at a given date), run a subsumption test between
+two codes (`ref_code` / `candidate`), retrieve a value set and validate a
+candidate code against a value set. With an EHRbase session the page
+explains that the domain is FerroEHR-only.
+
+The dashboard info panel also shows the platform and the openEHR
+specification version the server declared at login (from its capability
+manifest), e.g. `platform: ferroehr`, `restapi_specs_version: 1.1.0`.
 
 # Table of contents
 

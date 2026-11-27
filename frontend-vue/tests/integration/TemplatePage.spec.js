@@ -1,0 +1,158 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { mount } from '@vue/test-utils';
+import axios from 'axios';
+import TemplatePage from '@/views/TemplatePage.vue';
+import { makeRouter, blankRoutes, resetStorage, flush } from '../support';
+
+vi.mock('axios');
+
+const SIDEBAR_PATHS = [
+  '/home', '/ehr', '/template', '/composition', '/query',
+  '/form', '/contribution', '/admin', '/log',
+];
+
+const TEMPLATES = { template: [{ template_id: 'tpl1' }] };
+const TEMPLATES_ADL2 = { template: [{ template_id: 'tpl-adl2' }] };
+
+function responseFor(url, params = {}) {
+  if (url.includes('/rsidebar/ehrs')) return { status: 200, data: { ehrs: ['ehr-1'] } };
+  if (url.includes('/rsidebar/templates')) return { status: 200, data: { templates: [] } };
+  if (url.includes('/rsidebar/compositions')) return { status: 200, data: { compositions: [] } };
+  if (url.includes('/rsidebar/queries')) return { status: 200, data: { queries: [] } };
+  if (url.includes('/template/templates')) {
+    return { status: 200, data: params.adl === 'adl2' ? TEMPLATES_ADL2 : TEMPLATES };
+  }
+  if (url.includes('/template/')) {
+    return { status: 200, data: { template: 'template tpl-adl2\n' } };
+  }
+  return { status: 200, data: {} };
+}
+
+function makeWrapper() {
+  const router = makeRouter([
+    ...blankRoutes(SIDEBAR_PATHS),
+    { path: '/login', name: 'login', component: { render: () => null } },
+    { path: '/template', name: 'template', component: TemplatePage, meta: { sidebarIndex: 2 } },
+  ]);
+  const wrapper = mount(TemplatePage, {
+    global: { plugins: [router] },
+  });
+  router.push('/template');
+  return { wrapper, router };
+}
+
+function buttonByText(wrapper, label) {
+  return wrapper.findAll('button').find((b) => b.text() === label);
+}
+
+async function selectMethod(wrapper, label) {
+  await buttonByText(wrapper, label).trigger('click');
+  await flush();
+}
+
+describe('TemplatePage (integration)', () => {
+  beforeEach(() => {
+    resetStorage();
+    localStorage.setItem('authToken', 'tok-1');
+    localStorage.setItem('username', 'tester');
+    axios.get = vi.fn(async (url, config = {}) => responseFor(url, config.params || {}));
+    axios.post = vi.fn(async () => ({ status: 200, data: { template: { status: 'success' } } }));
+  });
+
+  it('mostra i metodi ADL2 solo con sessione ferroehr', async () => {
+    localStorage.setItem('platform', 'ferroehr');
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    expect(buttonByText(wrapper, 'List Templates (ADL2)')).toBeTruthy();
+    expect(buttonByText(wrapper, 'Retrieve Template by Name (ADL2)')).toBeTruthy();
+    expect(buttonByText(wrapper, 'Insert Template (ADL2)')).toBeTruthy();
+  });
+
+  it('non mostra i metodi ADL2 con sessione ehrbase', async () => {
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    expect(buttonByText(wrapper, 'List Templates (ADL2)')).toBeFalsy();
+    expect(buttonByText(wrapper, 'Retrieve Template by Name (ADL2)')).toBeFalsy();
+  });
+
+  it('List Templates (ADL2) chiama /template/templates con adl=adl2', async () => {
+    localStorage.setItem('platform', 'ferroehr');
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'List Templates (ADL2)');
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    const listCall = axios.get.mock.calls.find(([url]) => url.includes('/template/templates'));
+    expect(listCall[1].params).toEqual({ adl: 'adl2' });
+  });
+
+  it('Retrieve Template by Name (ADL2) invia formato adl2source e adl=adl2', async () => {
+    localStorage.setItem('platform', 'ferroehr');
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'Retrieve Template by Name (ADL2)');
+    // il selettore ADL2 si popola dalla lista dedicata
+    const select = wrapper.find('select.form-select');
+    expect(select.findAll('option').map((o) => o.text())).toContain('tpl-adl2');
+    await select.setValue('tpl-adl2');
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    const getCall = axios.get.mock.calls.find(([url]) => url.endsWith('/template/'));
+    expect(getCall[1].params).toEqual({
+      templateid: 'tpl-adl2',
+      format: 'adl2source',
+      adl: 'adl2',
+    });
+  });
+
+  it('Insert Template (ADL2) posta la sorgente testuale con adl=adl2', async () => {
+    localStorage.setItem('platform', 'ferroehr');
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'Insert Template (ADL2)');
+    expect(wrapper.find('input[type="file"]').exists()).toBe(true);
+
+    // FileReader di jsdom è asincrono: lo si rende sincrono per l'assert
+    vi.stubGlobal('FileReader', class {
+      readAsText() {
+        this.result = 'template openEHR-EHR-TEMPLATE.t_x.v1\n';
+        this.onload();
+      }
+    });
+    wrapper.vm.selectedFile = { name: 'x.adl2' };
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    expect(axios.post).toHaveBeenCalledWith(
+      expect.stringContaining('/template/'),
+      { template: 'template openEHR-EHR-TEMPLATE.t_x.v1\n' },
+      expect.objectContaining({ params: { adl: 'adl2' } })
+    );
+    vi.unstubAllGlobals();
+  });
+
+  it('Retrieve Template by Name (ADL1.4) continua a usare opt e adl1.4', async () => {
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'Retrieve Template by Name');
+    const select = wrapper.find('select.form-select');
+    await select.setValue('tpl1');
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    const getCall = axios.get.mock.calls.find(([url]) => url.endsWith('/template/'));
+    expect(getCall[1].params).toEqual({
+      templateid: 'tpl1',
+      format: 'opt',
+      adl: 'adl1.4',
+    });
+  });
+});

@@ -80,6 +80,138 @@ def test_login_body_non_valido_restituisce_422(client):
     assert response.status_code == 422
 
 
+def test_login_platform_sconosciuta_restituisce_422(client):
+    response = client.post(
+        "/auth/login",
+        json={**LOGIN_BODY, "platform": "not-a-platform"},
+    )
+
+    assert response.status_code == 422
+
+
+FERRO_LOGIN_BODY = {
+    "username": "ferro-user",
+    "password": "SuperSecretPassword",
+    "url": "http://ferroehr.test/",
+    "platform": "ferroehr",
+}
+
+
+def test_login_ferroehr_success_crea_sessione_con_platform(
+    client, fake_redis, monkeypatch
+):
+    install(
+        monkeypatch,
+        login_route,
+        "get_status_ferroehr",
+        result=json_response(200, {"server_version": "5.7.1-rc1"}),
+    )
+    install(
+        monkeypatch,
+        login_route,
+        "get_capabilities",
+        result=json_response(
+            200,
+            {
+                "solution": "FerroEHR",
+                "solution_version": "5.7.1-rc1",
+                "restapi_specs_version": "1.1.0",
+                "conformance_profile": "BASE+OPTIONS",
+            },
+        ),
+    )
+
+    response = client.post("/auth/login", json=FERRO_LOGIN_BODY)
+
+    assert response.status_code == 200
+    assert response.json()["token"]
+    assert response.json()["platform"] == "ferroehr"
+    session_keys = [k for k in fake_redis.keys() if k.startswith("session:")]
+    assert len(session_keys) == 1
+    session = fake_redis.get(session_keys[0])
+    assert '"platform": "ferroehr"' in session
+    assert '"url_base": "http://ferroehr.test/rest/openehr/v1/"' in session
+    assert '"url_base_ext": "http://ferroehr.test/rest/extensions/v1/"' in session
+    assert '"restapi_specs_version": "1.1.0"' in session
+    assert '"conformance_profile": "BASE+OPTIONS"' in session
+    assert '"ehrbase_version": "5.7.1-rc1"' in session
+
+
+def test_login_ferroehr_server_irraggiungibile_restituisce_401(
+    client, fake_redis, monkeypatch
+):
+    install(
+        monkeypatch,
+        login_route,
+        "get_status_ferroehr",
+        result=json_response(503, {"error": "maintenance"}),
+    )
+
+    response = client.post("/auth/login", json=FERRO_LOGIN_BODY)
+
+    assert response.status_code == 401
+    assert any("Unsuccessfully logged in" in line for line in log_lines(fake_redis))
+
+
+def test_login_ferroehr_credenziali_non_valide_restituisce_401(
+    client, fake_redis, monkeypatch
+):
+    install(
+        monkeypatch,
+        login_route,
+        "get_status_ferroehr",
+        result=json_response(200, {"server_version": "5.7.1-rc1"}),
+    )
+    install(
+        monkeypatch,
+        login_route,
+        "get_capabilities",
+        result=json_response(401, {"error": "invalid credentials"}),
+    )
+
+    response = client.post("/auth/login", json=FERRO_LOGIN_BODY)
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid credentials"
+    assert any("Unsuccessfully logged in" in line for line in log_lines(fake_redis))
+
+
+def test_login_ferroehr_versione_da_status_quando_manifesto_manca(
+    client, fake_redis, monkeypatch
+):
+    install(
+        monkeypatch,
+        login_route,
+        "get_status_ferroehr",
+        result=json_response(200, {"server_version": "5.7.1-rc1"}),
+    )
+    install(
+        monkeypatch,
+        login_route,
+        "get_capabilities",
+        result=json_response(200, {"solution": "FerroEHR"}),
+    )
+
+    response = client.post("/auth/login", json=FERRO_LOGIN_BODY)
+
+    assert response.status_code == 200
+    session_keys = [k for k in fake_redis.keys() if k.startswith("session:")]
+    session = fake_redis.get(session_keys[0])
+    assert '"ehrbase_version": "5.7.1-rc1"' in session
+
+
+def test_session_info_restituisce_la_platform(client, ferroehr_auth_headers):
+    response = client.get("/auth/session", headers=ferroehr_auth_headers)
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["platform"] == "ferroehr"
+    assert payload["ehrbase_version"] == "5.7.1-rc1"
+    assert payload["restapi_specs_version"] == "1.1.0"
+    assert payload["conformance_profile"] == "BASE+OPTIONS"
+    assert "auth" not in payload
+
+
 def test_route_protetta_senza_token_restituisce_401(client):
     response = client.get("/rsidebar/ehrs")
 

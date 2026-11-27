@@ -35,6 +35,49 @@ def setEHRbasepaths(input_url):
     return url_base, url_base_ecis, url_base_admin, url_base_management, url_base_status
 
 
+def setFerroEHRpaths(input_url):
+    """set base paths for FerroEHR
+
+    FerroEHR serves the openEHR API under ``rest/openehr/v1`` (same convention
+    the login URL already follows for EHRbase), its own extensions under
+    ``rest/extensions/v1`` and its admin operations inside those two groups.
+    There is no ECIS endpoint, so ``url_base_ecis`` stays empty; the
+    ``url_base_management`` slot carries the extensions admin base (template,
+    query and party deletes live there) and ``url_base_ext`` the extensions
+    root itself.
+    """
+    if not input_url.endswith("/"):
+        input_url += "/"
+    url_base = input_url + "rest/openehr/v1/"
+    url_base_ecis = ""
+    url_base_admin = url_base + "admin/"
+    url_base_ext = input_url + "rest/extensions/v1/"
+    url_base_management = url_base_ext + "admin/"
+    url_base_status = input_url + "rest/status"
+    return (
+        url_base,
+        url_base_ecis,
+        url_base_admin,
+        url_base_management,
+        url_base_status,
+        url_base_ext,
+    )
+
+
+def is_ferroehr(session) -> bool:
+    """True when the session was created against a FerroEHR server."""
+    return (session or {}).get("platform", "ehrbase") == "ferroehr"
+
+
+def select_backend(session, fn_ehrbase, fn_ferroehr):
+    """Pick the backend function matching the session platform.
+
+    The two functions are passed by reference from the route module, so the
+    module-level names stay patchable by the tests.
+    """
+    return fn_ferroehr if is_ferroehr(session) else fn_ehrbase
+
+
 def insertlogline(redis_client, line):
     if get_redis_status(redis_client) == "ok":
         now = datetime.now()

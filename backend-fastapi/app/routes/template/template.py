@@ -3,19 +3,31 @@ from uuid import UUID
 from app.utils import get_logger
 from app.utils import insertlogline
 from app.utils import get_exception_status_code
+from app.utils import select_backend
+from app.utils import is_ferroehr
 from fastapi.responses import JSONResponse
 from app.backend_ehrbase.template.template import (
     get_templates_ehrbase,
     get_template_ehrbase,
     post_template_ehrbase,
 )
+from app.backend_ferroehr.template.template import (
+    get_templates_ferroehr,
+    get_template_ferroehr,
+    post_template_ferroehr,
+    get_templates_adl2_ferroehr,
+    get_template_adl2_ferroehr,
+    post_template_adl2_ferroehr,
+)
 import redis
 from app.dependencies.redis_dependency import get_redis_client
 from app.dependencies.session_dependency import require_session as get_session_dep
 from typing import Optional
 import json
+import re
 from app.models.template.template import (
     get_template_enum_value,
+    get_adl_enum_value,
     TemplatePost,
 )
 from datetime import datetime
@@ -27,6 +39,7 @@ router = APIRouter()
 @router.get("/templates")
 async def get_templates(
     request: Request,
+    adl: str = Query("adl1.4"),
     redis_client: redis.StrictRedis = Depends(get_redis_client),
     session: dict = Depends(get_session_dep),
 ):
@@ -34,8 +47,19 @@ async def get_templates(
     logger = get_logger(request)
     logger.debug("inside get_templates")
     try:
+        adl = get_adl_enum_value(adl)
         url_base = session["url_base"]
-        response = await get_templates_ehrbase(request, auth, url_base)
+        if adl == "adl2":
+            if not is_ferroehr(session):
+                raise HTTPException(
+                    status_code=400,
+                    detail="ADL2 templates are only supported on FerroEHR",
+                )
+            response = await get_templates_adl2_ferroehr(request, auth, url_base)
+        else:
+            response = await select_backend(
+                session, get_templates_ehrbase, get_templates_ferroehr
+            )(request, auth, url_base)
         insertlogline(redis_client, "Get templates: templates retrieved successfully")
         return JSONResponse(content={"template": response["template"]}, status_code=200)
     except Exception as e:
@@ -59,6 +83,7 @@ async def get_template(
     request: Request,
     templateid: str = Query(...),
     format: str = Query(...),
+    adl: str = Query("adl1.4"),
     redis_client: redis.StrictRedis = Depends(get_redis_client),
     session: dict = Depends(get_session_dep),
 ):
@@ -67,13 +92,29 @@ async def get_template(
     logger.debug("inside get_template")
     try:
         format = get_template_enum_value(format)
+        adl = get_adl_enum_value(adl)
         logger.debug(f"format: {format}")
         url_base = session["url_base"]
         url_base_ecis = session["url_base_ecis"]
         ehrbase_version = session["ehrbase_version"]
-        response = await get_template_ehrbase(
-            request, auth, url_base, url_base_ecis, templateid, format, ehrbase_version
-        )
+        if adl == "adl2":
+            if not is_ferroehr(session):
+                raise HTTPException(
+                    status_code=400,
+                    detail="ADL2 templates are only supported on FerroEHR",
+                )
+            response = await get_template_adl2_ferroehr(
+                request, auth, url_base, url_base_ecis, templateid, format, ehrbase_version
+            )
+        else:
+            if format in ("adl2source", "adl2optjson"):
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Invalid template enum value for ADL1.4: {format}",
+                )
+            response = await select_backend(
+                session, get_template_ehrbase, get_template_ferroehr
+            )(request, auth, url_base, url_base_ecis, templateid, format, ehrbase_version)
         insertlogline(
             redis_client, f"Get template: template {templateid} retrieved successfully"
         )
@@ -99,6 +140,7 @@ async def get_template(
 async def post_template(
     request: Request,
     data: TemplatePost,
+    adl: str = Query("adl1.4"),
     redis_client: redis.StrictRedis = Depends(get_redis_client),
     session: dict = Depends(get_session_dep),
 ):
@@ -108,13 +150,31 @@ async def post_template(
     template = data.template
     logger.debug(f"template: {template}")
     try:
-        xml_bytes = template.encode("utf-8")
-        root = etree.fromstring(xml_bytes)
-        namespaces = {"ns": "http://schemas.openehr.org/v1"}
-        templateid = root.xpath(
-            "//ns:template_id/ns:value/text()", namespaces=namespaces
-        )[0]
-        template = etree.tostring(root)
+        adl = get_adl_enum_value(adl)
+        if adl == "adl2":
+            if not is_ferroehr(session):
+                raise HTTPException(
+                    status_code=400,
+                    detail="ADL2 templates are only supported on FerroEHR",
+                )
+            # ADL 2 artefacts are text source, not OPT XML: the template id
+            # is read from the `template <id>` header line
+            templateid = re.search(r"^template\s+(\S+)", template, re.MULTILINE)
+            if not templateid:
+                raise HTTPException(
+                    status_code=400, detail="Unable to read template id from template"
+                )
+            templateid = templateid.group(1)
+        else:
+            xml_bytes = template.encode("utf-8")
+            root = etree.fromstring(xml_bytes)
+            namespaces = {"ns": "http://schemas.openehr.org/v1"}
+            templateid = root.xpath(
+                "//ns:template_id/ns:value/text()", namespaces=namespaces
+            )[0]
+            template = etree.tostring(root)
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"unable to read templateid: {e}")
         raise HTTPException(
@@ -123,7 +183,12 @@ async def post_template(
 
     try:
         url_base = session["url_base"]
-        response = await post_template_ehrbase(request, auth, url_base, template)
+        if adl == "adl2":
+            response = await post_template_adl2_ferroehr(request, auth, url_base, template)
+        else:
+            response = await select_backend(
+                session, post_template_ehrbase, post_template_ferroehr
+            )(request, auth, url_base, template)
         insertlogline(
             redis_client,
             f"Post template: template {templateid} posted successfully",

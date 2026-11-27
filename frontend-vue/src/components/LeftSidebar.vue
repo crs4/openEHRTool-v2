@@ -15,7 +15,7 @@
 
         <div class="icon-spacer"></div>
         <div class="bottom-icons">
-          <li v-for="(item, index) in menuItems.slice(1, 10)" :key="index" @click="selectIcon(index + 1)"
+          <li v-for="(item, index) in menuItems.slice(1, 13)" :key="index" @click="selectIcon(index + 1)"
             :class="{ active: activeIndex === index + 1 }">
             <i :class="item.icon"></i>
             <img v-if="item.iconType === 'svg'" :src="item.icon" alt="icon" width="25" height="25" />
@@ -39,6 +39,12 @@
 <script>
 import logicon from "@/assets/log-icon.svg";
 import logicon_active from "@/assets/log-icon_active.svg";
+import demographicicon from "@/assets/demographic-icon.svg";
+import demographicicon_active from "@/assets/demographic-icon_active.svg";
+import archetypeicon from "@/assets/archetype-icon.svg";
+import archetypeicon_active from "@/assets/archetype-icon_active.svg";
+import terminologyicon from "@/assets/terminology-icon.svg";
+import terminologyicon_active from "@/assets/terminology-icon_active.svg";
 import adminicon from "@/assets/admin-icon.svg";
 import adminicon_active from "@/assets/admin-icon_active.svg";
 import contributionicon from "@/assets/contribution-icon.svg";
@@ -77,6 +83,9 @@ export default {
         { label: 'Contribution', iconType: "svg", icon: contributionicon, icon2: contributionicon_active },
         { label: 'Admin', iconType: "svg", icon: adminicon, icon2: adminicon_active },
         { label: 'LOG', iconType: "svg", icon: logicon, icon2: logicon_active },
+        { label: 'Demographic', iconType: "svg", icon: demographicicon, icon2: demographicicon_active },
+        { label: 'Archetype', iconType: "svg", icon: archetypeicon, icon2: archetypeicon_active },
+        { label: 'Terminology', iconType: "svg", icon: terminologyicon, icon2: terminologyicon_active },
       ],
 
       // selectedIcon: null,
@@ -159,6 +168,18 @@ export default {
         case 9:
           // this.isHomePage = false;
           this.$router.push("/log"); // Redirect to the log page
+          break;
+        case 10:
+          // this.isHomePage = false;
+          this.$router.push("/demographic"); // Redirect to the demographic page
+          break;
+        case 11:
+          // this.isHomePage = false;
+          this.$router.push("/archetype"); // Redirect to the archetype page
+          break;
+        case 12:
+          // this.isHomePage = false;
+          this.$router.push("/terminology"); // Redirect to the terminology page
           break;
         default:
           break;

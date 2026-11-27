@@ -3,6 +3,7 @@ from uuid import UUID
 from app.utils import get_logger
 from app.utils import insertlogline
 from app.utils import get_exception_status_code
+from app.utils import select_backend
 from fastapi.responses import JSONResponse
 
 from app.backend_ehrbase.query.query import (
@@ -13,6 +14,15 @@ from app.backend_ehrbase.query.query import (
     runstored_query_post_ehrbase,
     run_query_get_ehrbase,
     run_query_post_ehrbase,
+)
+from app.backend_ferroehr.query.query import (
+    get_queries_ferroehr,
+    get_query_ferroehr,
+    put_query_ferroehr,
+    runstored_query_get_ferroehr,
+    runstored_query_post_ferroehr,
+    run_query_get_ferroehr,
+    run_query_post_ferroehr,
 )
 import redis
 from app.dependencies.redis_dependency import get_redis_client
@@ -37,7 +47,9 @@ async def get_queries(
     logger.debug("inside get_queries")
     try:
         url_base = session["url_base"]
-        response = await get_queries_ehrbase(request, auth, url_base)
+        response = await select_backend(
+            session, get_queries_ehrbase, get_queries_ferroehr
+        )(request, auth, url_base)
         return JSONResponse(content={"query": response["query"]}, status_code=200)
     except Exception as e:
         logger.error(f"An exception occurred during get_queries: {e}")
@@ -82,7 +94,9 @@ async def get_query(
 
     try:
         url_base = session["url_base"]
-        response = await get_query_ehrbase(request, auth, url_base, queryname, version)
+        response = await select_backend(
+            session, get_query_ehrbase, get_query_ferroehr
+        )(request, auth, url_base, queryname, version)
         if version:
             insertlogline(
                 redis_client,
@@ -148,9 +162,9 @@ async def put_query(
     try:
         url_base = session["url_base"]
         q = q.translate({ord(c): " " for c in "\n\r"})
-        response = await put_query_ehrbase(
-            request, auth, url_base, q, queryname, version, qtype
-        )
+        response = await select_backend(
+            session, put_query_ehrbase, put_query_ferroehr
+        )(request, auth, url_base, q, queryname, version, qtype)
         if not version:
             version = response["query"]["version"]
         insertlogline(
@@ -214,9 +228,9 @@ async def runstored_query_get(
         if queryparams:
             queryparams = queryparams.replace("%3D", "=").replace("%2C", ",")
         url_base = session["url_base"]
-        response = await runstored_query_get_ehrbase(
-            request, auth, url_base, queryname, version, fetch, offset, queryparams
-        )
+        response = await select_backend(
+            session, runstored_query_get_ehrbase, runstored_query_get_ferroehr
+        )(request, auth, url_base, queryname, version, fetch, offset, queryparams)
         insertlogline(
             redis_client,
             f"Run (Get) query stored: ran query {queryname} version {version}  successfully",
@@ -259,9 +273,9 @@ async def runstored_query_post(
         if queryparams:
             queryparams = queryparams.replace("%3D", "=").replace("%2C", ",")
         url_base = session["url_base"]
-        response = await runstored_query_post_ehrbase(
-            request, auth, url_base, queryname, version, fetch, offset, queryparams
-        )
+        response = await select_backend(
+            session, runstored_query_post_ehrbase, runstored_query_post_ferroehr
+        )(request, auth, url_base, queryname, version, fetch, offset, queryparams)
         insertlogline(
             redis_client,
             f"Run (Post) query stored: ran query {queryname} version {version}  successfully",
@@ -302,9 +316,9 @@ async def run_query_get(
         if queryparams:
             queryparams = queryparams.replace("%3D", "=").replace("%2C", ",")
         url_base = session["url_base"]
-        response = await run_query_get_ehrbase(
-            request, auth, url_base, q, fetch, offset, queryparams
-        )
+        response = await select_backend(
+            session, run_query_get_ehrbase, run_query_get_ferroehr
+        )(request, auth, url_base, q, fetch, offset, queryparams)
         insertlogline(
             redis_client,
             f"Run (Get) query: ran query={q} successfully",
@@ -343,9 +357,9 @@ async def run_query_post(
 
     try:
         url_base = session["url_base"]
-        response = await run_query_post_ehrbase(
-            request, auth, url_base, q, fetch, offset, queryparams
-        )
+        response = await select_backend(
+            session, run_query_post_ehrbase, run_query_post_ferroehr
+        )(request, auth, url_base, q, fetch, offset, queryparams)
         insertlogline(
             redis_client,
             f"Run (Post) query: ran query={q} successfully",

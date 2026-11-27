@@ -3,6 +3,7 @@ from uuid import UUID
 from app.utils import get_logger
 from app.utils import insertlogline
 from app.utils import get_exception_status_code
+from app.utils import is_ferroehr
 from fastapi.responses import JSONResponse
 from app.backend_ehrbase.admin.template import (
     put_template_admin_ehrbase,
@@ -24,6 +25,27 @@ from app.backend_ehrbase.admin.composition import (
 )
 from app.backend_ehrbase.admin.contribution import (
     put_contribution_admin_ehrbase,
+)
+from app.backend_ferroehr.admin.template import (
+    put_template_admin_ferroehr,
+    delete_template_admin_ferroehr,
+    delete_templates_admin_ferroehr,
+)
+from app.backend_ferroehr.admin.ehr import (
+    delete_ehr_admin_ferroehr,
+    delete_directory_admin_ferroehr,
+)
+from app.backend_ferroehr.admin.status import (
+    get_status_admin_ferroehr,
+)
+from app.backend_ferroehr.admin.query import (
+    delete_query_admin_ferroehr,
+)
+from app.backend_ferroehr.admin.composition import (
+    delete_composition_admin_ferroehr,
+)
+from app.backend_ferroehr.admin.contribution import (
+    put_contribution_admin_ferroehr,
 )
 import redis
 from app.dependencies.redis_dependency import get_redis_client
@@ -60,8 +82,14 @@ async def get_admin_status(
     logger.debug("inside get_admin_status")
 
     try:
-        url_base_admin = session["url_base_admin"]
-        response = await get_status_admin_ehrbase(request, auth, url_base_admin)
+        if is_ferroehr(session):
+            # FerroEHR probes the extensions admin config endpoint
+            response = await get_status_admin_ferroehr(
+                request, auth, session["url_base_management"]
+            )
+        else:
+            url_base_admin = session["url_base_admin"]
+            response = await get_status_admin_ehrbase(request, auth, url_base_admin)
         insertlogline(
             redis_client,
             f"Get admin status: user has admin permissions",
@@ -110,10 +138,15 @@ async def put_admin_template(
         )
 
     try:
-        url_base_admin = session["url_base_admin"]
-        response = await put_template_admin_ehrbase(
-            request, auth, url_base_admin, templateid, template
-        )
+        if is_ferroehr(session):
+            response = await put_template_admin_ferroehr(
+                request, auth, session["url_base_management"], templateid, template
+            )
+        else:
+            url_base_admin = session["url_base_admin"]
+            response = await put_template_admin_ehrbase(
+                request, auth, url_base_admin, templateid, template
+            )
         insertlogline(
             redis_client,
             f"Put admin template: template {templateid} updated successfully",
@@ -149,10 +182,15 @@ async def delete_admin_template(
     logger.debug("inside delete_admin_template")
 
     try:
-        url_base_admin = session["url_base_admin"]
-        response = await delete_template_admin_ehrbase(
-            request, auth, url_base_admin, template_name
-        )
+        if is_ferroehr(session):
+            response = await delete_template_admin_ferroehr(
+                request, auth, session["url_base_management"], template_name
+            )
+        else:
+            url_base_admin = session["url_base_admin"]
+            response = await delete_template_admin_ehrbase(
+                request, auth, url_base_admin, template_name
+            )
         insertlogline(
             redis_client,
             f"Delete admin template: template {template_name} deleted successfully",
@@ -186,8 +224,13 @@ async def delete_admin_templates(
     logger.debug("inside delete_admin_templates")
 
     try:
-        url_base_admin = session["url_base_admin"]
-        response = await delete_templates_admin_ehrbase(request, auth, url_base_admin)
+        if is_ferroehr(session):
+            response = await delete_templates_admin_ferroehr(
+                request, auth, session["url_base_management"]
+            )
+        else:
+            url_base_admin = session["url_base_admin"]
+            response = await delete_templates_admin_ehrbase(request, auth, url_base_admin)
         insertlogline(
             redis_client,
             f"Delete admin templates: templates deleted successfully",
@@ -227,7 +270,10 @@ async def delete_admin_ehr(
     try:
         ehrid = str(ehrid)
         url_base_admin = session["url_base_admin"]
-        response = await delete_ehr_admin_ehrbase(request, auth, url_base_admin, ehrid)
+        if is_ferroehr(session):
+            response = await delete_ehr_admin_ferroehr(request, auth, url_base_admin, ehrid)
+        else:
+            response = await delete_ehr_admin_ehrbase(request, auth, url_base_admin, ehrid)
         insertlogline(
             redis_client,
             f"Delete admin ehr: ehr with {ehrid} deleted successfully",
@@ -280,10 +326,15 @@ async def delete_admin_query(
             detail="Invalid query name format. Must be like org.ehrbase.local::myquery",
         )
     try:
-        url_base_admin = session["url_base_admin"]
-        response = await delete_query_admin_ehrbase(
-            request, auth, url_base_admin, queryname, version
-        )
+        if is_ferroehr(session):
+            response = await delete_query_admin_ferroehr(
+                request, auth, session["url_base_management"], queryname, version
+            )
+        else:
+            url_base_admin = session["url_base_admin"]
+            response = await delete_query_admin_ehrbase(
+                request, auth, url_base_admin, queryname, version
+            )
         insertlogline(
             redis_client,
             f"Delete admin query: query={queryname} version={version} deleted successfully",
@@ -329,9 +380,14 @@ async def delete_directory_admin(
         ehrid = str(ehrid)
         directoryid = str(directoryid)
         url_base_admin = session["url_base_admin"]
-        response = await delete_directory_admin_ehrbase(
-            request, auth, url_base_admin, ehrid, directoryid
-        )
+        if is_ferroehr(session):
+            response = await delete_directory_admin_ferroehr(
+                request, auth, url_base_admin, ehrid, directoryid
+            )
+        else:
+            response = await delete_directory_admin_ehrbase(
+                request, auth, url_base_admin, ehrid, directoryid
+            )
         insertlogline(
             redis_client,
             "Delete EHR directory admin: Directory folder for ehrid="
@@ -375,10 +431,17 @@ async def delete_admin_composition(
     try:
         ehrid = str(ehrid)
         compositionid = str(compositionid)
-        url_base_admin = session["url_base_admin"]
-        response = await delete_composition_admin_ehrbase(
-            request, auth, url_base_admin, ehrid, compositionid
-        )
+        if is_ferroehr(session):
+            # FerroEHR has no admin composition delete: the logical delete
+            # goes through the regular composition endpoint (url_base)
+            response = await delete_composition_admin_ferroehr(
+                request, auth, session["url_base"], ehrid, compositionid
+            )
+        else:
+            url_base_admin = session["url_base_admin"]
+            response = await delete_composition_admin_ehrbase(
+                request, auth, url_base_admin, ehrid, compositionid
+            )
         insertlogline(
             redis_client,
             f"Delete admin composition: composition {compositionid} from ehr {ehrid} deleted successfully",
@@ -455,11 +518,15 @@ async def put_admin_contribution(
         )
 
     try:
-        url_base_admin = session["url_base_admin"]
-        ehrid = str(ehrid)
-        response = await put_contribution_admin_ehrbase(
-            request, auth, url_base_admin, contributionid, ehrid, contribution, format
-        )
+        if is_ferroehr(session):
+            response = await put_contribution_admin_ferroehr(
+                request, auth, session["url_base_admin"], contributionid, ehrid, contribution, format
+            )
+        else:
+            url_base_admin = session["url_base_admin"]
+            response = await put_contribution_admin_ehrbase(
+                request, auth, url_base_admin, contributionid, ehrid, contribution, format
+            )
         insertlogline(
             redis_client,
             f"Put admin contribution: contribution {contributionid} updated successfully",

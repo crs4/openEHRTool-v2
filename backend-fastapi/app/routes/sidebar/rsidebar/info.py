@@ -1,7 +1,8 @@
 from fastapi import APIRouter, HTTPException, Request, Depends
 from app.dependencies.session_dependency import require_session as get_session_dep
 from app.backend_ehrbase.sidebar.rsidebar.rsidebar import get_sidebar_ehrs_ehrbase, get_sidebar_templates_ehrbase, get_sidebar_compositions_ehrbase, get_sidebar_queries_ehrbase
-from app.utils import get_logger
+from app.backend_ferroehr.sidebar.rsidebar.rsidebar import get_sidebar_ehrs_ferroehr, get_sidebar_templates_ferroehr, get_sidebar_compositions_ferroehr, get_sidebar_queries_ferroehr
+from app.utils import get_logger, select_backend
 from fastapi.responses import JSONResponse
 
 router = APIRouter()
@@ -14,7 +15,9 @@ async def get_sidebar_ehrs(request: Request, session: dict = Depends(get_session
     try:
         url_base = session["url_base"]
         redis_client = getattr(request.app.state, "redis_client", None)
-        ehrs = await get_sidebar_ehrs_ehrbase(request,auth, url_base, redis_client)
+        ehrs = await select_backend(
+            session, get_sidebar_ehrs_ehrbase, get_sidebar_ehrs_ferroehr
+        )(request, auth, url_base, redis_client)
         return JSONResponse(content= {"ehrs": ehrs}, status_code=200)
     except Exception as e:
         print(f"An exception occurred during get_sidebar_ehrs: {e}")
@@ -28,7 +31,9 @@ async def get_sidebar_templates(request: Request, session: dict = Depends(get_se
     try:
         url_base = session["url_base"]
         redis_client = getattr(request.app.state, "redis_client", None)
-        templates = await get_sidebar_templates_ehrbase(request,auth, url_base, redis_client)
+        templates = await select_backend(
+            session, get_sidebar_templates_ehrbase, get_sidebar_templates_ferroehr
+        )(request, auth, url_base, redis_client)
         return JSONResponse(content= {"templates": templates}, status_code=200)
     except Exception as e:
         print(f"An exception occurred during get_sidebar_templates: {e}")
@@ -42,7 +47,9 @@ async def get_sidebar_compositions(request: Request, session: dict = Depends(get
     try:
         url_base = session["url_base"]
         redis_client = getattr(request.app.state, "redis_client", None)
-        compositions = await get_sidebar_compositions_ehrbase(request,auth, url_base, redis_client)
+        compositions = await select_backend(
+            session, get_sidebar_compositions_ehrbase, get_sidebar_compositions_ferroehr
+        )(request, auth, url_base, redis_client)
         return JSONResponse(content= {"compositions": compositions}, status_code=200)
     except Exception as e:
         print(f"An exception occurred during get_sidebar_compositions: {e}")
@@ -56,7 +63,9 @@ async def get_sidebar_queries(request: Request, session: dict = Depends(get_sess
     try:
         url_base = session["url_base"]
         redis_client = getattr(request.app.state, "redis_client", None)
-        queries = await get_sidebar_queries_ehrbase(request,auth, url_base, redis_client)
+        queries = await select_backend(
+            session, get_sidebar_queries_ehrbase, get_sidebar_queries_ferroehr
+        )(request, auth, url_base, redis_client)
         return JSONResponse(content= {"queries": queries}, status_code=200)
     except Exception as e:
         print(f"An exception occurred during get_sidebar_queries: {e}")

@@ -3,11 +3,18 @@ from uuid import UUID
 from app.utils import get_logger
 from app.utils import insertlogline
 from app.utils import get_exception_status_code
+from app.utils import select_backend
+from app.utils import is_ferroehr
 from fastapi.responses import JSONResponse
 
 from app.backend_ehrbase.contribution.contribution import (
     get_contribution_ehrbase,
     post_contribution_ehrbase,
+)
+from app.backend_ferroehr.contribution.contribution import (
+    get_contribution_ferroehr,
+    get_contributions_ferroehr,
+    post_contribution_ferroehr,
 )
 import redis
 from app.dependencies.redis_dependency import get_redis_client
@@ -59,7 +66,9 @@ async def post_contribution(
     try:
         url_base = session["url_base"]
         ehrid = str(ehrid)
-        response = await post_contribution_ehrbase(
+        response = await select_backend(
+            session, post_contribution_ehrbase, post_contribution_ferroehr
+        )(
             request,
             auth,
             url_base,
@@ -93,6 +102,54 @@ async def post_contribution(
             )
 
 
+@router.get("/list")
+async def get_contributions(
+    request: Request,
+    ehrid: UUID = Query(...),
+    offset: int = Query(None),
+    fetch: int = Query(None),
+    redis_client: redis.StrictRedis = Depends(get_redis_client),
+    session: dict = Depends(get_session_dep),
+):
+    auth = session["auth"]
+    logger = get_logger(request)
+    logger.debug("inside get_contributions")
+    # EHRbase exposes no contribution listing at all
+    if not is_ferroehr(session):
+        raise HTTPException(
+            status_code=400,
+            detail="Contribution listing is only supported on FerroEHR",
+        )
+    ehrid = str(ehrid)
+
+    try:
+        url_base_ext = session["url_base_ext"]
+        response = await get_contributions_ferroehr(
+            request, auth, url_base_ext, ehrid, offset, fetch
+        )
+        insertlogline(
+            redis_client,
+            f"List contributions: contributions of EHR {ehrid} retrieved successfully",
+        )
+        return {"contributions": response["contributions"]}
+    except Exception as e:
+        logger.error(f"An exception occurred during get_contributions: {e}")
+        if 400 <= get_exception_status_code(e) < 500:
+            insertlogline(
+                redis_client,
+                f"List contributions: contributions of EHR {ehrid} could not be retrieved",
+            )
+            return JSONResponse(
+                content={"contributions": e.__dict__},
+                status_code=get_exception_status_code(e),
+            )
+        else:
+            print(f"An exception occurred during get_contributions: {e}")
+            raise HTTPException(
+                status_code=500, detail="Server error during get_contributions"
+            )
+
+
 @router.get("/{contributionid}")
 async def get_contribution(
     request: Request,
@@ -119,7 +176,9 @@ async def get_contribution(
         ehrid = str(ehrid)
         url_base = session["url_base"]
         format = get_contribution_enum_value(format)
-        response = await get_contribution_ehrbase(
+        response = await select_backend(
+            session, get_contribution_ehrbase, get_contribution_ferroehr
+        )(
             request,
             auth,
             url_base,

@@ -179,7 +179,7 @@ import { defineComponent } from "vue";
 import axios from 'axios';  // Import axios for making HTTP requests
 import Circle4Spinner from '@/components/ui/Circle4Spinner.vue';
 import { BACKEND_HOST } from '@/config';
-import { clearAuth } from '@/auth';
+import { clearAuth, getPlatform } from '@/auth';
 
 
 
@@ -341,6 +341,12 @@ export default defineComponent({
           { label: 'Retrieve Contribution', type: ['Get'], what: ['contribution'] },//2
         ]
       };
+      // listing contributions is a FerroEHR extension, EHRbase has none
+      if (getPlatform() === 'ferroehr') {
+        methods['methods'].push(
+          { label: 'List Contributions', type: ['Get'], what: ['contribution'] },//3
+        );
+      }
       return methods['methods'] || [];
     },
 
@@ -349,6 +355,7 @@ export default defineComponent({
       const actions = [
         [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_cont_post' }],//1
         [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_cont_get' }],//2
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_cont_list' }],//3
       ];
       return actions[index] || [];
     },
@@ -356,6 +363,7 @@ export default defineComponent({
       const radioParams = [
         [{ label: 'Input Format', selected: "JSON", options: ['JSON', 'XML'] },],//1
         [{ label: 'Input Format', selected: "JSON", options: ['JSON', 'XML'] },],//2  
+        [],//3
       ];
       return radioParams[index] || [];
     },
@@ -368,6 +376,11 @@ export default defineComponent({
         [//2
           { label: 'EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" },
           { label: 'Contribution id/versioned id', value: '', type: 'text', placeholder: "afe46cce-88c1-1bf5-9993-ee11b170a710" }
+        ],
+        [//3
+          { label: 'EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" },
+          { label: 'Offset', value: '', type: 'text', placeholder: "Row offset (default 0)" },
+          { label: 'Fetch', value: '', type: 'text', placeholder: "Max rows (default 20, max 100)" }
         ],
       ];
       return params[index] || [];
@@ -463,6 +476,17 @@ export default defineComponent({
         } else {
           this.results = 'EHRid is required';
         }
+      } else if (action == 'submit_cont_list') {
+        const ehrid = this.currentParams.find(p => p.label === 'EHRid');
+        if (!ehrid.value) {
+          this.results = 'EHRid is required';
+          return;
+        }
+        const offset = this.currentParams.find(p => p.label === 'Offset')?.value || '';
+        const fetch = this.currentParams.find(p => p.label === 'Fetch')?.value || '';
+        const contResults = await this.getcontributions(ehrid.value, offset, fetch);
+        this.resultsName = 'contributions.json';
+        this.results = JSON.stringify(contResults, null, 2);
       }
 
 
@@ -848,6 +872,33 @@ export default defineComponent({
       }
       catch (error) {
         console.error("Error in getcontribution:", error);
+        throw error;
+      } finally {
+        this.isLoading = false;
+      }
+    },
+    async getcontributions(ehrid, offset, fetch) {
+      console.log('inside getcontributions')
+      this.isLoading = true;
+      this.resultsOK = false;
+      try {
+        const params = { ehrid: ehrid };
+        if (offset !== '') params.offset = offset;
+        if (fetch !== '') params.fetch = fetch;
+        const response = await axios.get(`http://${BACKEND_HOST}/contribution/list`,
+          {
+            headers: {
+              'Authorization': `Bearer ${localStorage.getItem("authToken")}`
+            },
+            params: params,
+            timeout: 2000000,
+          });
+        console.log('response is', response);
+        this.resultsOK = true;
+        return response.data.contributions;
+      }
+      catch (error) {
+        console.error("Error in getcontributions:", error);
         throw error;
       } finally {
         this.isLoading = false;

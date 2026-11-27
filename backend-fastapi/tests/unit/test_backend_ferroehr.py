@@ -1,0 +1,847 @@
+"""Unit test per il layer FerroEHR.
+
+Questi test fissano i comportamenti specifici di FerroEHR che distinguono
+il layer da quello EHRbase: la selezione del formato avviene solo via
+Accept/Content-Type (niente ?format=), i payload flat/structured richiedono
+l'header openehr-template-id, gli id di versione arrivano dall'ETag e le
+operazioni non supportate dalla piattaforma rispondono con un 400 chiaro.
+"""
+
+from __future__ import annotations
+
+import json
+from contextlib import asynccontextmanager
+
+import pytest
+from fastapi import HTTPException
+
+from app.backend_ferroehr.admin import contribution as admin_contribution
+from app.backend_ferroehr.admin import ehr as admin_ehr
+from app.backend_ferroehr.admin import template as admin_template
+from app.backend_ferroehr.archetype import archetype as archetype_module
+from app.backend_ferroehr.composition import composition as composition_module
+from app.backend_ferroehr.demographic import demographic as demographic_module
+from app.backend_ferroehr.contribution import contribution as contribution_module
+from app.backend_ferroehr.ehr import ehr as ehr_module
+from app.backend_ferroehr.query import query as query_module
+from app.backend_ferroehr.status import status as status_module
+from app.backend_ferroehr.template import template as template_module
+from app.backend_ferroehr.terminology import terminology as terminology_module
+from tests.fakes import install_http, json_response, text_response
+
+URL_BASE = "http://ferroehr.test/rest/openehr/v1/"
+URL_BASE_EXT = "http://ferroehr.test/rest/extensions/v1/"
+EHR_ID = "123e4567-e89b-12d3-a456-426614174000"
+COMPOSITION_VID = f"{EHR_ID}::local.ferroehr.org::1"
+PARTY_ID = "0c6a65d6-a5b1-4a7a-9d1c-3f2b1a6e7d10"
+AUTH = "Basic dGVzdDp0ZXN0"
+
+
+# ---------------------------------------------------------------------------
+# status e capability manifest (flusso di login)
+# ---------------------------------------------------------------------------
+async def test_get_status_chiede_rest_status(fake_request, monkeypatch):
+    http = install_http(monkeypatch, status_module)
+    http.add("get", json_response(200, {"server_version": "5.7.1-rc1"}))
+
+    response = await status_module.get_status(
+        fake_request, AUTH, "http://ferroehr.test/rest/status"
+    )
+
+    assert response.status_code == 200
+    assert http.calls[0]["url"] == "http://ferroehr.test/rest/status"
+
+
+async def test_get_capabilities_usa_options_sull_base(fake_request, monkeypatch):
+    calls = []
+
+    class FakeOptionsClient:
+        async def options(self, url, headers, timeout):
+            calls.append({"url": url, "headers": headers})
+            return json_response(
+                200, {"solution": "FerroEHR", "solution_version": "5.7.1-rc1"}
+            )
+
+    @asynccontextmanager
+    async def fake_shared_client(request):
+        yield FakeOptionsClient()
+
+    monkeypatch.setattr(status_module, "shared_http_client", fake_shared_client)
+
+    response = await status_module.get_capabilities(fake_request, AUTH, URL_BASE)
+
+    assert response.status_code == 200
+    assert response.json()["solution_version"] == "5.7.1-rc1"
+    assert calls[0]["url"] == URL_BASE
+    assert calls[0]["headers"]["Authorization"] == AUTH
+
+
+# ---------------------------------------------------------------------------
+# EHR: creazione con PUT/POST e If-Match sugli aggiornamenti
+# ---------------------------------------------------------------------------
+async def test_post_ehr_senza_id_usa_post_e_legge_etag(fake_request, monkeypatch):
+    http = install_http(monkeypatch, ehr_module)
+    http.add(
+        "post",
+        json_response(201, {"ehr_id": {"value": EHR_ID}}, headers={"ETag": f'"{EHR_ID}"'}),
+    )
+
+    myresp = await ehr_module.post_ehr_by_ehrid_ferroehr(fake_request, AUTH, URL_BASE, "")
+
+    assert http.calls[0]["method"] == "post"
+    assert http.calls[0]["url"] == "http://ferroehr.test/rest/openehr/v1/ehr"
+    assert myresp["ehrid"] == EHR_ID
+
+
+async def test_post_ehr_con_id_usa_put_sull_id_scelto(fake_request, monkeypatch):
+    http = install_http(monkeypatch, ehr_module)
+    http.add("put", json_response(200, {}, headers={"ETag": f'"{EHR_ID}"'}))
+
+    myresp = await ehr_module.post_ehr_by_ehrid_ferroehr(
+        fake_request, AUTH, URL_BASE, EHR_ID
+    )
+
+    assert http.calls[0]["method"] == "put"
+    assert http.calls[0]["url"] == f"http://ferroehr.test/rest/openehr/v1/ehr/{EHR_ID}"
+    assert myresp["ehrid"] == EHR_ID
+
+
+async def test_put_ehrstatus_invia_if_match(fake_request, monkeypatch):
+    http = install_http(monkeypatch, ehr_module)
+    http.add("put", json_response(200, {}))
+    versioned_id = f"{EHR_ID}::local.ferroehr.org::2"
+
+    await ehr_module.put_ehrstatus_ferroehr(
+        fake_request, AUTH, URL_BASE, "{}", EHR_ID, versioned_id
+    )
+
+    assert http.calls[0]["headers"]["If-Match"] == versioned_id
+
+
+async def test_get_directory_seleziona_il_formato_con_accept(fake_request, monkeypatch):
+    http = install_http(monkeypatch, ehr_module)
+    http.add("get", text_response(200, "<folder/>"))
+
+    myresp = await ehr_module.get_directory_ferroehr(
+        fake_request, AUTH, URL_BASE, EHR_ID, "", "", 1, "xml"
+    )
+
+    assert http.calls[0]["headers"]["accept"] == "application/xml"
+    assert "xml" in myresp
+
+
+async def test_get_directory_formato_non_valido_restituisce_400(
+    fake_request, monkeypatch
+):
+    with pytest.raises(HTTPException) as exc:
+        await ehr_module.get_directory_ferroehr(
+            fake_request, AUTH, URL_BASE, EHR_ID, "", "", 1, "yaml"
+        )
+    assert exc.value.status_code == 400
+
+
+# ---------------------------------------------------------------------------
+# template: lista, singola rappresentazione e upload OPT-XML
+# ---------------------------------------------------------------------------
+async def test_get_templates_avvolge_il_payload_in_template(
+    fake_request, monkeypatch
+):
+    http = install_http(monkeypatch, template_module)
+    http.add("get", json_response(200, [{"templateId": "t1"}]))
+
+    myresp = await template_module.get_templates_ferroehr(fake_request, AUTH, URL_BASE)
+
+    assert http.calls[0]["headers"]["Accept"] == "application/json"
+    assert myresp["template"] == [{"templateId": "t1"}]
+
+
+async def test_get_template_webtemplate_usa_accept_dedicato(fake_request, monkeypatch):
+    http = install_http(monkeypatch, template_module)
+    http.add("get", json_response(200, {"templateId": "t1"}))
+
+    await template_module.get_template_ferroehr(
+        fake_request, AUTH, URL_BASE, "", "t1", "webtemplate", ""
+    )
+
+    assert http.calls[0]["headers"]["Accept"] == "application/openehr.wt+json"
+    assert http.calls[0]["url"].endswith("/definition/template/adl1.4/t1")
+
+
+async def test_post_template_carica_opt_xml(fake_request, monkeypatch):
+    http = install_http(monkeypatch, template_module)
+    http.add("post", json_response(201, {}))
+
+    await template_module.post_template_ferroehr(fake_request, AUTH, URL_BASE, "<opt/>")
+
+    assert http.calls[0]["headers"]["Content-Type"] == "application/xml"
+
+
+# ---------------------------------------------------------------------------
+# template ADL2: generazione scelta dall'utente, mai dedotta dal contenuto
+# ---------------------------------------------------------------------------
+async def test_get_templates_adl2_punta_all_endpoint_adl2(
+    fake_request, monkeypatch
+):
+    http = install_http(monkeypatch, template_module)
+    http.add("get", json_response(200, [{"templateId": "t2"}]))
+
+    myresp = await template_module.get_templates_adl2_ferroehr(
+        fake_request, AUTH, URL_BASE
+    )
+
+    assert http.calls[0]["url"].endswith("/definition/template/adl2")
+    assert http.calls[0]["headers"]["Accept"] == "application/json"
+    assert myresp["template"] == [{"templateId": "t2"}]
+
+
+async def test_get_template_adl2_source_usa_accept_text_plain(
+    fake_request, monkeypatch
+):
+    http = install_http(monkeypatch, template_module)
+    http.add("get", text_response(200, "template t2\narchetype_id: openEHR-EHR-COMPOSITION.x.v1"))
+
+    myresp = await template_module.get_template_adl2_ferroehr(
+        fake_request, AUTH, URL_BASE, "", "t2", "adl2source", ""
+    )
+
+    assert http.calls[0]["url"].endswith("/definition/template/adl2/t2")
+    assert http.calls[0]["headers"]["Accept"] == "text/plain"
+    assert myresp["template"].startswith("template t2")
+
+
+async def test_get_template_adl2_optjson_usa_accept_json(fake_request, monkeypatch):
+    http = install_http(monkeypatch, template_module)
+    http.add("get", json_response(200, {"templateId": "t2"}))
+
+    myresp = await template_module.get_template_adl2_ferroehr(
+        fake_request, AUTH, URL_BASE, "", "t2", "adl2optjson", ""
+    )
+
+    assert http.calls[0]["headers"]["Accept"] == "application/json"
+    assert myresp["template"] == {"templateId": "t2"}
+
+
+async def test_get_template_adl2_formato_opt_non_ammesso(fake_request, monkeypatch):
+    install_http(monkeypatch, template_module)
+
+    with pytest.raises(HTTPException) as exc:
+        await template_module.get_template_adl2_ferroehr(
+            fake_request, AUTH, URL_BASE, "", "t2", "opt", ""
+        )
+    assert exc.value.status_code == 400
+    assert "adl2source" in exc.value.detail
+
+
+async def test_post_template_adl2_invia_sorgente_text_plain(fake_request, monkeypatch):
+    http = install_http(monkeypatch, template_module)
+    http.add("post", json_response(201, {}))
+
+    await template_module.post_template_adl2_ferroehr(
+        fake_request, AUTH, URL_BASE, "template t2\n"
+    )
+
+    assert http.calls[0]["url"].endswith("/definition/template/adl2")
+    assert http.calls[0]["headers"]["Content-Type"] == "text/plain"
+
+
+# ---------------------------------------------------------------------------
+# query AQL: parametri nominati uno per chiave, query_type in PUT
+# ---------------------------------------------------------------------------
+def test_parse_queryparams_converte_interi_e_ripulisce_spazi():
+    assert query_module._parse_queryparams(" $id = 12 , name = Mario ") == {
+        "$id": 12,
+        "name": "Mario",
+    }
+
+
+def test_parse_queryparams_senza_uguale_restituisce_400():
+    with pytest.raises(HTTPException) as exc:
+        query_module._parse_queryparams("malfatto")
+    assert exc.value.status_code == 400
+
+
+async def test_run_query_get_invia_ogni_parametro_come_chiave(fake_request, monkeypatch):
+    http = install_http(monkeypatch, query_module)
+    http.add("get", json_response(200, {"result": []}))
+
+    await query_module.run_query_get_ferroehr(
+        fake_request, AUTH, URL_BASE, "SELECT e FROM EHR e", 10, 5, "$id=7,name=x"
+    )
+
+    params = http.calls[0]["params"]
+    assert params == {"q": "SELECT e FROM EHR e", "fetch": 10, "offset": 5, "$id": 7, "name": "x"}
+
+
+async def test_run_query_post_usa_query_parameters(fake_request, monkeypatch):
+    http = install_http(monkeypatch, query_module)
+    http.add("post", json_response(200, {"result": []}))
+
+    await query_module.run_query_post_ferroehr(
+        fake_request, AUTH, URL_BASE, "SELECT e FROM EHR e", None, None, "$id=7"
+    )
+
+    body = json.loads(http.calls[0]["data"])
+    assert body["q"] == "SELECT e FROM EHR e"
+    assert body["query_parameters"] == {"$id": 7}
+    assert "fetch" not in body and "offset" not in body
+
+
+async def test_put_query_passa_query_type(fake_request, monkeypatch):
+    http = install_http(monkeypatch, query_module)
+    http.add("put", json_response(201, {}))
+
+    await query_module.put_query_ferroehr(
+        fake_request, AUTH, URL_BASE, "SELECT e FROM EHR e", "ns::q", "", "AQL"
+    )
+
+    assert http.calls[0]["params"] == {"query_type": "AQL"}
+    assert http.calls[0]["url"].endswith("/definition/query/ns::q")
+
+
+async def test_get_queries_accetta_array_e_wrapper_versions(fake_request, monkeypatch):
+    http = install_http(monkeypatch, query_module)
+    http.add(
+        "get",
+        json_response(200, {"versions": [{"name": "ns::q", "version": "1.0.0"}]}),
+    )
+
+    myresp = await query_module.get_queries_ferroehr(fake_request, AUTH, URL_BASE)
+
+    assert myresp["query"]["queries"] == ["ns::q"]
+    assert myresp["query"]["nametoversions"] == {"ns::q": ["1.0.0"]}
+
+
+# ---------------------------------------------------------------------------
+# composition: content negotiation, openehr-template-id, ETag
+# ---------------------------------------------------------------------------
+async def test_post_composition_flat_richiede_template_id(fake_request, monkeypatch):
+    with pytest.raises(HTTPException) as exc:
+        await composition_module.post_composition_ferroehr(
+            fake_request, AUTH, URL_BASE, "", EHR_ID, "", "{}", "flat", "", False
+        )
+    assert exc.value.status_code == 400
+    assert "templateid is required" in exc.value.detail
+
+
+async def test_post_composition_flat_invia_openehr_template_id(
+    fake_request, monkeypatch
+):
+    http = install_http(monkeypatch, composition_module)
+    http.add(
+        "post",
+        json_response(
+            201,
+            {},
+            headers={"Location": f"{URL_BASE}ehr/{EHR_ID}/composition/{EHR_ID}::local::1"},
+        ),
+    )
+
+    myresp = await composition_module.post_composition_ferroehr(
+        fake_request, AUTH, URL_BASE, "", EHR_ID, "tpl", "{}", "flat", "", False
+    )
+
+    headers = http.calls[0]["headers"]
+    assert headers["Content-Type"] == "application/openehr.wt.flat+json"
+    assert headers["openehr-template-id"] == "tpl"
+    assert myresp["compositionid"] == f"{EHR_ID}::local::1"
+
+
+async def test_post_composition_senza_location_usa_etag(fake_request, monkeypatch):
+    http = install_http(monkeypatch, composition_module)
+    http.add("post", json_response(201, {}, headers={"ETag": f'"{COMPOSITION_VID}"'}))
+
+    myresp = await composition_module.post_composition_ferroehr(
+        fake_request, AUTH, URL_BASE, "", EHR_ID, "", "{}", "json", "", False
+    )
+
+    assert myresp["compositionid"] == COMPOSITION_VID
+
+
+async def test_put_composition_url_uuid_nudo_e_if_match(fake_request, monkeypatch):
+    http = install_http(monkeypatch, composition_module)
+    http.add("put", json_response(200, {}, headers={"ETag": f'"{COMPOSITION_VID}"'}))
+
+    myresp = await composition_module.put_composition_ferroehr(
+        fake_request,
+        AUTH,
+        URL_BASE,
+        "",
+        EHR_ID,
+        "",
+        "{}",
+        "json",
+        "",
+        False,
+        COMPOSITION_VID,
+    )
+
+    assert http.calls[0]["url"] == (
+        f"http://ferroehr.test/rest/openehr/v1/ehr/{EHR_ID}/composition/{EHR_ID}"
+    )
+    assert http.calls[0]["headers"]["If-Match"] == COMPOSITION_VID
+    assert myresp["compositionvid"] == COMPOSITION_VID
+
+
+async def test_delete_composition_usa_il_version_uid_completo(fake_request, monkeypatch):
+    http = install_http(monkeypatch, composition_module)
+    http.add("delete", json_response(204))
+
+    await composition_module.delete_composition_ferroehr(
+        fake_request, AUTH, URL_BASE, COMPOSITION_VID, EHR_ID
+    )
+
+    assert http.calls[0]["url"].endswith(f"/composition/{COMPOSITION_VID}")
+
+
+# ---------------------------------------------------------------------------
+# contribution: solo JSON, id da Location o ETag
+# ---------------------------------------------------------------------------
+async def test_post_contribution_xml_restituisce_400(fake_request, monkeypatch):
+    with pytest.raises(HTTPException) as exc:
+        await contribution_module.post_contribution_ferroehr(
+            fake_request, AUTH, URL_BASE, EHR_ID, "<contribution/>", "xml"
+        )
+    assert exc.value.status_code == 400
+    assert "JSON contributions only" in exc.value.detail
+
+
+async def test_post_contribution_legge_id_da_location(fake_request, monkeypatch):
+    http = install_http(monkeypatch, contribution_module)
+    http.add(
+        "post",
+        json_response(201, {}, headers={"Location": f"{URL_BASE}ehr/{EHR_ID}/contribution/c1"}),
+    )
+
+    myresp = await contribution_module.post_contribution_ferroehr(
+        fake_request, AUTH, URL_BASE, EHR_ID, "{}", "json"
+    )
+
+    assert myresp["contributionid"] == "c1"
+
+
+async def test_get_contribution_xml_restituisce_400(fake_request, monkeypatch):
+    with pytest.raises(HTTPException) as exc:
+        await contribution_module.get_contribution_ferroehr(
+            fake_request, AUTH, URL_BASE, "c1", EHR_ID, "xml"
+        )
+    assert exc.value.status_code == 400
+
+
+# ---------------------------------------------------------------------------
+# operazioni admin non supportate da FerroEHR
+# ---------------------------------------------------------------------------
+async def test_put_contribution_admin_non_supportato(fake_request):
+    with pytest.raises(HTTPException) as exc:
+        await admin_contribution.put_contribution_admin_ferroehr(
+            fake_request, AUTH, "", "c1", EHR_ID, "{}", "json"
+        )
+    assert exc.value.status_code == 400
+    assert "not supported on FerroEHR" in exc.value.detail
+
+
+async def test_delete_directory_admin_non_supportato(fake_request):
+    with pytest.raises(HTTPException) as exc:
+        await admin_ehr.delete_directory_admin_ferroehr(
+            fake_request, AUTH, "", EHR_ID, "d1"
+        )
+    assert exc.value.status_code == 400
+
+
+async def test_put_template_admin_non_supportato(fake_request):
+    with pytest.raises(HTTPException) as exc:
+        await admin_template.put_template_admin_ferroehr(
+            fake_request, AUTH, "", "t1", "<opt/>"
+        )
+    assert exc.value.status_code == 400
+
+
+async def test_delete_templates_admin_non_supportato(fake_request):
+    with pytest.raises(HTTPException) as exc:
+        await admin_template.delete_templates_admin_ferroehr(fake_request, AUTH, "")
+    assert exc.value.status_code == 400
+
+
+async def test_delete_ehr_admin_usa_admin_sotto_openehr(fake_request, monkeypatch):
+    http = install_http(monkeypatch, admin_ehr)
+    http.add("delete", json_response(204))
+
+    await admin_ehr.delete_ehr_admin_ferroehr(
+        fake_request, AUTH, URL_BASE + "admin/", EHR_ID
+    )
+
+    assert http.calls[0]["url"] == f"{URL_BASE}admin/ehr/{EHR_ID}"
+
+
+# ---------------------------------------------------------------------------
+# demographic: dominio FerroEHR-only, update con If-Match, id uid-based
+# ---------------------------------------------------------------------------
+async def test_create_party_posta_su_demographic_e_legge_id_da_etag(
+    fake_request, monkeypatch
+):
+    http = install_http(monkeypatch, demographic_module)
+    http.add(
+        "post",
+        json_response(
+            201,
+            {"name": [{"given_name": "Mario"}]},
+            headers={"ETag": f'"{PARTY_ID}"'},
+        ),
+    )
+
+    myresp = await demographic_module.create_party_ferroehr(
+        fake_request, AUTH, URL_BASE, "person", '{"name": []}'
+    )
+
+    call = http.calls[0]
+    assert call["url"].endswith("/demographic/person")
+    assert call["headers"]["Prefer"] == "return=representation"
+    assert call["headers"]["Content-Type"] == "application/json"
+    assert myresp["partyid"] == PARTY_ID
+
+
+async def test_get_party_punta_a_demographic_persona(fake_request, monkeypatch):
+    http = install_http(monkeypatch, demographic_module)
+    http.add("get", json_response(200, {"name": []}))
+
+    myresp = await demographic_module.get_party_ferroehr(
+        fake_request, AUTH, URL_BASE, "person", PARTY_ID
+    )
+
+    assert http.calls[0]["url"].endswith(f"/demographic/person/{PARTY_ID}")
+    assert myresp["party"]["name"] == []
+
+
+async def test_put_party_usa_if_match_con_la_versione(fake_request, monkeypatch):
+    http = install_http(monkeypatch, demographic_module)
+    http.add(
+        "put",
+        json_response(200, {"name": []}, headers={"ETag": f'"{PARTY_ID}:::2"'}),
+    )
+
+    myresp = await demographic_module.put_party_ferroehr(
+        fake_request,
+        AUTH,
+        URL_BASE,
+        "organisation",
+        PARTY_ID,
+        '{"name": []}',
+        f"{PARTY_ID}:::1",
+    )
+
+    call = http.calls[0]
+    assert call["url"].endswith(f"/demographic/organisation/{PARTY_ID}")
+    assert call["headers"]["If-Match"] == f"{PARTY_ID}:::1"
+    assert myresp["partyid"] == f"{PARTY_ID}:::2"
+
+
+async def test_put_party_senza_versione_non_manda_if_match(fake_request, monkeypatch):
+    http = install_http(monkeypatch, demographic_module)
+    http.add("put", json_response(200, {"name": []}))
+
+    await demographic_module.put_party_ferroehr(
+        fake_request, AUTH, URL_BASE, "role", PARTY_ID, "{}", ""
+    )
+
+    assert "If-Match" not in http.calls[0]["headers"]
+
+
+async def test_delete_party_usa_delete_sul_party(fake_request, monkeypatch):
+    http = install_http(monkeypatch, demographic_module)
+    http.add("delete", json_response(200, {"name": []}))
+
+    myresp = await demographic_module.delete_party_ferroehr(
+        fake_request, AUTH, URL_BASE, "group", PARTY_ID
+    )
+
+    assert http.calls[0]["method"] == "delete"
+    assert http.calls[0]["url"].endswith(f"/demographic/group/{PARTY_ID}")
+    assert myresp["status"] == "success"
+
+
+async def test_tags_party_get_put_delete(fake_request, monkeypatch):
+    http = install_http(monkeypatch, demographic_module)
+    http.add("get", json_response(200, {"tags": {"ccv": "1"}}))
+    http.add("put", json_response(200, {"tags": {"ccv": "2"}}))
+    http.add("delete", json_response(200, {"tags": {}}))
+
+    await demographic_module.get_party_tags_ferroehr(
+        fake_request, AUTH, URL_BASE, "person", PARTY_ID
+    )
+    await demographic_module.put_party_tags_ferroehr(
+        fake_request, AUTH, URL_BASE, "person", PARTY_ID, '{"ccv": "2"}'
+    )
+    await demographic_module.delete_party_tag_ferroehr(
+        fake_request, AUTH, URL_BASE, "person", PARTY_ID, "ccv"
+    )
+
+    urls = [c["url"] for c in http.calls]
+    assert urls[0].endswith(f"/demographic/person/{PARTY_ID}/tags")
+    assert http.calls[1]["method"] == "put"
+    assert urls[2].endswith(f"/demographic/person/{PARTY_ID}/tags/ccv")
+
+
+@pytest.mark.parametrize(
+    "option,data,suffix,params",
+    [
+        (1, "", "", None),
+        (2, "", "/revision_history", None),
+        (3, "2024-01-01T00:00:00Z", "/version", {"version_at_time": "2024-01-01T00:00:00Z"}),
+        (4, f"{PARTY_ID}:::1", f"/version/{PARTY_ID}:::1", None),
+        (5, "", "/version", None),
+    ],
+)
+async def test_versioned_party_opzioni(
+    fake_request, monkeypatch, option, data, suffix, params
+):
+    http = install_http(monkeypatch, demographic_module)
+    http.add("get", json_response(200, {"uid": PARTY_ID}))
+
+    await demographic_module.get_versioned_party_ferroehr(
+        fake_request, AUTH, URL_BASE, PARTY_ID, option, data
+    )
+
+    call = http.calls[0]
+    assert call["url"].endswith(f"/demographic/versioned_party/{PARTY_ID}{suffix}")
+    assert call["params"] == params
+
+
+async def test_versioned_party_opzione_invalida_restituisce_400(
+    fake_request, monkeypatch
+):
+    install_http(monkeypatch, demographic_module)
+
+    with pytest.raises(HTTPException) as exc:
+        await demographic_module.get_versioned_party_ferroehr(
+            fake_request, AUTH, URL_BASE, PARTY_ID, 0, ""
+        )
+    assert exc.value.status_code == 400
+
+
+# ---------------------------------------------------------------------------
+# example composition ADL2 + item tags di composizione (FerroEHR only)
+# ---------------------------------------------------------------------------
+async def test_example_composition_adl14_punta_ad_adl14(fake_request, monkeypatch):
+    http = install_http(monkeypatch, composition_module)
+    http.add("get", json_response(200, {"composition": {}}))
+
+    await composition_module.get_example_composition_ferroehr(
+        fake_request, AUTH, URL_BASE, "", "t1", "flat", ""
+    )
+
+    assert http.calls[0]["url"].endswith("/definition/template/adl1.4/t1/example")
+
+
+async def test_example_composition_adl2_punta_ad_adl2(fake_request, monkeypatch):
+    http = install_http(monkeypatch, composition_module)
+    http.add("get", json_response(200, {"composition": {}}))
+
+    myresp = await composition_module.get_example_composition_adl2_ferroehr(
+        fake_request, AUTH, URL_BASE, "t2", "flat"
+    )
+
+    assert http.calls[0]["url"].endswith("/definition/template/adl2/t2/example")
+    assert myresp["status"] == "success"
+
+
+async def test_composition_tags_get_put_delete(fake_request, monkeypatch):
+    http = install_http(monkeypatch, composition_module)
+    http.add("get", json_response(200, {"tags": {"ccv": "1"}}))
+    http.add("put", json_response(200, {"tags": {"ccv": "2"}}))
+    http.add("delete", json_response(200, {}))
+
+    await composition_module.get_composition_tags_ferroehr(
+        fake_request, AUTH, URL_BASE, EHR_ID, EHR_ID
+    )
+    await composition_module.put_composition_tags_ferroehr(
+        fake_request, AUTH, URL_BASE, EHR_ID, EHR_ID, '{"ccv": "2"}'
+    )
+    await composition_module.delete_composition_tag_ferroehr(
+        fake_request, AUTH, URL_BASE, EHR_ID, EHR_ID, "ccv"
+    )
+
+    base = f"/ehr/{EHR_ID}/composition/{EHR_ID}/tags"
+    assert http.calls[0]["url"].endswith(base)
+    assert http.calls[1]["method"] == "put"
+    assert http.calls[1]["headers"]["Content-Type"] == "application/json"
+    assert http.calls[2]["url"].endswith(f"{base}/ccv")
+
+
+# ---------------------------------------------------------------------------
+# contribution list (estensione FerroEHR)
+# ---------------------------------------------------------------------------
+async def test_get_contributions_puntalla_lista_paginata(fake_request, monkeypatch):
+    http = install_http(monkeypatch, contribution_module)
+    http.add("get", json_response(200, {"contributions": []}))
+
+    myresp = await contribution_module.get_contributions_ferroehr(
+        fake_request, AUTH, URL_BASE_EXT, EHR_ID, 10, 5
+    )
+
+    assert http.calls[0]["url"].endswith(f"/ehr/{EHR_ID}/contribution")
+    assert http.calls[0]["params"] == {"offset": 10, "fetch": 5}
+    assert myresp["status"] == "success"
+
+
+async def test_get_contribzioni_omette_i_param_non_forniti(fake_request, monkeypatch):
+    http = install_http(monkeypatch, contribution_module)
+    http.add("get", json_response(200, {"contributions": []}))
+
+    await contribution_module.get_contributions_ferroehr(
+        fake_request, AUTH, URL_BASE_EXT, EHR_ID, None, None
+    )
+
+    assert http.calls[0]["params"] == {}
+
+
+# ---------------------------------------------------------------------------
+# archetypes (estensione FerroEHR, ADL1.4 e ADL2)
+# ---------------------------------------------------------------------------
+async def test_archetype_adl14_list_url_e_paginazione(fake_request, monkeypatch):
+    http = install_http(monkeypatch, archetype_module)
+    http.add("get", json_response(200, ["openEHR-EHR-CLUSTER.x.v1.0.0"]))
+
+    myresp = await archetype_module.get_archetypes_adl14_ferroehr(
+        fake_request, AUTH, URL_BASE_EXT, 0, 20
+    )
+
+    assert http.calls[0]["url"].endswith("/definition/archetype/adl1.4")
+    assert http.calls[0]["params"] == {"offset": 0, "fetch": 20}
+    assert myresp["status"] == "success"
+
+
+async def test_archetype_adl14_post_usa_text_plain_e_legge_l_id(fake_request, monkeypatch):
+    http = install_http(monkeypatch, archetype_module)
+    http.add("post", text_response(201, "openEHR-EHR-CLUSTER.x.v1.0.0"))
+
+    myresp = await archetype_module.post_archetype_adl14_ferroehr(
+        fake_request, AUTH, URL_BASE_EXT, "archetype foo"
+    )
+
+    call = http.calls[0]
+    assert call["url"].endswith("/definition/archetype/adl1.4")
+    assert call["headers"]["Content-Type"] == "text/plain"
+    assert call["data"] == "archetype foo"
+    assert myresp["archetypeid"] == "openEHR-EHR-CLUSTER.x.v1.0.0"
+
+
+async def test_archetype_adl14_get_e_delete(fake_request, monkeypatch):
+    http = install_http(monkeypatch, archetype_module)
+    http.add("get", text_response(200, "archetype source"))
+    http.add("delete", text_response(204, ""))
+
+    await archetype_module.get_archetype_adl14_ferroehr(
+        fake_request, AUTH, URL_BASE_EXT, "openEHR-EHR-CLUSTER.x.v1.0.0"
+    )
+    await archetype_module.delete_archetype_adl14_ferroehr(
+        fake_request, AUTH, URL_BASE_EXT, "openEHR-EHR-CLUSTER.x.v1.0.0"
+    )
+
+    base = "/definition/archetype/adl1.4/openEHR-EHR-CLUSTER.x.v1.0.0"
+    assert http.calls[0]["url"].endswith(base)
+    assert http.calls[0]["headers"]["Accept"] == "text/plain"
+    assert http.calls[1]["method"] == "delete"
+    assert http.calls[1]["url"].endswith(base)
+
+
+async def test_archetype_convert_adl2(fake_request, monkeypatch):
+    http = install_http(monkeypatch, archetype_module)
+    http.add("get", json_response(200, {"@class": "Archetype"}))
+
+    myresp = await archetype_module.convert_archetype_adl2_ferroehr(
+        fake_request, AUTH, URL_BASE_EXT, "openEHR-EHR-CLUSTER.x.v1.0.0"
+    )
+
+    assert http.calls[0]["url"].endswith(
+        "/definition/archetype/adl1.4/openEHR-EHR-CLUSTER.x.v1.0.0/adl2"
+    )
+    assert myresp["archetype"]["@class"] == "Archetype"
+
+
+async def test_archetype_adl2_list_e_count(fake_request, monkeypatch):
+    http = install_http(monkeypatch, archetype_module)
+    http.add("get", json_response(200, ["openEHR-EHR-CLUSTER.x.v1.0.0"]))
+    http.add("get", text_response(200, "7"))
+
+    await archetype_module.get_archetypes_adl2_ferroehr(
+        fake_request, AUTH, URL_BASE_EXT, None, None
+    )
+    count = await archetype_module.count_archetypes_adl2_ferroehr(
+        fake_request, AUTH, URL_BASE_EXT
+    )
+
+    assert http.calls[0]["url"].endswith("/definition/archetype/adl2")
+    assert http.calls[0]["params"] == {}
+    assert http.calls[1]["url"].endswith("/definition/archetype/adl2/count")
+    assert count["count"] == "7"
+
+
+# ---------------------------------------------------------------------------
+# terminology lookup (estensione FerroEHR)
+# ---------------------------------------------------------------------------
+async def test_terminology_list_e_descriptor(fake_request, monkeypatch):
+    http = install_http(monkeypatch, terminology_module)
+    http.add("get", json_response(200, ["openehr", "loinc"]))
+    http.add("get", json_response(200, {"id": "openehr"}))
+
+    await terminology_module.get_terminologies_ferroehr(fake_request, AUTH, URL_BASE_EXT)
+    await terminology_module.get_terminology_ferroehr(
+        fake_request, AUTH, URL_BASE_EXT, "openehr"
+    )
+
+    assert http.calls[0]["url"].endswith("/terminology")
+    assert http.calls[1]["url"].endswith("/terminology/openehr")
+
+
+async def test_terminology_term_con_at_date(fake_request, monkeypatch):
+    http = install_http(monkeypatch, terminology_module)
+    http.add("get", json_response(200, {"code": "at0001"}))
+
+    await terminology_module.get_term_ferroehr(
+        fake_request, AUTH, URL_BASE_EXT, "openehr", "at0001", "2024-01-01"
+    )
+
+    assert http.calls[0]["url"].endswith("/terminology/openehr/term/at0001")
+    assert http.calls[0]["params"] == {"at_date": "2024-01-01"}
+
+
+async def test_terminology_term_senza_at_date_omette_il_param(fake_request, monkeypatch):
+    http = install_http(monkeypatch, terminology_module)
+    http.add("get", json_response(200, {"code": "at0001"}))
+
+    await terminology_module.get_term_ferroehr(
+        fake_request, AUTH, URL_BASE_EXT, "openehr", "at0001", ""
+    )
+
+    assert http.calls[0]["params"] == {}
+
+
+async def test_terminology_subsumes_passa_ref_e_candidate(fake_request, monkeypatch):
+    http = install_http(monkeypatch, terminology_module)
+    http.add("get", json_response(200, {"subsumes": True}))
+
+    myresp = await terminology_module.get_subsumes_ferroehr(
+        fake_request, AUTH, URL_BASE_EXT, "openehr", "at0002", "at0003"
+    )
+
+    assert http.calls[0]["url"].endswith("/terminology/openehr/subsumes")
+    assert http.calls[0]["params"] == {"ref_code": "at0002", "candidate": "at0003"}
+    assert myresp["subsumes"]["subsumes"] is True
+
+
+async def test_terminology_value_set_e_validate(fake_request, monkeypatch):
+    http = install_http(monkeypatch, terminology_module)
+    http.add("get", json_response(200, {"codes": ["at0001"]}))
+    http.add("get", json_response(200, {"member": True}))
+
+    await terminology_module.get_value_set_ferroehr(
+        fake_request, AUTH, URL_BASE_EXT, "openehr", "vs0001"
+    )
+    await terminology_module.validate_value_set_ferroehr(
+        fake_request, AUTH, URL_BASE_EXT, "openehr", "vs0001", "at0001", ""
+    )
+
+    assert http.calls[0]["url"].endswith("/terminology/openehr/value_set/vs0001")
+    assert http.calls[1]["url"].endswith(
+        "/terminology/openehr/value_set/vs0001/validate"
+    )
+    assert http.calls[1]["params"] == {"candidate_code": "at0001"}

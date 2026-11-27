@@ -11,8 +11,9 @@ from app.models.auth.login import LoginRequest
 from app.models.composition.composition import get_composition_enum_value
 from app.models.contribution.contribution import get_contribution_enum_value
 from app.models.ehr.ehr import get_ehr_enum_value
+from app.models.demographic.demographic import get_party_type_enum_value
 from app.models.query.query import AQLName, AQLVersion
-from app.models.template.template import get_template_enum_value
+from app.models.template.template import get_adl_enum_value, get_template_enum_value
 
 VALID_UID = "123e4567-e89b-12d3-a456-426614174000::local.ehrbase.org::1"
 
@@ -82,6 +83,34 @@ def test_login_request_url_non_valida():
         LoginRequest(username="u", password="p", url="non-un-url")
 
 
+def test_login_request_platform_di_default_e_ehrbase():
+    request = LoginRequest(
+        username="u", password="p", url="http://ehrbase:8080/ehrbase/"
+    )
+    assert request.platform == "ehrbase"
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [("ehrbase", "ehrbase"), ("ferroehr", "ferroehr"), (" FerroEHR ", "ferroehr")],
+)
+def test_login_request_platform_accetta_le_piattaforme_note(value, expected):
+    request = LoginRequest(
+        username="u", password="p", url="http://x:8080/x/", platform=value
+    )
+    assert request.platform == expected
+
+
+def test_login_request_platform_sconosciuta_e_rifiutata():
+    with pytest.raises(ValidationError):
+        LoginRequest(
+            username="u",
+            password="p",
+            url="http://x:8080/x/",
+            platform="not-a-platform",
+        )
+
+
 def test_aql_version_valida():
     assert AQLVersion(root="1.0.0").root == "1.0.0"
 
@@ -106,4 +135,46 @@ def test_aql_name_valido():
 def test_aql_name_invalido(value):
     with pytest.raises(HTTPException) as exc:
         AQLName(name=value)
+    assert exc.value.status_code == 400
+
+
+# ---------------------------------------------------------------------------
+# generazione ADL: la sceglie l'utente, il tool non la deduce mai
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    "value,expected",
+    [("adl1.4", "adl1.4"), ("ADL2", "adl2"), (" adl2 ", "adl2")],
+)
+def test_adl_enum_valida(value, expected):
+    assert get_adl_enum_value(value) == expected
+
+
+@pytest.mark.parametrize("value", ["", "adl3", "1.4", "xml"])
+def test_adl_enum_invalida(value):
+    with pytest.raises(HTTPException) as exc:
+        get_adl_enum_value(value)
+    assert exc.value.status_code == 400
+
+
+def test_template_enum_ammette_le_rappresentanze_adl2():
+    assert get_template_enum_value("adl2source") == "adl2source"
+    assert get_template_enum_value("ADL2OPTJSON") == "adl2optjson"
+
+
+# ---------------------------------------------------------------------------
+# tipo di party demografico: lo sceglie l'utente, validazione esplicita
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    "value,expected",
+    [("person", "person"), ("Organisation", "organisation"), (" role ", "role"),
+     ("group", "group"), ("agent", "agent")],
+)
+def test_party_type_valido(value, expected):
+    assert get_party_type_enum_value(value) == expected
+
+
+@pytest.mark.parametrize("value", ["", "party", "patient", "ehr"])
+def test_party_type_invalido(value):
+    with pytest.raises(HTTPException) as exc:
+        get_party_type_enum_value(value)
     assert exc.value.status_code == 400

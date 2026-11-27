@@ -1,0 +1,763 @@
+"""Integration test per il dispatch di backend in base alla piattaforma.
+
+Con una sessione ``platform=ferroehr`` le route devono chiamare le routine
+``*_ferroehr`` e mai quelle ``*_ehrbase`` (e viceversa), e le operazioni che
+FerroEHR non supporta devono chiudersi con un 400 leggibile.
+"""
+
+from __future__ import annotations
+
+import pytest
+from fastapi import HTTPException
+
+from app.routes.admin import admin as admin_route
+from app.routes.archetype import archetype as archetype_route
+from app.routes.composition import composition as composition_route
+from app.routes.contribution import contribution as contribution_route
+from app.routes.demographic import demographic as demographic_route
+from app.routes.ehr import ehr as ehr_route
+from app.routes.home import dashboard as dashboard_route
+from app.routes.query import query as query_route
+from app.routes.sidebar.rsidebar import info as sidebar_route
+from app.routes.template import template as template_route
+from app.routes.terminology import terminology as terminology_route
+from tests.integration.support import install
+
+EHR_ID = "123e4567-e89b-12d3-a456-426614174000"
+
+
+def assert_ehrbase_never_called(monkeypatch, module, names):
+    """Rende qualsiasi chiamata alle routine ehrbase un fallimento del test."""
+    for name in names:
+        install(monkeypatch, module, name, error=AssertionError(f"{name} non deve essere chiamata"))
+
+
+def test_ehr_route_chiama_la_routine_ferroehr(client, ferroehr_auth_headers, monkeypatch):
+    assert_ehrbase_never_called(monkeypatch, ehr_route, ["get_ehr_by_ehrid_ehrbase"])
+    install(
+        monkeypatch,
+        ehr_route,
+        "get_ehr_by_ehrid_ferroehr",
+        result={"ehr": {"ehr_id": {"value": EHR_ID}}},
+    )
+
+    response = client.get(f"/ehr/{EHR_ID}", headers=ferroehr_auth_headers)
+
+    assert response.status_code == 200
+    assert response.json() == {"ehr": {"ehr_id": {"value": EHR_ID}}}
+
+
+def test_ehr_route_con_sessione_ehrbase_chiama_la_routine_ehrbase(
+    client, auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        ehr_route,
+        "get_ehr_by_ehrid_ehrbase",
+        result={"ehr": {"ehr_id": {"value": EHR_ID}}},
+    )
+
+    response = client.get(f"/ehr/{EHR_ID}", headers=auth_headers)
+
+    assert response.status_code == 200
+
+
+def test_template_route_chiama_la_routine_ferroehr(client, ferroehr_auth_headers, monkeypatch):
+    assert_ehrbase_never_called(monkeypatch, template_route, ["get_templates_ehrbase"])
+    install(
+        monkeypatch,
+        template_route,
+        "get_templates_ferroehr",
+        result={"status_code": 200, "status": "success", "template": [{"templateId": "t1"}]},
+    )
+
+    response = client.get("/template/templates", headers=ferroehr_auth_headers)
+
+    assert response.status_code == 200
+
+
+def test_template_adl2_lista_usa_la_routine_adl2(client, ferroehr_auth_headers, monkeypatch):
+    assert_ehrbase_never_called(
+        monkeypatch, template_route, ["get_templates_ehrbase", "get_templates_ferroehr"]
+    )
+    install(
+        monkeypatch,
+        template_route,
+        "get_templates_adl2_ferroehr",
+        result={"status_code": 200, "status": "success", "template": [{"templateId": "t2"}]},
+    )
+
+    response = client.get("/template/templates?adl=adl2", headers=ferroehr_auth_headers)
+
+    assert response.status_code == 200
+    assert response.json() == {"template": [{"templateId": "t2"}]}
+
+
+def test_template_adl2_get_usa_la_routine_adl2(client, ferroehr_auth_headers, monkeypatch):
+    assert_ehrbase_never_called(
+        monkeypatch, template_route, ["get_template_ehrbase", "get_template_ferroehr"]
+    )
+    install(
+        monkeypatch,
+        template_route,
+        "get_template_adl2_ferroehr",
+        result={"status_code": 200, "status": "success", "template": "template t2\n"},
+    )
+
+    response = client.get(
+        "/template/?templateid=t2&format=adl2source&adl=adl2",
+        headers=ferroehr_auth_headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"template": "template t2\n"}
+
+
+def test_template_adl2_post_usa_la_routine_adl2(client, ferroehr_auth_headers, monkeypatch):
+    assert_ehrbase_never_called(
+        monkeypatch, template_route, ["post_template_ehrbase", "post_template_ferroehr"]
+    )
+    install(
+        monkeypatch,
+        template_route,
+        "post_template_adl2_ferroehr",
+        result={"status_code": 201, "status": "success"},
+    )
+
+    response = client.post(
+        "/template/?adl=adl2",
+        headers=ferroehr_auth_headers,
+        json={"template": "template openEHR-EHR-TEMPLATE.t_x.v1\narchetype_id: openEHR-EHR-COMPOSITION.x.v1\n"},
+    )
+
+    assert response.status_code == 200
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "/template/templates?adl=adl2",
+        "/template/?templateid=t2&format=adl2source&adl=adl2",
+    ],
+)
+def test_template_adl2_su_sessione_ehrbase_restituisce_400(client, auth_headers, url):
+    response = client.get(url, headers=auth_headers)
+
+    assert response.status_code == 400
+
+
+def test_template_adl2_post_su_sessione_ehrbase_restituisce_400(client, auth_headers):
+    response = client.post(
+        "/template/?adl=adl2", headers=auth_headers, json={"template": "template t2\n"}
+    )
+
+    assert response.status_code == 400
+
+
+def test_query_route_chiama_la_routine_ferroehr(client, ferroehr_auth_headers, monkeypatch):
+    assert_ehrbase_never_called(monkeypatch, query_route, ["get_queries_ehrbase"])
+    install(
+        monkeypatch,
+        query_route,
+        "get_queries_ferroehr",
+        result={
+            "status_code": 200,
+            "status": "success",
+            "query": {"queriesinfo": [], "queries": ["ns::q"], "nametoversions": {"ns::q": ["1.0.0"]}},
+        },
+    )
+
+    response = client.get("/query/query", headers=ferroehr_auth_headers)
+
+    assert response.status_code == 200
+
+
+def test_sidebar_route_chiama_la_routine_ferroehr(client, ferroehr_auth_headers, monkeypatch):
+    assert_ehrbase_never_called(monkeypatch, sidebar_route, ["get_sidebar_ehrs_ehrbase"])
+    install(
+        monkeypatch,
+        sidebar_route,
+        "get_sidebar_ehrs_ferroehr",
+        result=["e1", "e2"],
+    )
+
+    response = client.get("/rsidebar/ehrs", headers=ferroehr_auth_headers)
+
+    assert response.status_code == 200
+    assert response.json() == {"ehrs": ["e1", "e2"]}
+
+
+def test_dashboard_route_chiama_la_routine_ferroehr(client, ferroehr_auth_headers, monkeypatch):
+    assert_ehrbase_never_called(monkeypatch, dashboard_route, ["get_dashboard_data_ehrbase"])
+    install(
+        monkeypatch,
+        dashboard_route,
+        "get_dashboard_data_ferroehr",
+        result=([], [], [], {"status": "UP", "server_version": "5.7.1-rc1"}),
+    )
+
+    response = client.get("/dashboard", headers=ferroehr_auth_headers)
+
+    assert response.status_code == 200
+    info = response.json()["dashboard_data"]["info"]
+    # la route arricchisce il pannello info con piattaforma e specifiche openEHR
+    assert info["status"] == "UP"
+    assert info["platform"] == "ferroehr"
+    assert info["restapi_specs_version"] == "1.1.0"
+    assert info["conformance_profile"] == "BASE+OPTIONS"
+
+
+def test_admin_status_ferroehr_usa_la_routine_ferroehr(client, ferroehr_auth_headers, monkeypatch):
+    assert_ehrbase_never_called(monkeypatch, admin_route, ["get_status_admin_ehrbase"])
+    install(
+        monkeypatch,
+        admin_route,
+        "get_status_admin_ferroehr",
+        result={"message": "OK"},
+    )
+
+    response = client.get("/admin/status", headers=ferroehr_auth_headers)
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "OK"}
+
+
+def test_admin_put_contribution_ferroehr_restituisce_400(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    # la vera routine ferroehr solleva un HTTPException 400: la route deve
+    # tradurla in una risposta 400 senza chiamare l'equivalente ehrbase
+    assert_ehrbase_never_called(monkeypatch, admin_route, ["put_contribution_admin_ehrbase"])
+
+    response = client.put(
+        f"/admin/contribution/{EHR_ID}?ehrid={EHR_ID}&format=json",
+        headers=ferroehr_auth_headers,
+        json={"contribution": "{}"},
+    )
+
+    assert response.status_code == 400
+
+
+def test_admin_delete_directory_ferroehr_restituisce_400(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    assert_ehrbase_never_called(monkeypatch, admin_route, ["delete_directory_admin_ehrbase"])
+
+    response = client.delete(
+        f"/admin/ehr/{EHR_ID}/directory/{EHR_ID}",
+        headers=ferroehr_auth_headers,
+    )
+
+    assert response.status_code == 400
+
+
+# ---------------------------------------------------------------------------
+# demographic: dominio FerroEHR-only, su ehrbase deve dare 400
+# ---------------------------------------------------------------------------
+def test_demographic_create_usa_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        demographic_route,
+        "create_party_ferroehr",
+        result={"status_code": 201, "status": "success", "party": {"name": []}, "partyid": EHR_ID},
+    )
+
+    response = client.post(
+        "/demographic/person",
+        headers=ferroehr_auth_headers,
+        json={"party": '{"name": []}'},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["partyid"] == EHR_ID
+
+
+def test_demographic_get_usa_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        demographic_route,
+        "get_party_ferroehr",
+        result={"status_code": 200, "status": "success", "party": {"name": []}},
+    )
+
+    response = client.get(
+        f"/demographic/person/{EHR_ID}", headers=ferroehr_auth_headers
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"party": {"name": []}}
+
+
+def test_demographic_put_trasmette_la_versione(client, ferroehr_auth_headers, monkeypatch):
+    captured = {}
+
+    async def fake_put(request, auth, url_base, partytype, partyid, party, version):
+        captured["version"] = version
+        captured["partytype"] = partytype
+        return {"status_code": 200, "status": "success", "party": {}, "partyid": partyid}
+
+    monkeypatch.setattr(demographic_route, "put_party_ferroehr", fake_put)
+
+    response = client.put(
+        f"/demographic/organisation/{EHR_ID}?version={EHR_ID}:::1",
+        headers=ferroehr_auth_headers,
+        json={"party": "{}"},
+    )
+
+    assert response.status_code == 200
+    assert captured["version"] == f"{EHR_ID}:::1"
+    assert captured["partytype"] == "organisation"
+
+
+def test_demographic_tags_usano_le_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        demographic_route,
+        "get_party_tags_ferroehr",
+        result={"status_code": 200, "status": "success", "tags": {"ccv": "1"}},
+    )
+
+    response = client.get(
+        f"/demographic/person/{EHR_ID}/tags", headers=ferroehr_auth_headers
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"tags": {"ccv": "1"}}
+
+
+def test_demographic_versioned_party_usa_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    captured = {}
+
+    async def fake_v(request, auth, url_base, partyid, option, data):
+        captured["option"] = option
+        return {"status_code": 200, "status": "success", "party": {"uid": partyid}}
+
+    monkeypatch.setattr(demographic_route, "get_versioned_party_ferroehr", fake_v)
+
+    response = client.get(
+        f"/demographic/versioned_party/{EHR_ID}?data=versionedhistory",
+        headers=ferroehr_auth_headers,
+    )
+
+    assert response.status_code == 200
+    assert captured["option"] == 2
+
+
+@pytest.mark.parametrize(
+    "method,url",
+    [
+        ("post", "/demographic/person"),
+        ("get", f"/demographic/person/{EHR_ID}"),
+        ("get", f"/demographic/person/{EHR_ID}/tags"),
+        ("get", f"/demographic/versioned_party/{EHR_ID}?data=versionedinfo"),
+    ],
+)
+def test_demographic_su_sessione_ehrbase_restituisce_400(client, auth_headers, method, url):
+    if method == "post":
+        response = client.post(
+            url, headers=auth_headers, json={"party": "{}"}
+        )
+    else:
+        response = getattr(client, method)(url, headers=auth_headers)
+
+    assert response.status_code == 400
+
+
+def test_demographic_party_type_sconosciuto_restituisce_400(
+    client, ferroehr_auth_headers
+):
+    response = client.get(
+        f"/demographic/patient/{EHR_ID}", headers=ferroehr_auth_headers
+    )
+
+    assert response.status_code == 400
+
+
+# ---------------------------------------------------------------------------
+# example composition ADL2 e item tags di composizione
+# ---------------------------------------------------------------------------
+def test_example_composition_adl2_usa_la_routine_adl2(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    assert_ehrbase_never_called(
+        monkeypatch, composition_route, ["get_example_composition_ehrbase"]
+    )
+    install(
+        monkeypatch,
+        composition_route,
+        "get_example_composition_adl2_ferroehr",
+        result={"status_code": 200, "status": "success", "composition": {"context": {}}},
+    )
+
+    response = client.get(
+        f"/composition/example?templateid=t2&format=flat&adl=adl2",
+        headers=ferroehr_auth_headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"composition": {"context": {}}}
+
+
+def test_example_composition_adl2_su_ehrbase_restituisce_400(client, auth_headers):
+    response = client.get(
+        "/composition/example?templateid=t2&format=flat&adl=adl2",
+        headers=auth_headers,
+    )
+
+    assert response.status_code == 400
+
+
+def test_composition_tags_get_usa_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        composition_route,
+        "get_composition_tags_ferroehr",
+        result={"status_code": 200, "status": "success", "tags": {"ccv": "1"}},
+    )
+
+    response = client.get(
+        f"/composition/{EHR_ID}/tags?ehrid={EHR_ID}", headers=ferroehr_auth_headers
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"tags": {"ccv": "1"}}
+
+
+def test_composition_tags_put_usa_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        composition_route,
+        "put_composition_tags_ferroehr",
+        result={"status_code": 200, "status": "success", "tags": {"ccv": "2"}},
+    )
+
+    response = client.put(
+        f"/composition/{EHR_ID}/tags?ehrid={EHR_ID}",
+        headers=ferroehr_auth_headers,
+        json={"tags": '{"ccv": "2"}'},
+    )
+
+    assert response.status_code == 200
+
+
+def test_composition_tag_delete_usa_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        composition_route,
+        "delete_composition_tag_ferroehr",
+        result={"status_code": 200, "status": "success", "tags": {}},
+    )
+
+    response = client.delete(
+        f"/composition/{EHR_ID}/tags/ccv?ehrid={EHR_ID}",
+        headers=ferroehr_auth_headers,
+    )
+
+    assert response.status_code == 200
+
+
+@pytest.mark.parametrize(
+    "method,url",
+    [
+        ("get", f"/composition/{EHR_ID}/tags?ehrid={EHR_ID}"),
+        ("delete", f"/composition/{EHR_ID}/tags/ccv?ehrid={EHR_ID}"),
+    ],
+)
+def test_composition_tags_su_sessione_ehrbase_restituisce_400(client, auth_headers, method, url):
+    response = getattr(client, method)(url, headers=auth_headers)
+
+    assert response.status_code == 400
+
+
+# ---------------------------------------------------------------------------
+# contribution list (estensione FerroEHR)
+# ---------------------------------------------------------------------------
+def test_contribution_list_usa_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        contribution_route,
+        "get_contributions_ferroehr",
+        result={"status_code": 200, "status": "success", "contributions": []},
+    )
+
+    response = client.get(
+        f"/contribution/list?ehrid={EHR_ID}", headers=ferroehr_auth_headers
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"contributions": []}
+
+
+def test_contribution_list_su_ehrbase_restituisce_400(client, auth_headers):
+    response = client.get(f"/contribution/list?ehrid={EHR_ID}", headers=auth_headers)
+
+    assert response.status_code == 400
+
+
+def test_contribution_list_non_confonde_list_con_contributionid(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    # /contribution/list deve matchare la rotta lista, non /{contributionid}
+    called = {}
+
+    async def fake(request, auth, url_base_ext, ehrid, offset, fetch):
+        called["ok"] = True
+        return {"status_code": 200, "status": "success", "contributions": []}
+
+    monkeypatch.setattr(
+        contribution_route, "get_contributions_ferroehr", fake
+    )
+    install(
+        monkeypatch,
+        contribution_route,
+        "get_contribution_ferroehr",
+        error=AssertionError("get_contribution_ferroehr non deve essere chiamata"),
+    )
+
+    response = client.get(
+        f"/contribution/list?ehrid={EHR_ID}", headers=ferroehr_auth_headers
+    )
+
+    assert response.status_code == 200
+    assert called.get("ok") is True
+
+
+# ---------------------------------------------------------------------------
+# archetypes (estensione FerroEHR)
+# ---------------------------------------------------------------------------
+def test_archetype_adl14_list_usa_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        archetype_route,
+        "get_archetypes_adl14_ferroehr",
+        result={"status_code": 200, "status": "success", "archetypes": ["x.v1.0.0"]},
+    )
+
+    response = client.get("/archetype/adl14/list", headers=ferroehr_auth_headers)
+
+    assert response.status_code == 200
+    assert response.json() == {"archetypes": ["x.v1.0.0"]}
+
+
+def test_archetype_adl14_list_non_è_un_archetypeid(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    # /archetype/adl14/list deve matchare la lista, non /adl14/{archetypeid}
+    install(
+        monkeypatch,
+        archetype_route,
+        "get_archetype_adl14_ferroehr",
+        error=AssertionError("get_archetype_adl14_ferroehr non deve essere chiamata"),
+    )
+    install(
+        monkeypatch,
+        archetype_route,
+        "get_archetypes_adl14_ferroehr",
+        result={"status_code": 200, "status": "success", "archetypes": []},
+    )
+
+    response = client.get("/archetype/adl14/list", headers=ferroehr_auth_headers)
+
+    assert response.status_code == 200
+
+
+def test_archetype_post_adl14_usa_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        archetype_route,
+        "post_archetype_adl14_ferroehr",
+        result={
+            "status_code": 201,
+            "status": "success",
+            "archetype": {"status": "success", "archetypeid": "x.v1.0.0"},
+            "archetypeid": "x.v1.0.0",
+        },
+    )
+
+    response = client.post(
+        "/archetype/adl14",
+        headers=ferroehr_auth_headers,
+        json={"archetype": "archetype foo"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["archetypeid"] == "x.v1.0.0"
+
+
+def test_archetype_convert_adl2_usa_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        archetype_route,
+        "convert_archetype_adl2_ferroehr",
+        result={"status_code": 200, "status": "success", "archetype": {"@class": "A"}},
+    )
+
+    response = client.get(
+        "/archetype/adl14/openEHR-EHR-CLUSTER.x.v1.0.0/adl2",
+        headers=ferroehr_auth_headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"archetype": {"@class": "A"}}
+
+
+def test_archetype_adl2_count_usa_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        archetype_route,
+        "count_archetypes_adl2_ferroehr",
+        result={"status_code": 200, "status": "success", "count": "7"},
+    )
+
+    response = client.get("/archetype/adl2/count", headers=ferroehr_auth_headers)
+
+    assert response.status_code == 200
+    assert response.json() == {"count": "7"}
+
+
+@pytest.mark.parametrize(
+    "method,url",
+    [
+        ("get", "/archetype/adl14/list"),
+        ("get", "/archetype/adl2/count"),
+        ("delete", "/archetype/adl14/x.v1.0.0"),
+    ],
+)
+def test_archetype_su_ehrbase_restituisce_400(client, auth_headers, method, url):
+    response = getattr(client, method)(url, headers=auth_headers)
+
+    assert response.status_code == 400
+
+
+# ---------------------------------------------------------------------------
+# terminology lookup (estensione FerroEHR)
+# ---------------------------------------------------------------------------
+def test_terminology_list_usa_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        terminology_route,
+        "get_terminologies_ferroehr",
+        result={"status_code": 200, "status": "success", "terminologies": ["openehr"]},
+    )
+
+    response = client.get("/terminology/list", headers=ferroehr_auth_headers)
+
+    assert response.status_code == 200
+    assert response.json() == {"terminologies": ["openehr"]}
+
+
+def test_terminology_list_non_è_un_terminologyid(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        terminology_route,
+        "get_terminology_ferroehr",
+        error=AssertionError("get_terminology_ferroehr non deve essere chiamata"),
+    )
+    install(
+        monkeypatch,
+        terminology_route,
+        "get_terminologies_ferroehr",
+        result={"status_code": 200, "status": "success", "terminologies": []},
+    )
+
+    response = client.get("/terminology/list", headers=ferroehr_auth_headers)
+
+    assert response.status_code == 200
+
+
+def test_terminology_term_usa_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        terminology_route,
+        "get_term_ferroehr",
+        result={"status_code": 200, "status": "success", "term": {"code": "at0001"}},
+    )
+
+    response = client.get(
+        "/terminology/openehr/term/at0001", headers=ferroehr_auth_headers
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"term": {"code": "at0001"}}
+
+
+def test_terminology_subsumes_usa_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        terminology_route,
+        "get_subsumes_ferroehr",
+        result={"status_code": 200, "status": "success", "subsumes": {"subsumes": True}},
+    )
+
+    response = client.get(
+        "/terminology/openehr/subsumes?ref_code=at0002&candidate=at0003",
+        headers=ferroehr_auth_headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"subsumes": {"subsumes": True}}
+
+
+def test_terminology_value_set_validate_usa_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        terminology_route,
+        "validate_value_set_ferroehr",
+        result={"status_code": 200, "status": "success", "validate": {"member": True}},
+    )
+
+    response = client.get(
+        "/terminology/openehr/value_set/vs0001/validate?candidate_code=at0001",
+        headers=ferroehr_auth_headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"validate": {"member": True}}
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "/terminology/list",
+        "/terminology/openehr",
+        "/terminology/openehr/term/at0001",
+    ],
+)
+def test_terminology_su_ehrbase_restituisce_400(client, auth_headers, url):
+    response = client.get(url, headers=auth_headers)
+
+    assert response.status_code == 400

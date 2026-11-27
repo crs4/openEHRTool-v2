@@ -3,6 +3,10 @@
     <div class="modal-content">
       <h3>You are logged in as:</h3>
       <h2><strong> {{ user.name }} </strong></h2>
+      <p class="session-info">
+        Platform: <strong>{{ user.platform || 'ehrbase' }}</strong>
+        <span v-if="user.version"> · version {{ user.version }}</span>
+      </p>
       <!-- Add more user information as needed -->
 
       <div class="buttons">
@@ -57,6 +61,12 @@ export default {
   border-radius: 8px;
   width: 300px;
   text-align: center;
+}
+
+.session-info {
+  margin: 8px 0 0;
+  font-size: 0.9rem;
+  color: #333;
 }
 
 .buttons {

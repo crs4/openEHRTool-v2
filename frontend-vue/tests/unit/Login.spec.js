@@ -22,7 +22,7 @@ describe('Login (unit)', () => {
     axios.post = vi.fn();
   });
 
-  it('invia username, password e url a /auth/login', async () => {
+  it('invia username, password, url e platform a /auth/login', async () => {
     axios.post.mockResolvedValue({ status: 200, data: { token: 'tok-1' } });
     const { wrapper } = makeWrapper();
     wrapper.vm.username = 'tester';
@@ -38,7 +38,30 @@ describe('Login (unit)', () => {
       username: 'tester',
       password: 'secret',
       url: 'http://ehrbase:8080/ehrbase/',
+      platform: 'ehrbase',
     });
+  });
+
+  it('la platform selezionata viene inviata nel payload', async () => {
+    axios.post.mockResolvedValue({ status: 200, data: { token: 'tok-1' } });
+    const { wrapper } = makeWrapper();
+    wrapper.vm.username = 'tester';
+    wrapper.vm.password = 'secret';
+    wrapper.vm.url = 'http://ferroehr:8080/ferroehr/';
+    wrapper.vm.platform = 'ferroehr';
+    await wrapper.vm.handleLogin();
+    await flush();
+
+    const [, payload] = axios.post.mock.calls[0];
+    expect(payload.platform).toBe('ferroehr');
+  });
+
+  it('il dropdown platform offre ehrbase e ferroehr, con ehrbase di default', () => {
+    const { wrapper } = makeWrapper();
+    const select = wrapper.get('#platform');
+    const options = select.findAll('option').map((o) => o.element.value);
+    expect(options).toEqual(['ehrbase', 'ferroehr']);
+    expect(wrapper.vm.platform).toBe('ehrbase');
   });
 
   it('login riuscito salva token e utente e va a /home', async () => {

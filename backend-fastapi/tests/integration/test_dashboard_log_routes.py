@@ -27,14 +27,12 @@ def test_get_dashboard_success(client, auth_headers, monkeypatch):
     response = client.get("/dashboard", headers=auth_headers)
 
     assert response.status_code == 200
-    assert response.json() == {
-        "dashboard_data": {
-            "metrics": {"a": 1},
-            "barData": [{"x": 1}],
-            "pieData": [{"y": 2}],
-            "info": {"version": "2.6.0"},
-        }
-    }
+    payload = response.json()
+    assert payload["dashboard_data"]["metrics"] == {"a": 1}
+    assert payload["dashboard_data"]["barData"] == [{"x": 1}]
+    assert payload["dashboard_data"]["pieData"] == [{"y": 2}]
+    # la route aggiunge piattaforma e specifiche openEHR al pannello info
+    assert payload["dashboard_data"]["info"] == {"version": "2.6.0", "platform": "ehrbase"}
 
 
 def test_get_dashboard_errore_restituisce_500(client, auth_headers, monkeypatch):

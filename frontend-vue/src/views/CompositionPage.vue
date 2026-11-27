@@ -129,6 +129,12 @@
                   </div>
                 </div>
 
+                <div v-if="currentBody" class="form-group">
+                  <label>{{ labelBody }}:</label>
+                  <textarea v-model="bodyText" rows="10" cols="70" class="big-textarea"
+                    :placeholder="labelBody"></textarea>
+                </div>
+
 
                 <div class="action-group">
                   <div v-for="(action, index) in methodActions" :key="index" class="action-button">
@@ -197,7 +203,7 @@ import { defineComponent } from "vue";
 import axios from 'axios';  // Import axios for making HTTP requests
 import Circle4Spinner from '@/components/ui/Circle4Spinner.vue';
 import { BACKEND_HOST } from '@/config';
-import { clearAuth } from '@/auth';
+import { clearAuth, getPlatform } from '@/auth';
 
 
 
@@ -255,6 +261,9 @@ export default defineComponent({
       isLoadingTemplateNames: false,
       check: false,
       selectedMethodIndex: null,
+      currentBody: false,
+      labelBody: null,
+      bodyText: '',
     };
   },
   computed: {
@@ -341,6 +350,10 @@ export default defineComponent({
       ];
       return needFile[index] || { file: false, label: '' };
     },
+    // Only the Replace Composition Tags method takes a JSON body
+    getNeedBody(index) {
+      return index === 12 ? { body: true, label: 'Tags JSON' } : { body: false, label: '' };
+    },
     selectMethod(index) {
       this.resultsOK = false;
       this.resultsName = 'composition.json';
@@ -357,6 +370,10 @@ export default defineComponent({
       this.currentFile = this.needFile.file;
       this.labelFile = this.needFile.label;
       this.multipleFiles = this.needFile.multiple;
+      const needBody = this.getNeedBody(index2);
+      this.currentBody = needBody.body;
+      this.labelBody = needBody.label;
+      this.bodyText = '';
       this.results = null; // Reset results
       if (index2 < 2 || index2 > 7) {
         this.fetchTemplateNames().catch(() => {});
@@ -379,6 +396,14 @@ export default defineComponent({
 
         ]
       };
+      // COMPOSITION item tags are a FerroEHR-only surface
+      if (getPlatform() === 'ferroehr') {
+        methods['methods'].push(
+          { label: 'Retrieve Composition Tags', type: ['Get'], what: ['composition'] },//12
+          { label: 'Replace Composition Tags', type: ['Put'], what: ['composition'] },//13
+          { label: 'Delete Composition Tag', type: ['Del'], what: ['composition'] },//14
+        );
+      }
       return methods['methods'] || [];
     },
 
@@ -396,6 +421,9 @@ export default defineComponent({
         [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_comp_example' }],//9
         [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_batch_ehrid' }],//10
         [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_batch_noehrid' }],//11
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_comp_tags_get' }],//12
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_comp_tags_put' }],//13
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_comp_tag_delete' }],//14
 
       ];
       return actions[index] || [];
@@ -419,9 +447,18 @@ export default defineComponent({
         }],//10
         [{ label: 'Input Format', selected: "FLAT", options: ['FLAT', 'JSON', 'STRUCTURED', 'XML'] },
         { label: 'Check comp inserted against given', selected: "N", options: ['Y', 'N'] },
-        { label: "Create EHRs on the fly", selected: "Y", options: ['Y', 'N'] }]//11
+        { label: "Create EHRs on the fly", selected: "Y", options: ['Y', 'N'] }],//11
+        [],//12
+        [],//13
+        [],//14
 
       ];
+      // FerroEHR serves example compositions from both ADL generations
+      if (index === 8 && getPlatform() === 'ferroehr') {
+        radioParams[8] = radioParams[8].concat(
+          [{ label: 'Template ADL', selected: "Adl1.4", options: ['Adl1.4', 'Adl2'] }]
+        );
+      }
       return radioParams[index] || [];
     },
     // Get input parameters for the selected method
@@ -488,6 +525,16 @@ export default defineComponent({
             optionsKey: 'templateNames',
             placeholder: "Select Template Name",
           }],
+        [//12
+          { label: 'EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" },
+          { label: 'Composition id', value: '', type: 'text', placeholder: "afe46cce-88c1-1bf5-9993-ee11b170a710" }],
+        [//13
+          { label: 'EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" },
+          { label: 'Composition id', value: '', type: 'text', placeholder: "afe46cce-88c1-1bf5-9993-ee11b170a710" }],
+        [//14
+          { label: 'EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" },
+          { label: 'Composition id', value: '', type: 'text', placeholder: "afe46cce-88c1-1bf5-9993-ee11b170a710" },
+          { label: 'Tag Key', value: '', type: 'text', placeholder: "Tag key to remove" }],
 
 
       ];
@@ -564,6 +611,7 @@ export default defineComponent({
         this.results = null;
         this.resultsOK = false;
         this.selectedFile = null;
+        this.bodyText = '';
         const fileInput = this.$refs.fileInput;
         if (fileInput) {
           fileInput.value = null;
@@ -769,7 +817,9 @@ export default defineComponent({
         }
         if (tid.value) {
           this.format = this.currentRadioParams.find(p => p.label === 'Output Format')?.selected || "FLAT";
-          const compResults = await this.getexamplecomposition(tid.value, this.format);
+          const adlRadio = this.currentRadioParams.find(p => p.label === 'Template ADL');
+          const adl = adlRadio ? (adlRadio.selected === 'Adl2' ? 'adl2' : 'adl1.4') : 'adl1.4';
+          const compResults = await this.getexamplecomposition(tid.value, this.format, adl);
           console.log('results', compResults);
           if (this.format == 'XML') {
             this.resultsName = 'composition.xml';
@@ -895,6 +945,60 @@ export default defineComponent({
 
 
 
+
+
+      else if (action == 'submit_comp_tags_get') {
+        const ehrid = this.currentParams.find(p => p.label === 'EHRid');
+        const compid = this.currentParams.find(p => p.label === 'Composition id');
+        if (!ehrid.value) {
+          this.results = 'EHRid is required';
+          return;
+        }
+        if (!compid.value) {
+          this.results = 'Composition id is required';
+          return;
+        }
+        const tagResults = await this.getcompositiontags(ehrid.value, compid.value);
+        this.resultsName = 'results.json';
+        this.results = JSON.stringify(tagResults, null, 2);
+      } else if (action == 'submit_comp_tags_put') {
+        const ehrid = this.currentParams.find(p => p.label === 'EHRid');
+        const compid = this.currentParams.find(p => p.label === 'Composition id');
+        if (!ehrid.value) {
+          this.results = 'EHRid is required';
+          return;
+        }
+        if (!compid.value) {
+          this.results = 'Composition id is required';
+          return;
+        }
+        if (!this.bodyText) {
+          this.results = 'Tags JSON is required';
+          return;
+        }
+        const tagResults = await this.putcompositiontags(ehrid.value, compid.value, this.bodyText);
+        this.resultsName = 'results.json';
+        this.results = JSON.stringify(tagResults, null, 2);
+      } else if (action == 'submit_comp_tag_delete') {
+        const ehrid = this.currentParams.find(p => p.label === 'EHRid');
+        const compid = this.currentParams.find(p => p.label === 'Composition id');
+        const tagkey = this.currentParams.find(p => p.label === 'Tag Key');
+        if (!ehrid.value) {
+          this.results = 'EHRid is required';
+          return;
+        }
+        if (!compid.value) {
+          this.results = 'Composition id is required';
+          return;
+        }
+        if (!tagkey.value) {
+          this.results = 'Tag Key is required';
+          return;
+        }
+        const tagResults = await this.deletecompositiontag(ehrid.value, compid.value, tagkey.value);
+        this.resultsName = 'results.json';
+        this.results = JSON.stringify(tagResults, null, 2);
+      }
 
 
       else {
@@ -1535,7 +1639,7 @@ export default defineComponent({
         this.isLoading = false;
       }
     },
-    async getexamplecomposition(templateid, format) {
+    async getexamplecomposition(templateid, format, adl) {
       console.log('inside getexamplecomposition')
       this.isLoading = true;
       this.resultsOK = false;
@@ -1547,7 +1651,8 @@ export default defineComponent({
             },
             params: {
               templateid: templateid,
-              format: format
+              format: format,
+              adl: adl
             },
             timeout: 2000000,
           });
@@ -1557,6 +1662,115 @@ export default defineComponent({
       }
       catch (error) {
         console.error("Error in getexamplecomposition:", error);
+        if (error?.response?.status) {
+          if (error.response.status === 401) {
+            console.error("Unauthorized access. Please login again.");
+            this.logout();
+            return
+          }
+          if (error.response.status >= 402 && error.response.status <= 500) {
+            return error.response.data;
+          }
+          throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
+        }
+      } finally {
+        this.isLoading = false;
+      }
+    },
+    async getcompositiontags(ehrid, compid) {
+      console.log('inside getcompositiontags')
+      this.isLoading = true;
+      this.resultsOK = false;
+      try {
+        const response = await axios.get(`http://${BACKEND_HOST}/composition/${compid}/tags`,
+          {
+            headers: {
+              'Authorization': `Bearer ${localStorage.getItem("authToken")}`
+            },
+            params: {
+              ehrid: ehrid,
+            },
+            timeout: 2000000,
+          });
+        console.log('response is', response);
+        this.resultsOK = true;
+        return response.data.tags;
+      }
+      catch (error) {
+        console.error("Error in getcompositiontags:", error);
+        if (error?.response?.status) {
+          if (error.response.status === 401) {
+            console.error("Unauthorized access. Please login again.");
+            this.logout();
+            return
+          }
+          if (error.response.status >= 402 && error.response.status <= 500) {
+            return error.response.data;
+          }
+          throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
+        }
+      } finally {
+        this.isLoading = false;
+      }
+    },
+    async putcompositiontags(ehrid, compid, tags) {
+      console.log('inside putcompositiontags')
+      this.isLoading = true;
+      this.resultsOK = false;
+      try {
+        const response = await axios.put(`http://${BACKEND_HOST}/composition/${compid}/tags`,
+          { tags: tags },
+          {
+            headers: {
+              'Authorization': `Bearer ${localStorage.getItem("authToken")}`
+            },
+            params: {
+              ehrid: ehrid,
+            },
+            timeout: 2000000,
+          });
+        console.log('response is', response);
+        this.resultsOK = true;
+        return response.data.tags;
+      }
+      catch (error) {
+        console.error("Error in putcompositiontags:", error);
+        if (error?.response?.status) {
+          if (error.response.status === 401) {
+            console.error("Unauthorized access. Please login again.");
+            this.logout();
+            return
+          }
+          if (error.response.status >= 402 && error.response.status <= 500) {
+            return error.response.data;
+          }
+          throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
+        }
+      } finally {
+        this.isLoading = false;
+      }
+    },
+    async deletecompositiontag(ehrid, compid, tagkey) {
+      console.log('inside deletecompositiontag')
+      this.isLoading = true;
+      this.resultsOK = false;
+      try {
+        const response = await axios.delete(`http://${BACKEND_HOST}/composition/${compid}/tags/${tagkey}`,
+          {
+            headers: {
+              'Authorization': `Bearer ${localStorage.getItem("authToken")}`
+            },
+            params: {
+              ehrid: ehrid,
+            },
+            timeout: 2000000,
+          });
+        console.log('response is', response);
+        this.resultsOK = true;
+        return response.data.tags;
+      }
+      catch (error) {
+        console.error("Error in deletecompositiontag:", error);
         if (error?.response?.status) {
           if (error.response.status === 401) {
             console.error("Unauthorized access. Please login again.");
@@ -1731,6 +1945,11 @@ export default defineComponent({
 
 
 <style scoped>
+.big-textarea {
+  font-family: monospace;
+  font-size: 14px;
+}
+
 #app {
   display: flex;
   margin-top: 0px;

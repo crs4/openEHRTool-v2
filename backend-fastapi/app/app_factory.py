@@ -18,6 +18,9 @@ from app.routes.template.template import router as template_router
 from app.routes.composition.composition import router as composition_router
 from app.routes.contribution.contribution import router as contribution_router
 from app.routes.query.query import router as query_router
+from app.routes.demographic.demographic import router as demographic_router
+from app.routes.archetype.archetype import router as archetype_router
+from app.routes.terminology.terminology import router as terminology_router
 from app.routes.admin.admin import router as admin_router
 from app.routes.log.log import router as log_router
 
@@ -83,6 +86,13 @@ def create_app():
         contribution_router, prefix="/contribution", tags=["contribution"]
     )
     app.include_router(query_router, prefix="/query", tags=["query"])
+    app.include_router(
+        demographic_router, prefix="/demographic", tags=["demographic"]
+    )
+    app.include_router(archetype_router, prefix="/archetype", tags=["archetype"])
+    app.include_router(
+        terminology_router, prefix="/terminology", tags=["terminology"]
+    )
     app.include_router(admin_router, prefix="/admin", tags=["admin"])
     app.include_router(log_router, prefix="/log", tags=["log"])
 

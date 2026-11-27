@@ -9,6 +9,7 @@ import { BACKEND_HOST } from '@/config';
 const TOKEN_KEY = 'authToken';
 const USERNAME_KEY = 'username';
 const AUTH_FLAG_KEY = 'isAuthenticated';
+const PLATFORM_KEY = 'platform';
 
 // Token already accepted by the backend during this page load, so the guard
 // does not call /auth/session on every navigation.
@@ -22,6 +23,12 @@ export function getUsername() {
   return localStorage.getItem(USERNAME_KEY);
 }
 
+// The openEHR platform of the current session ('ehrbase' | 'ferroehr').
+// Pages use it to offer platform-specific methods (e.g. ADL2 on FerroEHR).
+export function getPlatform() {
+  return localStorage.getItem(PLATFORM_KEY) || 'ehrbase';
+}
+
 // Authorization header for the backend calls made by the pages.
 export function authHeaders() {
   const token = getToken();
@@ -33,14 +40,16 @@ export function clearAuth() {
   localStorage.removeItem(TOKEN_KEY); // Remove stored token
   localStorage.removeItem(USERNAME_KEY); // Remove stored username
   localStorage.removeItem(AUTH_FLAG_KEY); // Remove authentication flag
+  localStorage.removeItem(PLATFORM_KEY); // Remove platform of the session
 }
 
 // Called right after a successful login: the backend just created the session,
 // so the token counts as verified and the guard does not re-check it.
-export function saveSession(token, username) {
+export function saveSession(token, username, platform) {
   localStorage.setItem(TOKEN_KEY, token);
   localStorage.setItem(USERNAME_KEY, username);
   localStorage.setItem(AUTH_FLAG_KEY, 'true');
+  localStorage.setItem(PLATFORM_KEY, platform || 'ehrbase');
   verifiedToken = token;
 }
 
@@ -66,6 +75,8 @@ export async function verifySession() {
     });
     if (response.status === 200) {
       verifiedToken = token;
+      // keep the local platform in sync with the backend session
+      localStorage.setItem(PLATFORM_KEY, response.data.platform || 'ehrbase');
       return true;
     }
   } catch (error) {

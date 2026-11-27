@@ -134,6 +134,7 @@ export default defineComponent({
       isUserInfoVisible: false,
       user: {
         name: localStorage.getItem("username") || "Can not find user",
+        platform: localStorage.getItem("platform") || "ehrbase",
       },
       //for ehr info modal
       isEHRInfoVisible: false,
@@ -231,6 +232,9 @@ export default defineComponent({
         }
         this.info = Object(response.data.dashboard_data.info);
         console.log('this.info', this.info);
+        // keep the user modal in sync with the server the dashboard talks to
+        this.user.version = this.info.ehrbase_version || this.info.server_version || "";
+        this.user.platform = this.info.platform || this.user.platform;
       } catch (error) {
         console.error("Error fetching data:", error);
         if (error?.response?.status) {

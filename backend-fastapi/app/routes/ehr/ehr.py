@@ -3,6 +3,7 @@ from uuid import UUID
 from app.utils import get_logger
 from app.utils import insertlogline
 from app.utils import get_exception_status_code
+from app.utils import select_backend
 from fastapi.responses import JSONResponse
 from app.backend_ehrbase.ehr.ehr import (
     get_ehr_by_ehrid_ehrbase,
@@ -17,6 +18,20 @@ from app.backend_ehrbase.ehr.ehr import (
     put_directory_ehrbase,
     get_directory_ehrbase,
     delete_directory_ehrbase,
+)
+from app.backend_ferroehr.ehr.ehr import (
+    get_ehr_by_ehrid_ferroehr,
+    get_ehr_by_sid_sns_ferroehr,
+    post_ehr_by_ehrid_ferroehr,
+    post_ehr_by_sid_sns_ferroehr,
+    post_ehr_by_ehrstatus_ferroehr,
+    put_ehrstatus_ferroehr,
+    get_ehrstatus_ferroehr,
+    get_ehrstatus_versioned_ferroehr,
+    post_directory_ferroehr,
+    put_directory_ferroehr,
+    get_directory_ferroehr,
+    delete_directory_ferroehr,
 )
 import redis
 from app.dependencies.redis_dependency import get_redis_client
@@ -49,7 +64,9 @@ async def get_ehr_by_ehrid(
     try:
         ehrid = str(ehrid)
         url_base = session["url_base"]
-        response = await get_ehr_by_ehrid_ehrbase(request, auth, url_base, ehrid)
+        response = await select_backend(
+            session, get_ehr_by_ehrid_ehrbase, get_ehr_by_ehrid_ferroehr
+        )(request, auth, url_base, ehrid)
         insertlogline(
             redis_client, "Get EHR by ehrid: ehr " + ehrid + " retrieved successfully"
         )
@@ -82,9 +99,9 @@ async def get_ehr_by_sid_sns(
     logger.debug("inside get_ehr_by_sid_sns")
     try:
         url_base = session["url_base"]
-        response = await get_ehr_by_sid_sns_ehrbase(
-            request, auth, url_base, subjectid, subjectnamespace
-        )
+        response = await select_backend(
+            session, get_ehr_by_sid_sns_ehrbase, get_ehr_by_sid_sns_ferroehr
+        )(request, auth, url_base, subjectid, subjectnamespace)
         insertlogline(
             redis_client,
             f"Get EHR by subjectid={subjectid} and subjectnamespace={subjectnamespace}: ehr "
@@ -130,9 +147,9 @@ async def post_ehr_by_ehrstatus(
         raise HTTPException(status_code=400, detail="Invalid JSON")
     try:
         url_base = session["url_base"]
-        response = await post_ehr_by_ehrstatus_ehrbase(
-            request, auth, url_base, ehrstatus
-        )
+        response = await select_backend(
+            session, post_ehr_by_ehrstatus_ehrbase, post_ehr_by_ehrstatus_ferroehr
+        )(request, auth, url_base, ehrstatus)
         ehrid = response["ehrid"]
         insertlogline(
             redis_client,
@@ -197,9 +214,9 @@ async def get_ehrstatus(
         logger.debug(f"ehrid={ehrid}")
         ehrid = str(ehrid)
         url_base = session["url_base"]
-        response = await get_ehrstatus_ehrbase(
-            request, auth, url_base, ehrid, data, option
-        )
+        response = await select_backend(
+            session, get_ehrstatus_ehrbase, get_ehrstatus_ferroehr
+        )(request, auth, url_base, ehrid, data, option)
         if option == 1:
             insertlogline(
                 redis_client,
@@ -293,9 +310,9 @@ async def put_ehrstatus(
         raise HTTPException(status_code=400, detail="Invalid JSON")
     try:
         url_base = session["url_base"]
-        response = await put_ehrstatus_ehrbase(
-            request, auth, url_base, ehrstatus, ehrid, ehrstatusVersionedId
-        )
+        response = await select_backend(
+            session, put_ehrstatus_ehrbase, put_ehrstatus_ferroehr
+        )(request, auth, url_base, ehrstatus, ehrid, ehrstatusVersionedId)
         insertlogline(
             redis_client,
             "Put EHR ehrstatus: ehrid="
@@ -337,7 +354,9 @@ async def post_ehr_by_ehrid_without(
     try:
         ehrid = ""
         url_base = session["url_base"]
-        response = await post_ehr_by_ehrid_ehrbase(request, auth, url_base, ehrid)
+        response = await select_backend(
+            session, post_ehr_by_ehrid_ehrbase, post_ehr_by_ehrid_ferroehr
+        )(request, auth, url_base, ehrid)
         ehrid = response["ehrid"]
         insertlogline(
             redis_client, "Post EHR by ehrid: ehr " + ehrid + " posted successfully"
@@ -376,7 +395,9 @@ async def post_ehr_by_ehrid_with(
     try:
         ehrid = str(ehrid)
         url_base = session["url_base"]
-        response = await post_ehr_by_ehrid_ehrbase(request, auth, url_base, ehrid)
+        response = await select_backend(
+            session, post_ehr_by_ehrid_ehrbase, post_ehr_by_ehrid_ferroehr
+        )(request, auth, url_base, ehrid)
         ehrid = response["ehrid"]
         insertlogline(
             redis_client, "Post EHR by ehrid: ehr " + ehrid + " posted successfully"
@@ -416,9 +437,9 @@ async def post_ehr_by_sid_sns_with(
     try:
         ehrid = str(ehrid)
         url_base = session["url_base"]
-        response = await post_ehr_by_sid_sns_ehrbase(
-            request, auth, url_base, ehrid, subjectid, subjectnamespace
-        )
+        response = await select_backend(
+            session, post_ehr_by_sid_sns_ehrbase, post_ehr_by_sid_sns_ferroehr
+        )(request, auth, url_base, ehrid, subjectid, subjectnamespace)
         ehrid = response["ehrid"]
         insertlogline(
             redis_client,
@@ -465,9 +486,9 @@ async def post_ehr_by_sid_sns_without(
     try:
         ehrid = ""
         url_base = session["url_base"]
-        response = await post_ehr_by_sid_sns_ehrbase(
-            request, auth, url_base, ehrid, subjectid, subjectnamespace
-        )
+        response = await select_backend(
+            session, post_ehr_by_sid_sns_ehrbase, post_ehr_by_sid_sns_ferroehr
+        )(request, auth, url_base, ehrid, subjectid, subjectnamespace)
         ehrid = response["ehrid"]
         insertlogline(
             redis_client,
@@ -543,9 +564,9 @@ async def get_ehrstatus_versioned(
         logger.debug(f"ehrid={ehrid}")
         ehrid = str(ehrid)
         url_base = session["url_base"]
-        response = await get_ehrstatus_versioned_ehrbase(
-            request, auth, url_base, ehrid, data, option
-        )
+        response = await select_backend(
+            session, get_ehrstatus_versioned_ehrbase, get_ehrstatus_versioned_ferroehr
+        )(request, auth, url_base, ehrid, data, option)
         if option == 1:
             insertlogline(
                 redis_client,
@@ -651,7 +672,9 @@ async def post_directory(
         raise HTTPException(status_code=400, detail="Invalid JSON")
     try:
         url_base = session["url_base"]
-        response = await post_directory_ehrbase(request, auth, url_base, ehrid, folder)
+        response = await select_backend(
+            session, post_directory_ehrbase, post_directory_ferroehr
+        )(request, auth, url_base, ehrid, folder)
         insertlogline(
             redis_client,
             "Post EHR directory folder: Directory folder for ehr "
@@ -703,9 +726,9 @@ async def put_directory(
         raise HTTPException(status_code=400, detail="Invalid JSON")
     try:
         url_base = session["url_base"]
-        response = await put_directory_ehrbase(
-            request, auth, url_base, ehrid, folder, versionedid
-        )
+        response = await select_backend(
+            session, put_directory_ehrbase, put_directory_ferroehr
+        )(request, auth, url_base, ehrid, folder, versionedid)
         insertlogline(
             redis_client,
             "Put EHR directory folder: Directory folder for ehr "
@@ -778,9 +801,9 @@ async def get_directory(
         logger.debug(f"format={format}")
         ehrid = str(ehrid)
         url_base = session["url_base"]
-        response = await get_directory_ehrbase(
-            request, auth, url_base, ehrid, data, path, option, format
-        )
+        response = await select_backend(
+            session, get_directory_ehrbase, get_directory_ferroehr
+        )(request, auth, url_base, ehrid, data, path, option, format)
         if option == 1:
             insertlogline(
                 redis_client,
@@ -864,9 +887,9 @@ async def delete_directory(
         ehrid = str(ehrid)
         version = str(directoryversionedId)
         url_base = session["url_base"]
-        response = await delete_directory_ehrbase(
-            request, auth, url_base, ehrid, version
-        )
+        response = await select_backend(
+            session, delete_directory_ehrbase, delete_directory_ferroehr
+        )(request, auth, url_base, ehrid, version)
         insertlogline(
             redis_client,
             "Delete EHR directory: Directory folderfor ehrid="
