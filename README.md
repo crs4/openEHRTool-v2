@@ -159,6 +159,8 @@ manifest), e.g. `platform: ferroehr`, `restapi_specs_version: 1.1.0`.
   - [If the browser shows *404 page not found*](#if-the-browser-shows-404-page-not-found)
   - [Docker "All in One"](#-docker-all-in-one-)
   - [Docker "Separated"](#-docker-separated-)
+  - [Docker "All in One" with FerroEHR](#-docker-all-in-one-with-ferroehr-)
+  - [Docker "Separated" with FerroEHR](#-docker-separated-with-ferroehr-)
   - [Installing and running locally](#-installing-and-running-locally)
 - [Configuration](#configuration)
   - [Required: SECRET_KEY](#required-secret_key)
@@ -183,13 +185,15 @@ The app is a single page served by the frontend, so you always open the **fronte
 | Docker All in One, port 80 busy (`compose-total-port8088.yml`) | `http://frontend.localhost:8088` | `http://backend.localhost:8088` (Traefik) | `http://ehrbase:8080/ehrbase/` |
 | Docker Separated (`compose.yml`) | `http://frontend.localhost` | `http://backend.localhost` (Traefik) | `http://<bridge-ip>:8080/ehrbase/`, e.g. `http://172.17.0.1:8080/ehrbase/` |
 | Docker Separated, port 80 busy (`compose-port8088.yml`) | `http://frontend.localhost:8088` | `http://backend.localhost:8088` (Traefik) | `http://<bridge-ip>:8080/ehrbase/` |
-| Local install (`npm run dev` + `python -m app`) | `http://frontend.localhost:8180` (or `http://localhost:8180`) | `http://localhost:5000` | the address of your EHRBase, e.g. `http://localhost:8080/ehrbase/` |
+| Docker All in One with FerroEHR (`ferroehr-compose-total.yml`) | `http://frontend.localhost` | `http://backend.localhost` (Traefik) | `http://ferroehr:8080/ferroehr/` |
+| Docker Separated with FerroEHR (`ferroehr-compose.yml`) | `http://frontend.localhost` | `http://backend.localhost` (Traefik) | `http://<bridge-ip>:8080/ferroehr/`, e.g. `http://172.17.0.1:8080/ferroehr/` |
+| Local install (`npm run dev` + `python -m app`) | `http://frontend.localhost:8180` (or `http://localhost:8180`) | `http://localhost:5000` | the address of your EHRBase, e.g. `http://localhost:8080/ehrbase/`, or of your FerroEHR, e.g. `http://localhost:8080/ferroehr/` |
 
 A few notes:
 
 - The two docker setups route both services through **Traefik on port 80** (or 8088) by hostname, which is why `/etc/hosts` needs `frontend.localhost` and `backend.localhost`: the browser resolves them to Traefik, and Traefik sends the request to the frontend or backend container according to the `Host` header. The backend port 5000 is not published on the host in these setups.
 - In the local install there is no Traefik: Vite serves the page on port 8180 and the backend listens directly on 5000. The frontend picks the backend from `frontend-vue/src/config.js` (`localhost:5000`), overridable with `VITE_BACKEND_HOSTNAME`. Prefer `http://frontend.localhost:8180` over `http://localhost:8180`: it resolves to `127.0.0.1` through the `/etc/hosts` entry above, so it is the same page, but the origin then matches the default `CORS_ORIGINS` and is consistent with the docker setups.
-- The **EHRBase URL** in the last column is not a deployment address: it is typed into the login form and tells openEHRTool which EHRBase to talk to. In the All in One compose the EHRBase container lives in the same docker network, so the backend reaches it by service name (`http://ehrbase:8080/ehrbase/`); in the Separated setup it is on another network, so the backend must reach it through the docker bridge IP.
+- The **EHRBase URL** in the last column is not a deployment address: it is typed into the login form and tells openEHRTool which EHRBase to talk to (with the platform dropdown set to **FerroEHR** the same field takes the FerroEHR url instead). In the All in One compose the CDR container lives in the same docker network, so the backend reaches it by service name (`http://ehrbase:8080/ehrbase/`, `http://ferroehr:8080/ferroehr/`); in the Separated setup it is on another network, so the backend must reach it through the docker bridge IP.
 - If the page loads but the login reports *"Cannot reach the openEHRTool server"*, you are probably on an origin missing from `CORS_ORIGINS` (see [Optional environment variables](#optional-environment-variables)): the origin includes the port, so `http://frontend.localhost:8088` and `http://frontend.localhost` are different entries.
 - The Traefik dashboard, if useful for debugging the routing, is at `http://localhost:9090`.
 
@@ -307,6 +311,92 @@ and then rebuild it:
 docker compose -f compose-port8088.yml up -d
 ```
 and then access the frontend at http://frontend.localhost:8088 (replace 8088 with your chosen port if different).
+
+
+### &#x1F335; Docker "All in One" with FerroEHR &#x1F335;
+The FerroEHR counterpart of the All in One setup: `ferroehr-compose-total.yml` runs openEHRTool (Traefik, frontend, backend, Redis) **and** the [FerroEHR](https://ferroehr.eu) Clinical Data Repository with its identity source FerroPIX, all in the same docker subnet (`traefik-net`).
+
+#### Steps
+
+Add to /etc/hosts the following lines:
+```
+127.0.0.1	frontend.localhost
+127.0.0.1	backend.localhost
+```
+Build the images. From the root directory of the project run:
+```
+docker buildx bake -f ferroehr-compose-total.yml
+```
+then start the services:
+```
+docker compose -f ferroehr-compose-total.yml up -d --wait
+```
+Now open the browser and type the address:
+```
+http://frontend.localhost
+```
+In the login mask choose the platform **FerroEHR** (the dropdown under the server url field, EHRbase is the default). The compose file provisions the quickstart user described in the FerroEHR documentation, so type:
+```
+username:  ferroehr
+password:  ferroehr
+server url: http://ferroehr:8080/ferroehr/
+```
+The backend reaches the CDR by service name on the shared network.
+
+**Note**: `ferroehr-compose-total.yml` adopts FerroEHR 5.7.0 with FerroPIX 0.0.26. That is the latest version tested with the tool.
+
+**Note**2: the file needs **Docker Compose 2.23.1 or newer**: the FerroEHR server configuration travels as an inline compose `configs:` entry, so no other checkout is required.
+
+**Note**3: do not run it together with `compose-total.yml` (the EHRbase one): both want port 80 (Traefik) and port 8080 (the CDR).
+
+**Note**4: the stack follows the official FerroEHR quickstart posture — a mock identity issuer, the `sandbox` deployment profile, open CORS and the RBAC gate off, the Basic user `ferroehr` with every SMART scope. It is meant for local evaluation, not for real data: see the installation chapter of the FerroEHR documentation (https://ferroehr.eu/docs/latest/installation/compose.html) before deploying anything real. The file also keeps commented-out blocks for the FerroEHR Viewer and for multimedia externalization to an S3 gateway (SeaweedFS): uncomment them to get them back.
+
+
+### &#x1F335; Docker "Separated" with FerroEHR &#x1F335;
+FerroEHR is run in a network/docker-compose separated from openEHRTool: `ferroehr-compose.yml` starts only the FerroEHR stack (the CDR, its PostgreSQL, FerroPIX with its store and sealing key, the development identity issuer, and two one-shot jobs that load the professional templates and provision the quickstart user).
+
+#### Steps
+Start the FerroEHR stack. Because the openEHRTool backend runs in another compose project, it must reach the CDR through the docker bridge, so publish the ports on all interfaces with `FERROEHR_BIND_HOST`:
+```
+FERROEHR_BIND_HOST=0.0.0.0 docker compose -f ferroehr-compose.yml up -d --wait
+```
+Let's suppose it is running at host localhost:8080.
+
+Add to /etc/hosts the following lines:
+```
+127.0.0.1	frontend.localhost
+127.0.0.1	backend.localhost
+```
+Build the images. From the root directory of the project run:
+```
+docker buildx bake
+```
+then start the services:
+```
+docker compose up -d
+```
+Now open the browser and type the address:
+```
+http://frontend.localhost
+```
+In the login mask choose the platform **FerroEHR**. To get the server address find the bridge ip
+```
+docker network inspect bridge --format='{{(index .IPAM.Config 0).Gateway}}'
+```
+output will be something like 172.17.0.1 . The server url will be then:
+```
+http://172.17.0.1:8080/ferroehr/
+```
+For the quickstart user provisioned by the stack:
+```
+username:  ferroehr
+password:  ferroehr
+server url: http://172.17.0.1:8080/ferroehr/
+```
+
+**Note**: without `FERROEHR_BIND_HOST` the stack publishes 8080 on `127.0.0.1` only, which a container cannot reach. That default is fine when openEHRTool itself does not run in docker (see [Installing and running locally](#-installing-and-running-locally)): log in then with the server url `http://localhost:8080/ferroehr/`.
+
+**Note**2: like the All in One variant, this file follows the FerroEHR quickstart posture (mock issuer, sandbox profile) and needs Docker Compose 2.23.1 or newer; see the notes in the previous section.
 
 ## &#x1F335; Installing and running locally&#x1F335;
 
@@ -548,7 +638,9 @@ openEHRTool-v2/
 ├── compose.yml             openEHRTool only (external EHRBase)
 ├── compose-total.yml       everything (EHRBase + openEHRTool + Redis)
 ├── compose-port8088.yml    same as compose.yml on port 8088
-└── compose-total-port8088.yml  same as compose-total.yml on port 8088
+├── compose-total-port8088.yml  same as compose-total.yml on port 8088
+├── ferroehr-compose.yml    FerroEHR + FerroPIX only (external openEHRTool)
+└── ferroehr-compose-total.yml  everything (FerroEHR + openEHRTool + Redis)
 ```
 
 # Screenshots

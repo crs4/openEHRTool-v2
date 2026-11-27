@@ -69,6 +69,15 @@ def test_enum_resolver_valore_invalido(resolver):
     assert exc.value.status_code == 400
 
 
+def test_composition_enum_value_none_restituisce_400():
+    # Le route composition dichiarano format opzionale (Query(None)):
+    # senza format il validatore deve rispondere 400, non crashare con 500.
+    with pytest.raises(HTTPException) as exc:
+        get_composition_enum_value(None)
+    assert exc.value.status_code == 400
+    assert "Invalid composition enum value" in exc.value.detail
+
+
 def test_login_request_valido():
     request = LoginRequest(
         username="ehrbase-user",

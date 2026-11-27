@@ -133,6 +133,19 @@ def test_get_composition_id_non_valido_restituisce_400(client, auth_headers):
     assert response.json()["detail"] == "Invalid compositionid"
 
 
+def test_get_composition_senza_format_restituisce_400(client, auth_headers):
+    # format è dichiarato opzionale nella route: senza, il validatore deve
+    # rispondere 400 (prima dell'fix era un 500 su None.lower()).
+    response = client.get(
+        f"/composition/{COMPOSITION_VID}",
+        params={"ehrid": EHR_ID},
+        headers=auth_headers,
+    )
+
+    assert response.status_code == 400
+    assert "Invalid composition enum value" in response.json()["composition"]["detail"]
+
+
 def test_get_composition_404_restituisce_lo_status(client, auth_headers, monkeypatch):
     install(
         monkeypatch,
