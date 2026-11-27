@@ -17,6 +17,9 @@ from fastapi import HTTPException
 
 from app.backend_ferroehr.admin import contribution as admin_contribution
 from app.backend_ferroehr.admin import ehr as admin_ehr
+from app.backend_ferroehr.admin import report as admin_report
+from app.backend_ferroehr.admin import marks as admin_marks
+from app.backend_ferroehr.admin import dump as admin_dump
 from app.backend_ferroehr.admin import template as admin_template
 from app.backend_ferroehr.archetype import archetype as archetype_module
 from app.backend_ferroehr.composition import composition as composition_module
@@ -1152,3 +1155,163 @@ async def test_post_cohort_url_e_body(fake_request, monkeypatch):
     assert call["url"].endswith("/query/cohort")
     assert call["data"] == '{"q": "SELECT c FROM EHR e"}'
     assert myresp["query"] == {"result": []}
+
+
+# ---------------------------------------------------------------------------
+# Admin extensions: report, marks, dump/load, party delete
+# ---------------------------------------------------------------------------
+URL_BASE_MGMT = URL_BASE_EXT + "admin/"
+
+
+async def test_report_composition_version_count_aceetta_testo_puro(fake_request, monkeypatch):
+    http = install_http(monkeypatch, admin_report)
+    http.add("get", text_response(200, "42"))
+
+    myresp = await admin_report.get_report_composition_version_count_admin_ferroehr(
+        fake_request, AUTH, URL_BASE_MGMT, "svc", "2024-01-01/2024-02-01"
+    )
+
+    call = http.calls[0]
+    assert call["url"].endswith("/report/composition_version/count")
+    assert call["headers"]["Accept"] == "text/plain"
+    assert call["params"] == {"a_service": "svc", "time_interval": "2024-01-01/2024-02-01"}
+    assert myresp["count"] == "42"
+
+
+async def test_report_senza_filtri_non_manda_parametri(fake_request, monkeypatch):
+    http = install_http(monkeypatch, admin_report)
+    http.add("get", json_response(200, {"contributions": []}))
+
+    await admin_report.get_report_contribution_admin_ferroehr(
+        fake_request, AUTH, URL_BASE_MGMT, "", ""
+    )
+
+    assert not http.calls[0]["params"]
+    assert http.calls[0]["headers"]["Accept"] == "application/json"
+
+
+@pytest.mark.parametrize(
+    "routine,suffix,key",
+    [
+        ("get_report_contribution_count_admin_ferroehr", "report/contribution/count", "count"),
+        ("get_report_versioned_composition_count_admin_ferroehr", "report/versioned_composition/count", "count"),
+    ],
+)
+async def test_altri_report_count(fake_request, monkeypatch, routine, suffix, key):
+    http = install_http(monkeypatch, admin_report)
+    http.add("get", text_response(200, "7"))
+
+    myresp = await getattr(admin_report, routine)(
+        fake_request, AUTH, URL_BASE_MGMT, "", ""
+    )
+
+    assert http.calls[0]["url"].endswith("/" + suffix)
+    assert myresp[key] == "7"
+
+
+async def test_get_access_delay_passa_ehr_id(fake_request, monkeypatch):
+    http = install_http(monkeypatch, admin_marks)
+    http.add("get", json_response(200, {"delay": "P30D"}))
+
+    myresp = await admin_marks.get_access_delay_admin_ferroehr(
+        fake_request, AUTH, URL_BASE_MGMT, EHR_ID
+    )
+
+    call = http.calls[0]
+    assert call["url"].endswith("/access-delay")
+    assert call["params"] == {"ehr_id": EHR_ID}
+    assert myresp["mark"] == {"delay": "P30D"}
+
+
+@pytest.mark.parametrize(
+    "routine,suffix,action",
+    [
+        ("post_access_delay_admin_ferroehr", "access-delay", "Access delay set"),
+        ("post_access_delay_release_admin_ferroehr", "access-delay/release", "Access delay released"),
+        ("post_access_opt_out_admin_ferroehr", "access-opt-out", "Access opt-out recorded"),
+        ("post_access_opt_out_reverse_admin_ferroehr", "access-opt-out/reverse", "Access opt-out reversed"),
+        ("post_access_restriction_admin_ferroehr", "access-restriction", "Access restriction set"),
+        ("post_access_restriction_lift_admin_ferroehr", "access-restriction/lift", "Access restriction lifted"),
+        ("post_restriction_admin_ferroehr", "restriction", "Restriction set"),
+        ("post_restriction_lift_admin_ferroehr", "restriction/lift", "Restriction lifted"),
+    ],
+)
+async def test_post_marks_url_body_e_azione(fake_request, monkeypatch, routine, suffix, action):
+    http = install_http(monkeypatch, admin_marks)
+    http.add("post", text_response(204, ""))
+
+    myresp = await getattr(admin_marks, routine)(
+        fake_request, AUTH, URL_BASE_MGMT, '{"ehr_id": "x"}'
+    )
+
+    call = http.calls[0]
+    assert call["url"].endswith("/" + suffix)
+    assert call["data"] == '{"ehr_id": "x"}'
+    assert myresp["mark"]["action"] == action
+
+
+@pytest.mark.parametrize(
+    "routine,suffix",
+    [
+        ("get_access_opt_out_admin_ferroehr", "access-opt-out"),
+        ("get_access_restriction_admin_ferroehr", "access-restriction"),
+        ("get_restriction_admin_ferroehr", "restriction"),
+    ],
+)
+async def test_get_marks_url(fake_request, monkeypatch, routine, suffix):
+    http = install_http(monkeypatch, admin_marks)
+    http.add("get", json_response(200, {}))
+
+    await getattr(admin_marks, routine)(fake_request, AUTH, URL_BASE_MGMT, EHR_ID)
+
+    assert http.calls[0]["url"].endswith("/" + suffix)
+
+
+async def test_retention_policy_get_e_put(fake_request, monkeypatch):
+    http = install_http(monkeypatch, admin_marks)
+    http.add("get", json_response(200, {"policy": "10y"}))
+    http.add("put", text_response(204, ""))
+
+    myresp = await admin_marks.get_retention_policy_admin_ferroehr(
+        fake_request, AUTH, URL_BASE_MGMT
+    )
+    assert myresp["mark"] == {"policy": "10y"}
+
+    myresp = await admin_marks.put_retention_policy_admin_ferroehr(
+        fake_request, AUTH, URL_BASE_MGMT, '{"policy": "10y"}'
+    )
+    call = http.calls[1]
+    assert call["url"].endswith("/retention/policy")
+    assert call["data"] == '{"policy": "10y"}'
+    assert myresp["mark"]["action"] == "Retention policy set"
+
+
+async def test_dump_e_load_url_e_body(fake_request, monkeypatch):
+    http = install_http(monkeypatch, admin_dump)
+    http.add("post", json_response(200, {"dumped": 3}))
+    http.add("post", json_response(200, {"loaded": 3}))
+
+    myresp = await admin_dump.post_dump_admin_ferroehr(
+        fake_request, AUTH, URL_BASE_MGMT, '{"ehrs": []}'
+    )
+    assert http.calls[0]["url"].endswith("/dump")
+    assert myresp["dump"] == {"dumped": 3}
+
+    myresp = await admin_dump.post_load_admin_ferroehr(
+        fake_request, AUTH, URL_BASE_MGMT, '{"ehrs": []}'
+    )
+    assert http.calls[1]["url"].endswith("/load")
+    assert myresp["load"] == {"loaded": 3}
+
+
+async def test_delete_party_admin_url_e_azione(fake_request, monkeypatch):
+    http = install_http(monkeypatch, admin_ehr)
+    http.add("delete", text_response(204, ""))
+
+    myresp = await admin_ehr.delete_party_admin_ferroehr(
+        fake_request, AUTH, URL_BASE_MGMT, PARTY_ID
+    )
+
+    call = http.calls[0]
+    assert call["url"].endswith(f"/party/{PARTY_ID}")
+    assert myresp["party"]["party"] == f"Party {PARTY_ID} deleted successfully."

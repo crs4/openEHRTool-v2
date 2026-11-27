@@ -49,3 +49,26 @@ async def delete_directory_admin_ferroehr(
             "use the directory delete with the current version id"
         ),
     )
+
+
+async def delete_party_admin_ferroehr(
+    request: Request,
+    auth: str,
+    url_base_management: str,
+    partyid: str,
+):
+    logger = get_logger(request)
+    logger.debug("inside delete_party_admin_ferroehr")
+    async with shared_http_client(request) as client:
+        # The ADMIN tag of the FerroEHR extensions API: hard-delete a party
+        myurl = url_normalize(url_base_management + "party/" + partyid)
+        myresp = {}
+        headers = {"Authorization": auth, "Content-Type": "application/json"}
+        response = await fetch_delete_data(
+            client=client, url=myurl, headers=headers, timeout=get_http_timeout(request)
+        )
+        myresp["status_code"] = response.status_code
+        if 200 <= response.status_code < 210:
+            myresp["status"] = "success"
+            myresp["party"] = {"party": f"Party {partyid} deleted successfully."}
+        return myresp

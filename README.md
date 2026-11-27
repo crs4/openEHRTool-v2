@@ -124,6 +124,30 @@ FerroEHR also accepts **cohort AQL** under `query/cohort`: the AQL page
 gains a *Run Cohort Query* method (FerroEHR sessions only) that posts a
 cohort definition JSON and shows the cohort result set.
 
+### Admin extensions (FerroEHR)
+
+The FerroEHR extensions API adds an administrative surface (swagger tag
+*FerroEHR: Admin*) with no EHRbase equivalent. With a FerroEHR session the
+Admin page shows four extra **On what** filters:
+
+- **Party** — *Delete Party* (`DELETE extensions/v1/admin/party/{id}`),
+  the ADMIN-tag piece missing from the shared admin routes.
+- **Report** — *Retrieve Composition Version Count*, *Retrieve Contribution
+  Report*, *Retrieve Contribution Count* and *Retrieve Versioned
+  Composition Count*, with optional `a_service` and `time_interval`
+  filters (the counts answer `text/plain`).
+- **Marks** — access delay (*Retrieve* / *Set* / *Release*), access
+  opt-out (*Retrieve* / *Set* / *Reverse*), access restriction and
+  restriction (*Retrieve* / *Set* / *Lift*) and the retention policy
+  (*Retrieve* / *Set*). The GETs take an EHR id query parameter, the
+  mutations post a JSON body.
+- **Dump** — *Dump EHRs* and *Load EHRs*: post a JSON selection document
+  and receive the dumped/loaded document.
+
+With an EHRbase session these filters and methods stay hidden and the
+routes answer `400`. The other FerroEHR admin tags (archive, integrity,
+outbox, registers, identifiers) are not covered.
+
 The dashboard info panel also shows the platform and the openEHR
 specification version the server declared at login (from its capability
 manifest), e.g. `platform: ferroehr`, `restapi_specs_version: 1.1.0`.

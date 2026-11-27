@@ -71,6 +71,24 @@
             <input type="radio" v-model="onwhat" value="contribution" />
             Contribution
           </label>
+          <template v-if="isFerroehr">
+            <label>
+              <input type="radio" v-model="onwhat" value="party" />
+              Party
+            </label>
+            <label>
+              <input type="radio" v-model="onwhat" value="report" />
+              Report
+            </label>
+            <label>
+              <input type="radio" v-model="onwhat" value="marks" />
+              Marks
+            </label>
+            <label>
+              <input type="radio" v-model="onwhat" value="dump" />
+              Dump
+            </label>
+          </template>
         </div>
       </div>
 
@@ -153,6 +171,12 @@
                   <input type="file" ref="fileInput" @change="handleFileUpload" />
                 </div>
 
+                <div v-if="currentBody" class="form-group">
+                  <label>{{ labelBody }}:</label>
+                  <textarea v-model="bodyText" rows="12" cols="70" class="big-textarea"
+                    :placeholder="labelBody"></textarea>
+                </div>
+
                 <div class="action-group">
                   <div v-for="(action, index) in methodActions" :key="index" class="action-button">
                     <!-- <button type="submit">{{ action.label }}</button> -->
@@ -226,7 +250,7 @@ import { defineComponent } from "vue";
 import axios from 'axios';  // Import axios for making HTTP requests
 import Circle4Spinner from '@/components/ui/Circle4Spinner.vue';
 import { BACKEND_HOST } from '@/config';
-import { clearAuth } from '@/auth';
+import { clearAuth, getPlatform } from '@/auth';
 
 
 
@@ -275,6 +299,9 @@ export default defineComponent({
       currentRadioParams: [],
       currentFile: false,
       labelFile: null,
+      currentBody: false,
+      labelBody: null,
+      bodyText: '',
       results: null,
       isLoadingEHR: false,
       isLoadingTemplate: false,
@@ -295,6 +322,9 @@ export default defineComponent({
     };
   },
   computed: {
+    isFerroehr() {
+      return getPlatform() === 'ferroehr';
+    },
     filteredMethods() {
       if (this.methodType === 'All') {
         if (this.onwhat === 'All') {
@@ -431,7 +461,28 @@ export default defineComponent({
         { file: false, label: '' },//11
         { file: false, label: '' },//12
         { file: false, label: '' },//13
-        { file: false, label: '' }//14
+        { file: false, label: '' },//14
+        { file: false, label: '' },//15
+        { file: false, label: '' },//16
+        { file: false, label: '' },//17
+        { file: false, label: '' },//18
+        { file: false, label: '' },//19
+        { file: false, label: '' },//20
+        { file: false, label: '' },//21
+        { file: false, label: '' },//22
+        { file: false, label: '' },//23
+        { file: false, label: '' },//24
+        { file: false, label: '' },//25
+        { file: false, label: '' },//26
+        { file: false, label: '' },//27
+        { file: false, label: '' },//28
+        { file: false, label: '' },//29
+        { file: false, label: '' },//30
+        { file: false, label: '' },//31
+        { file: false, label: '' },//32
+        { file: false, label: '' },//33
+        { file: false, label: '' },//34
+        { file: false, label: '' },//35
       ];
       return needFile[index] || { file: false, label: '' };
     },
@@ -450,6 +501,10 @@ export default defineComponent({
       this.needFile = this.getNeedFile(this.index2);
       this.currentFile = this.needFile.file;
       this.labelFile = this.needFile.label;
+      this.needBody = this.getNeedBody(this.index2);
+      this.currentBody = this.needBody.body;
+      this.labelBody = this.needBody.label;
+      this.bodyText = '';
       console.log('currentfile', this.currentFile);
       console.log('labelFile', this.labelFile);
       this.results = null; // Reset results
@@ -478,6 +533,32 @@ export default defineComponent({
           { label: 'Retrieve merging details', type: ['Get'], what: ['ehr'] },//14
         ]
       };
+      if (getPlatform() === 'ferroehr') {
+        // FerroEHR admin extensions (swagger "FerroEHR: Admin")
+        methods['methods'].push(
+          { label: 'Delete Party', type: ['Del'], what: ['party'] },//15
+          { label: 'Retrieve Composition Version Count', type: ['Get'], what: ['report'] },//16
+          { label: 'Retrieve Contribution Report', type: ['Get'], what: ['report'] },//17
+          { label: 'Retrieve Contribution Count', type: ['Get'], what: ['report'] },//18
+          { label: 'Retrieve Versioned Composition Count', type: ['Get'], what: ['report'] },//19
+          { label: 'Retrieve Access Delay', type: ['Get'], what: ['marks'] },//20
+          { label: 'Set Access Delay', type: ['Post'], what: ['marks'] },//21
+          { label: 'Release Access Delay', type: ['Post'], what: ['marks'] },//22
+          { label: 'Retrieve Access Opt-Out', type: ['Get'], what: ['marks'] },//23
+          { label: 'Set Access Opt-Out', type: ['Post'], what: ['marks'] },//24
+          { label: 'Reverse Access Opt-Out', type: ['Post'], what: ['marks'] },//25
+          { label: 'Retrieve Access Restriction', type: ['Get'], what: ['marks'] },//26
+          { label: 'Set Access Restriction', type: ['Post'], what: ['marks'] },//27
+          { label: 'Lift Access Restriction', type: ['Post'], what: ['marks'] },//28
+          { label: 'Retrieve Restriction', type: ['Get'], what: ['marks'] },//29
+          { label: 'Set Restriction', type: ['Post'], what: ['marks'] },//30
+          { label: 'Lift Restriction', type: ['Post'], what: ['marks'] },//31
+          { label: 'Retrieve Retention Policy', type: ['Get'], what: ['marks'] },//32
+          { label: 'Set Retention Policy', type: ['Put'], what: ['marks'] },//33
+          { label: 'Dump EHRs', type: ['Post'], what: ['dump'] },//34
+          { label: 'Load EHRs', type: ['Post'], what: ['dump'] },//35
+        );
+      }
       return methods['methods'] || [];
     },
 
@@ -498,6 +579,27 @@ export default defineComponent({
         [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_get_target_ehr' }],//12
         [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_folder_get_merging_status' }],//13
         [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_get_merging_details' }],//14
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_delete_party' }],//15
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_report_composition_version_count' }],//16
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_report_contribution' }],//17
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_report_contribution_count' }],//18
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_report_versioned_composition_count' }],//19
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_get_access_delay' }],//20
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_post_access_delay' }],//21
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_post_access_delay_release' }],//22
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_get_access_opt_out' }],//23
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_post_access_opt_out' }],//24
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_post_access_opt_out_reverse' }],//25
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_get_access_restriction' }],//26
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_post_access_restriction' }],//27
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_post_access_restriction_lift' }],//28
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_get_restriction' }],//29
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_post_restriction' }],//30
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_post_restriction_lift' }],//31
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_get_retention_policy' }],//32
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_put_retention_policy' }],//33
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_dump' }],//34
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_load' }],//35
 
 
       ];
@@ -519,6 +621,27 @@ export default defineComponent({
         [],//12
         [],//13
         [],//14
+        [],//15
+        [],//16
+        [],//17
+        [],//18
+        [],//19
+        [],//20
+        [],//21
+        [],//22
+        [],//23
+        [],//24
+        [],//25
+        [],//26
+        [],//27
+        [],//28
+        [],//29
+        [],//30
+        [],//31
+        [],//32
+        [],//33
+        [],//34
+        [],//35
       ];
       return radioParams[index] || [];
     },
@@ -538,6 +661,27 @@ export default defineComponent({
         true,//12
         true,//13
         true,//14
+        false,//15
+        false,//16
+        false,//17
+        false,//18
+        false,//19
+        false,//20
+        false,//21
+        false,//22
+        false,//23
+        false,//24
+        false,//25
+        false,//26
+        false,//27
+        false,//28
+        false,//29
+        false,//30
+        false,//31
+        false,//32
+        false,//33
+        false,//34
+        false,//35
       ];
       return working[index] || false;
     },
@@ -588,8 +732,90 @@ export default defineComponent({
         [//14
           { label: 'Source EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" }, { label: 'target EHRid', value: '', type: 'text', placeholder: "a8e46cce-d8c9-4db8-940b-ee3db170a646" }, { label: 'Unmerge data (optional)', value: '', type: 'Boolean', placeholder: "true" },
         ],
+        [//15
+          { label: 'Party id', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" }],
+        [//16
+          { label: 'Service (optional)', value: '', type: 'text', placeholder: "openEHR Tool" }, { label: 'Time interval (optional)', value: '', type: 'text', placeholder: "2024-01-01T00:00:00Z/2024-02-01T00:00:00Z" }],
+        [//17
+          { label: 'Service (optional)', value: '', type: 'text', placeholder: "openEHR Tool" }, { label: 'Time interval (optional)', value: '', type: 'text', placeholder: "2024-01-01T00:00:00Z/2024-02-01T00:00:00Z" }],
+        [//18
+          { label: 'Service (optional)', value: '', type: 'text', placeholder: "openEHR Tool" }, { label: 'Time interval (optional)', value: '', type: 'text', placeholder: "2024-01-01T00:00:00Z/2024-02-01T00:00:00Z" }],
+        [//19
+          { label: 'Service (optional)', value: '', type: 'text', placeholder: "openEHR Tool" }, { label: 'Time interval (optional)', value: '', type: 'text', placeholder: "2024-01-01T00:00:00Z/2024-02-01T00:00:00Z" }],
+        [//20
+          { label: 'EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" }],
+        [//21
+        ],
+        [//22
+        ],
+        [//23
+          { label: 'EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" }],
+        [//24
+        ],
+        [//25
+        ],
+        [//26
+          { label: 'EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" }],
+        [//27
+        ],
+        [//28
+        ],
+        [//29
+          { label: 'EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" }],
+        [//30
+        ],
+        [//31
+        ],
+        [//32
+        ],
+        [//33
+        ],
+        [//34
+        ],
+        [//35
+        ],
       ];
       return params[index] || [];
+    },
+    getNeedBody(index) {
+      const needBody = [
+        { body: false, label: '' },//1
+        { body: false, label: '' },//2
+        { body: false, label: '' },//3
+        { body: false, label: '' },//4
+        { body: false, label: '' },//5
+        { body: false, label: '' },//6
+        { body: false, label: '' },//7
+        { body: false, label: '' },//8
+        { body: false, label: '' },//9
+        // { body: false, label: '' },//10
+        { body: false, label: '' },//11
+        { body: false, label: '' },//12
+        { body: false, label: '' },//13
+        { body: false, label: '' },//14
+        { body: false, label: '' },//15
+        { body: false, label: '' },//16
+        { body: false, label: '' },//17
+        { body: false, label: '' },//18
+        { body: false, label: '' },//19
+        { body: false, label: '' },//20
+        { body: true, label: 'Access Delay JSON' },//21
+        { body: true, label: 'Access Delay Release JSON' },//22
+        { body: false, label: '' },//23
+        { body: true, label: 'Access Opt-Out JSON' },//24
+        { body: true, label: 'Access Opt-Out Reverse JSON' },//25
+        { body: false, label: '' },//26
+        { body: true, label: 'Access Restriction JSON' },//27
+        { body: true, label: 'Access Restriction Lift JSON' },//28
+        { body: false, label: '' },//29
+        { body: true, label: 'Restriction JSON' },//30
+        { body: true, label: 'Restriction Lift JSON' },//31
+        { body: false, label: '' },//32
+        { body: true, label: 'Retention Policy JSON' },//33
+        { body: true, label: 'Dump Selection JSON' },//34
+        { body: true, label: 'Load Document JSON' },//35
+      ];
+      return needBody[index] || { body: false, label: '' };
     },
 
     // Handle action button click
@@ -844,6 +1070,153 @@ export default defineComponent({
           this.results = "Error: could not read the selected file";
         };
         reader.readAsText(this.selectedFile);
+      }
+
+      else if (action == 'clear_all') {
+        this.bodyText = '';
+        for (const param of this.currentParams) {
+          param.value = '';
+        }
+        this.results = null;
+      }
+
+      else if (action == 'submit_delete_party') {
+        this.resultsOK = false;
+        const partyid = this.currentParams.find(p => p.label === 'Party id');
+        if (!partyid?.value) {
+          this.results = 'Party id is required';
+          return;
+        }
+        try {
+          const partyResults = await this.deleteparty(partyid.value);
+          this.results = JSON.stringify(partyResults, null, 2);
+        }
+        catch (error) {
+          console.error("Error in executeAction:", error);
+          this.results = `Error: ${error.message}`;
+        }
+      }
+
+      else if (action == 'submit_report_composition_version_count'
+        || action == 'submit_report_contribution'
+        || action == 'submit_report_contribution_count'
+        || action == 'submit_report_versioned_composition_count') {
+        this.resultsOK = false;
+        const aService = this.currentParams.find(p => p.label === 'Service (optional)')?.value || '';
+        const timeInterval = this.currentParams.find(p => p.label === 'Time interval (optional)')?.value || '';
+        const path = {
+          submit_report_composition_version_count: 'composition_version/count',
+          submit_report_contribution: 'contribution',
+          submit_report_contribution_count: 'contribution/count',
+          submit_report_versioned_composition_count: 'versioned_composition/count',
+        }[action];
+        try {
+          const reportResults = await this.getadminreport(path, aService, timeInterval);
+          this.results = JSON.stringify(reportResults, null, 2);
+        }
+        catch (error) {
+          console.error("Error in executeAction:", error);
+          this.results = `Error: ${error.message}`;
+        }
+      }
+
+      else if (action == 'submit_get_access_delay'
+        || action == 'submit_get_access_opt_out'
+        || action == 'submit_get_access_restriction'
+        || action == 'submit_get_restriction') {
+        this.resultsOK = false;
+        const ehrid = this.currentParams.find(p => p.label === 'EHRid')?.value || '';
+        const path = {
+          submit_get_access_delay: 'access-delay',
+          submit_get_access_opt_out: 'access-opt-out',
+          submit_get_access_restriction: 'access-restriction',
+          submit_get_restriction: 'restriction',
+        }[action];
+        try {
+          const markResults = await this.getadminmark(path, ehrid);
+          this.results = JSON.stringify(markResults, null, 2);
+        }
+        catch (error) {
+          console.error("Error in executeAction:", error);
+          this.results = `Error: ${error.message}`;
+        }
+      }
+
+      else if (action == 'submit_get_retention_policy') {
+        this.resultsOK = false;
+        try {
+          const markResults = await this.getadminmark('retention/policy', '');
+          this.results = JSON.stringify(markResults, null, 2);
+        }
+        catch (error) {
+          console.error("Error in executeAction:", error);
+          this.results = `Error: ${error.message}`;
+        }
+      }
+
+      else if (action == 'submit_post_access_delay'
+        || action == 'submit_post_access_delay_release'
+        || action == 'submit_post_access_opt_out'
+        || action == 'submit_post_access_opt_out_reverse'
+        || action == 'submit_post_access_restriction'
+        || action == 'submit_post_access_restriction_lift'
+        || action == 'submit_post_restriction'
+        || action == 'submit_post_restriction_lift') {
+        this.resultsOK = false;
+        if (!this.bodyText) {
+          this.results = 'Please provide the JSON body';
+          return;
+        }
+        const path = {
+          submit_post_access_delay: 'access-delay',
+          submit_post_access_delay_release: 'access-delay/release',
+          submit_post_access_opt_out: 'access-opt-out',
+          submit_post_access_opt_out_reverse: 'access-opt-out/reverse',
+          submit_post_access_restriction: 'access-restriction',
+          submit_post_access_restriction_lift: 'access-restriction/lift',
+          submit_post_restriction: 'restriction',
+          submit_post_restriction_lift: 'restriction/lift',
+        }[action];
+        try {
+          const markResults = await this.postadminmark(path, this.bodyText);
+          this.results = JSON.stringify(markResults, null, 2);
+        }
+        catch (error) {
+          console.error("Error in executeAction:", error);
+          this.results = `Error: ${error.message}`;
+        }
+      }
+
+      else if (action == 'submit_put_retention_policy') {
+        this.resultsOK = false;
+        if (!this.bodyText) {
+          this.results = 'Please provide the JSON body';
+          return;
+        }
+        try {
+          const markResults = await this.putadminmark('retention/policy', this.bodyText);
+          this.results = JSON.stringify(markResults, null, 2);
+        }
+        catch (error) {
+          console.error("Error in executeAction:", error);
+          this.results = `Error: ${error.message}`;
+        }
+      }
+
+      else if (action == 'submit_dump' || action == 'submit_load') {
+        this.resultsOK = false;
+        if (!this.bodyText) {
+          this.results = 'Please provide the JSON body';
+          return;
+        }
+        try {
+          const bulkResults = await this.admindumpload(action == 'submit_dump' ? 'dump' : 'load', this.bodyText);
+          this.results = JSON.stringify(bulkResults, null, 2);
+        }
+        catch (error) {
+          console.error("Error in executeAction:", error);
+          this.results = `Error: ${error.message}`;
+        }
       }
 
 
@@ -1332,6 +1705,220 @@ export default defineComponent({
       }
       catch (error) {
         console.error("Error in deleteehr:", error);
+        if (error?.response?.status) {
+          if (error.response.status === 401) {
+            console.error("Unauthorized access. Please login again.");
+            this.logout();
+            return
+          }
+          if (error.response.status >= 402 && error.response.status <= 500) {
+            return error.response.data;
+          }
+
+          throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
+        }
+      } finally {
+        this.isLoading = false;
+      }
+    },
+    async deleteparty(partyid) {
+      console.log('inside deleteparty')
+      this.isLoading = true;
+      this.resultsOK = false;
+      try {
+        const response = await axios.delete(`http://${BACKEND_HOST}/admin/party/${partyid}`,
+          {
+            headers: {
+              'Authorization': `Bearer ${localStorage.getItem("authToken")}`
+            },
+            timeout: 2000000,
+          });
+        this.resultsOK = true;
+        return response.data.party;
+      }
+      catch (error) {
+        console.error("Error in deleteparty:", error);
+        if (error?.response?.status) {
+          if (error.response.status === 401) {
+            console.error("Unauthorized access. Please login again.");
+            this.logout();
+            return
+          }
+          if (error.response.status >= 402 && error.response.status <= 500) {
+            return error.response.data;
+          }
+
+          throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
+        }
+      } finally {
+        this.isLoading = false;
+      }
+    },
+    async getadminreport(path, aService, timeInterval) {
+      console.log('inside getadminreport')
+      this.isLoading = true;
+      this.resultsOK = false;
+      try {
+        const params = {};
+        if (aService) {
+          params.a_service = aService;
+        }
+        if (timeInterval) {
+          params.time_interval = timeInterval;
+        }
+        const response = await axios.get(`http://${BACKEND_HOST}/admin/report/${path}`,
+          {
+            headers: {
+              'Authorization': `Bearer ${localStorage.getItem("authToken")}`
+            },
+            params: params,
+            timeout: 2000000,
+          });
+        this.resultsOK = true;
+        return response.data;
+      }
+      catch (error) {
+        console.error("Error in getadminreport:", error);
+        if (error?.response?.status) {
+          if (error.response.status === 401) {
+            console.error("Unauthorized access. Please login again.");
+            this.logout();
+            return
+          }
+          if (error.response.status >= 402 && error.response.status <= 500) {
+            return error.response.data;
+          }
+
+          throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
+        }
+      } finally {
+        this.isLoading = false;
+      }
+    },
+    async getadminmark(path, ehrid) {
+      console.log('inside getadminmark')
+      this.isLoading = true;
+      this.resultsOK = false;
+      try {
+        const params = {};
+        if (ehrid) {
+          params.ehr_id = ehrid;
+        }
+        const response = await axios.get(`http://${BACKEND_HOST}/admin/${path}`,
+          {
+            headers: {
+              'Authorization': `Bearer ${localStorage.getItem("authToken")}`
+            },
+            params: params,
+            timeout: 2000000,
+          });
+        this.resultsOK = true;
+        return response.data;
+      }
+      catch (error) {
+        console.error("Error in getadminmark:", error);
+        if (error?.response?.status) {
+          if (error.response.status === 401) {
+            console.error("Unauthorized access. Please login again.");
+            this.logout();
+            return
+          }
+          if (error.response.status >= 402 && error.response.status <= 500) {
+            return error.response.data;
+          }
+
+          throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
+        }
+      } finally {
+        this.isLoading = false;
+      }
+    },
+    async postadminmark(path, body) {
+      console.log('inside postadminmark')
+      this.isLoading = true;
+      this.resultsOK = false;
+      try {
+        const response = await axios.post(`http://${BACKEND_HOST}/admin/${path}`,
+          { body: body },
+          {
+            headers: {
+              'Authorization': `Bearer ${localStorage.getItem("authToken")}`
+            },
+            timeout: 2000000,
+          });
+        this.resultsOK = true;
+        return response.data;
+      }
+      catch (error) {
+        console.error("Error in postadminmark:", error);
+        if (error?.response?.status) {
+          if (error.response.status === 401) {
+            console.error("Unauthorized access. Please login again.");
+            this.logout();
+            return
+          }
+          if (error.response.status >= 402 && error.response.status <= 500) {
+            return error.response.data;
+          }
+
+          throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
+        }
+      } finally {
+        this.isLoading = false;
+      }
+    },
+    async putadminmark(path, body) {
+      console.log('inside putadminmark')
+      this.isLoading = true;
+      this.resultsOK = false;
+      try {
+        const response = await axios.put(`http://${BACKEND_HOST}/admin/${path}`,
+          { body: body },
+          {
+            headers: {
+              'Authorization': `Bearer ${localStorage.getItem("authToken")}`
+            },
+            timeout: 2000000,
+          });
+        this.resultsOK = true;
+        return response.data;
+      }
+      catch (error) {
+        console.error("Error in putadminmark:", error);
+        if (error?.response?.status) {
+          if (error.response.status === 401) {
+            console.error("Unauthorized access. Please login again.");
+            this.logout();
+            return
+          }
+          if (error.response.status >= 402 && error.response.status <= 500) {
+            return error.response.data;
+          }
+
+          throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
+        }
+      } finally {
+        this.isLoading = false;
+      }
+    },
+    async admindumpload(path, body) {
+      console.log('inside admindumpload')
+      this.isLoading = true;
+      this.resultsOK = false;
+      try {
+        const response = await axios.post(`http://${BACKEND_HOST}/admin/${path}`,
+          { body: body },
+          {
+            headers: {
+              'Authorization': `Bearer ${localStorage.getItem("authToken")}`
+            },
+            timeout: 2000000,
+          });
+        this.resultsOK = true;
+        return response.data;
+      }
+      catch (error) {
+        console.error("Error in admindumpload:", error);
         if (error?.response?.status) {
           if (error.response.status === 401) {
             console.error("Unauthorized access. Please login again.");
@@ -1967,5 +2554,9 @@ h1 {
   line-height: 1.2;
   pointer-events: none;
   white-space: nowrap;
+}
+.big-textarea {
+  font-family: monospace;
+  font-size: 14px;
 }
 </style>

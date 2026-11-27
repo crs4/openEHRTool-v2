@@ -18,6 +18,7 @@ from app.routes.demographic import demographic as demographic_route
 from app.routes.ehr import ehr as ehr_route
 from app.routes.home import dashboard as dashboard_route
 from app.routes.message import message as message_route
+from app.routes.admin import extensions as admin_extensions_route
 from app.routes.query import query as query_route
 from app.routes.sidebar.rsidebar import info as sidebar_route
 from app.routes.template import template as template_route
@@ -1431,5 +1432,179 @@ def test_cohort_su_ehrbase_restituisce_400(client, auth_headers):
     response = client.post(
         "/query/cohort", headers=auth_headers, json={"cohort": '{"q": "x"}'}
     )
+
+    assert response.status_code == 400
+
+
+# ---------------------------------------------------------------------------
+# Admin extensions (report, marks, dump/load, party): FerroEHR-only
+# ---------------------------------------------------------------------------
+def test_delete_party_admin_usa_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        admin_extensions_route,
+        "delete_party_admin_ferroehr",
+        result={
+            "status_code": 204,
+            "status": "success",
+            "party": {"party": f"Party {EHR_ID} deleted successfully."},
+        },
+    )
+
+    response = client.delete(
+        f"/admin/party/{EHR_ID}", headers=ferroehr_auth_headers
+    )
+
+    assert response.status_code == 200
+    assert response.json()["party"]["party"] == f"Party {EHR_ID} deleted successfully."
+
+
+def test_report_count_usa_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    captured = {}
+
+    async def fake(request, auth, url_base_management, a_service, time_interval):
+        captured["a_service"] = a_service
+        captured["time_interval"] = time_interval
+        return {"status_code": 200, "status": "success", "count": "42"}
+
+    monkeypatch.setattr(
+        admin_extensions_route,
+        "get_report_contribution_count_admin_ferroehr",
+        fake,
+    )
+
+    response = client.get(
+        "/admin/report/contribution/count?a_service=svc&time_interval=2024-01-01",
+        headers=ferroehr_auth_headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"count": "42"}
+    assert captured == {"a_service": "svc", "time_interval": "2024-01-01"}
+
+
+def test_marks_get_passa_ehr_id(client, ferroehr_auth_headers, monkeypatch):
+    captured = {}
+
+    async def fake(request, auth, url_base_management, ehr_id):
+        captured["ehr_id"] = ehr_id
+        return {"status_code": 200, "status": "success", "mark": {"delay": "P30D"}}
+
+    monkeypatch.setattr(admin_extensions_route, "get_access_delay_admin_ferroehr", fake)
+
+    response = client.get(
+        f"/admin/access-delay?ehr_id={EHR_ID}", headers=ferroehr_auth_headers
+    )
+
+    assert response.status_code == 200
+    assert captured["ehr_id"] == EHR_ID
+    assert response.json()["mark"] == {"delay": "P30D"}
+
+
+def test_marks_post_passa_il_body(client, ferroehr_auth_headers, monkeypatch):
+    captured = {}
+
+    async def fake(request, auth, url_base_management, body):
+        captured["body"] = body
+        return {"status_code": 204, "status": "success", "mark": {"action": "Restriction set"}}
+
+    monkeypatch.setattr(admin_extensions_route, "post_restriction_admin_ferroehr", fake)
+
+    response = client.post(
+        "/admin/restriction",
+        headers=ferroehr_auth_headers,
+        json={"body": '{"ehr_id": "x"}'},
+    )
+
+    assert response.status_code == 200
+    assert captured["body"] == '{"ehr_id": "x"}'
+    assert response.json()["mark"]["action"] == "Restriction set"
+
+
+def test_retention_policy_put_usa_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        admin_extensions_route,
+        "put_retention_policy_admin_ferroehr",
+        result={
+            "status_code": 204,
+            "status": "success",
+            "mark": {"status": "success", "action": "Retention policy set"},
+        },
+    )
+
+    response = client.put(
+        "/admin/retention/policy",
+        headers=ferroehr_auth_headers,
+        json={"body": '{"policy": "10y"}'},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["mark"]["action"] == "Retention policy set"
+
+
+def test_dump_usa_la_routine_ferroehr(client, ferroehr_auth_headers, monkeypatch):
+    install(
+        monkeypatch,
+        admin_extensions_route,
+        "post_dump_admin_ferroehr",
+        result={"status_code": 200, "status": "success", "dump": {"dumped": 3}},
+    )
+
+    response = client.post(
+        "/admin/dump", headers=ferroehr_auth_headers, json={"body": '{"ehrs": []}'}
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"dump": {"dumped": 3}}
+
+
+def test_marks_post_senza_body_restituisce_400(client, ferroehr_auth_headers):
+    response = client.post("/admin/restriction", headers=ferroehr_auth_headers, json={})
+
+    assert response.status_code == 400
+
+
+@pytest.mark.parametrize(
+    "method,url",
+    [
+        ("delete", f"/admin/party/{EHR_ID}"),
+        ("get", "/admin/report/composition_version/count"),
+        ("get", "/admin/report/contribution"),
+        ("get", "/admin/report/contribution/count"),
+        ("get", "/admin/report/versioned_composition/count"),
+        ("get", "/admin/access-delay"),
+        ("post", "/admin/access-delay"),
+        ("post", "/admin/access-delay/release"),
+        ("get", "/admin/access-opt-out"),
+        ("post", "/admin/access-opt-out"),
+        ("post", "/admin/access-opt-out/reverse"),
+        ("get", "/admin/access-restriction"),
+        ("post", "/admin/access-restriction"),
+        ("post", "/admin/access-restriction/lift"),
+        ("get", "/admin/restriction"),
+        ("post", "/admin/restriction"),
+        ("post", "/admin/restriction/lift"),
+        ("get", "/admin/retention/policy"),
+        ("put", "/admin/retention/policy"),
+        ("post", "/admin/dump"),
+        ("post", "/admin/load"),
+    ],
+)
+def test_admin_extensions_su_ehrbase_restituisce_400(client, auth_headers, method, url):
+    if method == "get":
+        response = client.get(url, headers=auth_headers)
+    elif method == "delete":
+        response = client.delete(url, headers=auth_headers)
+    else:
+        response = getattr(client, method)(
+            url, headers=auth_headers, json={"body": "{}"}
+        )
 
     assert response.status_code == 400
