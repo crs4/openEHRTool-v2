@@ -222,3 +222,88 @@ async def count_archetypes_adl2_ferroehr(
             myresp["status"] = "success"
             myresp["count"] = response.text.strip()
         return myresp
+
+
+# ---------------------------------------------------------------------------
+# ADL2 *artefacts*: the generic AOM2 artefact store (archetypes, templates,
+# ... stored as ADL2). FerroEHR extension surface, no EHRbase equivalent.
+# ---------------------------------------------------------------------------
+async def get_artefacts_adl2_ferroehr(
+    request: Request,
+    auth: str,
+    url_base_ext: str,
+    offset: int,
+    fetch: int,
+):
+    logger = get_logger(request)
+    logger.debug("inside get_artefacts_adl2_ferroehr")
+    async with shared_http_client(request) as client:
+        myresp = {}
+        response = await fetch_get_data(
+            client=client,
+            url=url_normalize(url_base_ext + "definition/artefact/adl2"),
+            headers={
+                "Authorization": auth,
+                "Accept": "application/json",
+            },
+            params=_archetype_list_params(offset, fetch),
+            timeout=get_http_timeout(request),
+        )
+        myresp["status_code"] = response.status_code
+        if 200 <= response.status_code < 210:
+            myresp["status"] = "success"
+            myresp["artefacts"] = parse_json_response(response)
+        return myresp
+
+
+async def count_artefacts_adl2_ferroehr(
+    request: Request,
+    auth: str,
+    url_base_ext: str,
+):
+    logger = get_logger(request)
+    logger.debug("inside count_artefacts_adl2_ferroehr")
+    async with shared_http_client(request) as client:
+        myresp = {}
+        response = await fetch_get_data(
+            client=client,
+            url=url_normalize(url_base_ext + "definition/artefact/adl2/count"),
+            headers={
+                "Authorization": auth,
+                "Accept": "text/plain",
+            },
+            timeout=get_http_timeout(request),
+        )
+        myresp["status_code"] = response.status_code
+        if 200 <= response.status_code < 210:
+            myresp["status"] = "success"
+            myresp["count"] = response.text.strip()
+        return myresp
+
+
+async def delete_artefact_adl2_ferroehr(
+    request: Request,
+    auth: str,
+    url_base_ext: str,
+    artefactid: str,
+):
+    logger = get_logger(request)
+    logger.debug("inside delete_artefact_adl2_ferroehr")
+    async with shared_http_client(request) as client:
+        myresp = {}
+        response = await fetch_delete_data(
+            client=client,
+            url=url_normalize(
+                url_base_ext + "definition/artefact/adl2/" + artefactid
+            ),
+            headers={"Authorization": auth},
+            timeout=get_http_timeout(request),
+        )
+        myresp["status_code"] = response.status_code
+        if 200 <= response.status_code < 210:
+            myresp["status"] = "success"
+            myresp["artefact"] = {
+                "status": myresp["status"],
+                "action": f"Deleted artefact {artefactid}",
+            }
+        return myresp

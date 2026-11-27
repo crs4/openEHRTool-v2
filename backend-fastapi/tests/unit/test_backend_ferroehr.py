@@ -1019,3 +1019,65 @@ async def test_versioned_party_relationship_opzioni(fake_request, monkeypatch):
     for call, suffix in zip(http.calls, suffixes):
         assert call["url"].endswith(suffix)
     assert http.calls[2]["params"] == {"version_at_time": "2026-01-01T00:00:00Z"}
+
+
+# ---------------------------------------------------------------------------
+# Artefact ADL2 (estensione FerroEHR) e conversione template ADL1.4 -> ADL2
+# ---------------------------------------------------------------------------
+async def test_artefact_adl2_list_url_e_paginazione(fake_request, monkeypatch):
+    http = install_http(monkeypatch, archetype_module)
+    http.add("get", json_response(200, ["openEHR-EHR-TEMPLATE.x.v1.0.0"]))
+
+    myresp = await archetype_module.get_artefacts_adl2_ferroehr(
+        fake_request, AUTH, URL_BASE_EXT, 10, 5
+    )
+
+    call = http.calls[0]
+    assert call["url"].endswith("/definition/artefact/adl2")
+    assert call["params"] == {"offset": 10, "fetch": 5}
+    assert myresp["artefacts"] == ["openEHR-EHR-TEMPLATE.x.v1.0.0"]
+
+
+async def test_artefact_adl2_count_è_text_plain(fake_request, monkeypatch):
+    http = install_http(monkeypatch, archetype_module)
+    http.add("get", text_response(200, "42\n"))
+
+    myresp = await archetype_module.count_artefacts_adl2_ferroehr(
+        fake_request, AUTH, URL_BASE_EXT
+    )
+
+    call = http.calls[0]
+    assert call["url"].endswith("/definition/artefact/adl2/count")
+    assert call["headers"]["Accept"] == "text/plain"
+    assert myresp["count"] == "42"
+
+
+async def test_delete_artefact_adl2_url(fake_request, monkeypatch):
+    http = install_http(monkeypatch, archetype_module)
+    http.add("delete", text_response(204, ""))
+
+    myresp = await archetype_module.delete_artefact_adl2_ferroehr(
+        fake_request, AUTH, URL_BASE_EXT, "openEHR-EHR-TEMPLATE.x.v1.0.0"
+    )
+
+    call = http.calls[0]
+    assert call["url"].endswith(
+        "/definition/artefact/adl2/openEHR-EHR-TEMPLATE.x.v1.0.0"
+    )
+    assert myresp["status"] == "success"
+
+
+async def test_convert_template_adl2_url_ed_accept(fake_request, monkeypatch):
+    http = install_http(monkeypatch, template_module)
+    http.add("get", json_response(200, {"archetype_id": "openEHR-EHR-COMPOSITION.x.v1"}))
+
+    myresp = await template_module.convert_template_adl2_ferroehr(
+        fake_request, AUTH, URL_BASE, "openEHR-EHR-TEMPLATE.t_x.v1"
+    )
+
+    call = http.calls[0]
+    assert call["url"].endswith(
+        "/definition/template/adl1.4/openEHR-EHR-TEMPLATE.t_x.v1/adl2"
+    )
+    assert call["headers"]["Accept"] == "application/json"
+    assert myresp["template"]["archetype_id"] == "openEHR-EHR-COMPOSITION.x.v1"

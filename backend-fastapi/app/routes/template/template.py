@@ -18,6 +18,7 @@ from app.backend_ferroehr.template.template import (
     get_templates_adl2_ferroehr,
     get_template_adl2_ferroehr,
     post_template_adl2_ferroehr,
+    convert_template_adl2_ferroehr,
 )
 import redis
 from app.dependencies.redis_dependency import get_redis_client
@@ -75,6 +76,53 @@ async def get_templates(
             print(f"An exception occurred during get_templates: {e}")
             raise HTTPException(
                 status_code=500, detail="Server error during get_templates"
+            )
+
+
+# ---------------------------------------------------------------------------
+# Convert a stored ADL 1.4 template to its ADL 2 (AOM2) JSON form:
+# FerroEHR-only, registered before the "/" routes
+# ---------------------------------------------------------------------------
+@router.get("/adl14/{templateid}/adl2")
+async def convert_template_adl2(
+    request: Request,
+    templateid: str,
+    redis_client: redis.StrictRedis = Depends(get_redis_client),
+    session: dict = Depends(get_session_dep),
+):
+    auth = session["auth"]
+    logger = get_logger(request)
+    logger.debug("inside convert_template_adl2")
+    if not is_ferroehr(session):
+        raise HTTPException(
+            status_code=400,
+            detail="ADL2 template conversion is only supported on FerroEHR",
+        )
+
+    try:
+        url_base = session["url_base"]
+        response = await convert_template_adl2_ferroehr(
+            request, auth, url_base, templateid
+        )
+        insertlogline(
+            redis_client,
+            f"Convert template ADL1.4 to ADL2: template {templateid} converted successfully",
+        )
+        return JSONResponse(content={"template": response["template"]}, status_code=200)
+    except Exception as e:
+        logger.error(f"An exception occurred during convert_template_adl2: {e}")
+        if 400 <= get_exception_status_code(e) < 500:
+            insertlogline(
+                redis_client,
+                f"Convert template ADL1.4 to ADL2: template {templateid} could not be converted",
+            )
+            return JSONResponse(
+                content={"template": e.__dict__}, status_code=get_exception_status_code(e)
+            )
+        else:
+            print(f"An exception occurred during convert_template_adl2: {e}")
+            raise HTTPException(
+                status_code=500, detail="Server error during convert_template_adl2"
             )
 
 

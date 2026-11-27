@@ -12,6 +12,9 @@ from app.backend_ferroehr.archetype.archetype import (
     convert_archetype_adl2_ferroehr,
     get_archetypes_adl2_ferroehr,
     count_archetypes_adl2_ferroehr,
+    get_artefacts_adl2_ferroehr,
+    count_artefacts_adl2_ferroehr,
+    delete_artefact_adl2_ferroehr,
 )
 
 router = APIRouter()
@@ -193,6 +196,129 @@ async def count_archetypes_adl2(
             print(f"An exception occurred during count_archetypes_adl2: {e}")
             raise HTTPException(
                 status_code=500, detail="Server error during count_archetypes_adl2"
+            )
+
+
+# ---------------------------------------------------------------------------
+# ADL2 artefact store (FerroEHR extension): static paths first
+# ---------------------------------------------------------------------------
+@router.get("/artefact/adl2")
+async def get_artefacts_adl2(
+    request: Request,
+    offset: int = Query(None),
+    fetch: int = Query(None),
+    redis_client: redis.StrictRedis = Depends(get_redis_client),
+    session: dict = Depends(get_session_dep),
+):
+    auth = session["auth"]
+    logger = get_logger(request)
+    logger.debug("inside get_artefacts_adl2")
+    _require_ferroehr(session)
+
+    try:
+        url_base_ext = session["url_base_ext"]
+        response = await get_artefacts_adl2_ferroehr(
+            request, auth, url_base_ext, offset, fetch
+        )
+        insertlogline(
+            redis_client,
+            "List artefacts ADL2: artefact list retrieved successfully",
+        )
+        return {"artefacts": response["artefacts"]}
+    except Exception as e:
+        logger.error(f"An exception occurred during get_artefacts_adl2: {e}")
+        if 400 <= get_exception_status_code(e) < 500:
+            insertlogline(
+                redis_client,
+                "List artefacts ADL2: artefact list could not be retrieved",
+            )
+            return JSONResponse(
+                content={"artefacts": e.__dict__},
+                status_code=get_exception_status_code(e),
+            )
+        else:
+            print(f"An exception occurred during get_artefacts_adl2: {e}")
+            raise HTTPException(
+                status_code=500, detail="Server error during get_artefacts_adl2"
+            )
+
+
+@router.get("/artefact/adl2/count")
+async def count_artefacts_adl2(
+    request: Request,
+    redis_client: redis.StrictRedis = Depends(get_redis_client),
+    session: dict = Depends(get_session_dep),
+):
+    auth = session["auth"]
+    logger = get_logger(request)
+    logger.debug("inside count_artefacts_adl2")
+    _require_ferroehr(session)
+
+    try:
+        url_base_ext = session["url_base_ext"]
+        response = await count_artefacts_adl2_ferroehr(
+            request, auth, url_base_ext
+        )
+        insertlogline(
+            redis_client,
+            "Count artefacts ADL2: artefact count retrieved successfully",
+        )
+        return {"count": response["count"]}
+    except Exception as e:
+        logger.error(f"An exception occurred during count_artefacts_adl2: {e}")
+        if 400 <= get_exception_status_code(e) < 500:
+            insertlogline(
+                redis_client,
+                "Count artefacts ADL2: artefact count could not be retrieved",
+            )
+            return JSONResponse(
+                content={"count": e.__dict__},
+                status_code=get_exception_status_code(e),
+            )
+        else:
+            print(f"An exception occurred during count_artefacts_adl2: {e}")
+            raise HTTPException(
+                status_code=500, detail="Server error during count_artefacts_adl2"
+            )
+
+
+@router.delete("/artefact/adl2/{artefactid}")
+async def delete_artefact_adl2(
+    request: Request,
+    artefactid: str,
+    redis_client: redis.StrictRedis = Depends(get_redis_client),
+    session: dict = Depends(get_session_dep),
+):
+    auth = session["auth"]
+    logger = get_logger(request)
+    logger.debug("inside delete_artefact_adl2")
+    _require_ferroehr(session)
+
+    try:
+        url_base_ext = session["url_base_ext"]
+        response = await delete_artefact_adl2_ferroehr(
+            request, auth, url_base_ext, artefactid
+        )
+        insertlogline(
+            redis_client,
+            f"Delete artefact ADL2: artefact {artefactid} deleted successfully",
+        )
+        return {"artefact": response["artefact"]}
+    except Exception as e:
+        logger.error(f"An exception occurred during delete_artefact_adl2: {e}")
+        if 400 <= get_exception_status_code(e) < 500:
+            insertlogline(
+                redis_client,
+                f"Delete artefact ADL2: artefact {artefactid} could not be deleted",
+            )
+            return JSONResponse(
+                content={"artefact": e.__dict__},
+                status_code=get_exception_status_code(e),
+            )
+        else:
+            print(f"An exception occurred during delete_artefact_adl2: {e}")
+            raise HTTPException(
+                status_code=500, detail="Server error during delete_artefact_adl2"
             )
 
 

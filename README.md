@@ -89,9 +89,15 @@ The **Archetype** page (sidebar icon, after Demographic) covers FerroEHR's
 raw archetype storage under `rest/extensions/v1/definition/archetype`:
 list, store, retrieve and delete **ADL 1.4** archetypes (the source text is
 posted and served as-is), convert a stored ADL 1.4 archetype to its **ADL 2**
-(AOM2) JSON form, list ADL 2 archetypes and count them. As everywhere else,
-the ADL generation is never inferred: each generation has its own method.
-With an EHRbase session the page explains that the domain is FerroEHR-only.
+(AOM2) JSON form, list ADL 2 archetypes and count them. The page also covers
+the generic **ADL 2 artefact store** (`definition/artefact/adl2`): list,
+count and delete ADL 2 artefacts. As everywhere else, the ADL generation is
+never inferred: each generation has its own method. With an EHRbase session
+the page explains that the domain is FerroEHR-only.
+
+Templates follow the same rule: on FerroEHR the Template page can convert a
+stored **ADL 1.4** template into its **ADL 2** (AOM2) JSON form via
+`definition/template/adl1.4/{id}/adl2`.
 
 ### Terminology domain (FerroEHR)
 

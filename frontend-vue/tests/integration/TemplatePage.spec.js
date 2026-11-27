@@ -67,6 +67,7 @@ describe('TemplatePage (integration)', () => {
     expect(buttonByText(wrapper, 'List Templates (ADL2)')).toBeTruthy();
     expect(buttonByText(wrapper, 'Retrieve Template by Name (ADL2)')).toBeTruthy();
     expect(buttonByText(wrapper, 'Insert Template (ADL2)')).toBeTruthy();
+    expect(buttonByText(wrapper, 'Convert Template to ADL2')).toBeTruthy();
   });
 
   it('non mostra i metodi ADL2 con sessione ehrbase', async () => {
@@ -136,6 +137,38 @@ describe('TemplatePage (integration)', () => {
       expect.objectContaining({ params: { adl: 'adl2' } })
     );
     vi.unstubAllGlobals();
+  });
+
+  it('Convert Template to ADL2 chiama GET /template/adl14/{id}/adl2', async () => {
+    localStorage.setItem('platform', 'ferroehr');
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'Convert Template to ADL2');
+    const group = wrapper.findAll('.form-group').find((g) => {
+      const l = g.find('label');
+      return l && l.text().startsWith('Template Id');
+    });
+    await group.find('input').setValue('tpl-1');
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    const call = axios.get.mock.calls.find(([url]) => url.includes('/template/adl14/'));
+    expect(call[0]).toBe('http://localhost:5000/template/adl14/tpl-1/adl2');
+  });
+
+  it('Convert Template to ADL2 senza id blocca il submit', async () => {
+    localStorage.setItem('platform', 'ferroehr');
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'Convert Template to ADL2');
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    expect(wrapper.text()).toContain('Template Id is required');
+    const convCalls = axios.get.mock.calls.filter(([url]) => url.includes('/template/adl14/'));
+    expect(convCalls).toHaveLength(0);
   });
 
   it('Retrieve Template by Name (ADL1.4) continua a usare opt e adl1.4', async () => {

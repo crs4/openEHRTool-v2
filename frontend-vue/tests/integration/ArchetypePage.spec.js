@@ -168,4 +168,60 @@ describe('ArchetypePage (integrazione)', () => {
     const archCalls = axios.get.mock.calls.filter(([url]) => url.includes('/archetype/'));
     expect(archCalls).toHaveLength(0);
   });
+
+  it('List Artefacts ADL2 chiama GET /archetype/artefact/adl2', async () => {
+    localStorage.setItem('platform', 'ferroehr');
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'List Artefacts ADL2');
+    await paramInput(wrapper, 'Offset').setValue('10');
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    const call = axios.get.mock.calls.find(([url]) => url.endsWith('/archetype/artefact/adl2'));
+    expect(call[0]).toBe('http://localhost:5000/archetype/artefact/adl2');
+    expect(call[1].params).toEqual({ offset: '10' });
+  });
+
+  it('Count Artefacts ADL2 chiama GET /archetype/artefact/adl2/count', async () => {
+    localStorage.setItem('platform', 'ferroehr');
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'Count Artefacts ADL2');
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    const call = axios.get.mock.calls.find(([url]) => url.includes('/artefact/adl2/count'));
+    expect(call[0]).toBe('http://localhost:5000/archetype/artefact/adl2/count');
+  });
+
+  it('Delete Artefact ADL2 chiama DELETE sull id', async () => {
+    localStorage.setItem('platform', 'ferroehr');
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'Delete Artefact ADL2');
+    await paramInput(wrapper, 'Artefact Id').setValue(ARCHETYPE_ID);
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    const call = axios.delete.mock.calls.find(([url]) => url.includes('/artefact/'));
+    expect(call[0]).toBe(`http://localhost:5000/archetype/artefact/adl2/${ARCHETYPE_ID}`);
+  });
+
+  it('artefact id mancante blocca il submit senza chiamate http', async () => {
+    localStorage.setItem('platform', 'ferroehr');
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'Delete Artefact ADL2');
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    expect(wrapper.text()).toContain('Artefact Id is required');
+    const delCalls = axios.delete.mock.calls.filter(([url]) => url.includes('/archetype/'));
+    expect(delCalls).toHaveLength(0);
+  });
 });

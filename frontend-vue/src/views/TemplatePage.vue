@@ -354,6 +354,7 @@ export default defineComponent({
           { label: 'List Templates (ADL2)', type: ['Get'], what: ['template'] },//4
           { label: 'Retrieve Template by Name (ADL2)', type: ['Get'], what: ['template'] },//5
           { label: 'Insert Template (ADL2)', type: ['Post'], what: ['template'] },//6
+          { label: 'Convert Template to ADL2', type: ['Get'], what: ['template'] },//7
         );
       }
       return methods['methods'] || [];
@@ -368,6 +369,7 @@ export default defineComponent({
         [{ label: 'Submit', action: 'submit_template_list_adl2' }],//4
         [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_template_get_adl2' }],//5
         [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_template_post_adl2' }],//6
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_template_convert_adl2' }],//7
       ];
       return actions[index] || [];
     },
@@ -379,6 +381,7 @@ export default defineComponent({
         [],//4
         [{ label: 'Output Format', selected: "Adl2 Source", options: ['Adl2 Source', 'Opt Json'] }],//5
         [],//6
+        [],//7
       ];
       return radioParams[index] || [];
     },
@@ -416,6 +419,14 @@ export default defineComponent({
           }
         ],
         [//6
+        ],
+        [//7
+          {
+            label: "Template Id",
+            value: "",
+            type: "text",
+            placeholder: "openEHR-EHR-TEMPLATE.t_x.v1",
+          }
         ],
       ];
       if (index === 1 && params[1] && params[1][0]) {
@@ -576,6 +587,25 @@ export default defineComponent({
         catch (error2) {
           console.error("Error in posttemplate:", error2);
           this.results = `Error: ${error2.message}`;
+        }
+      }
+      else if (action == 'submit_template_convert_adl2') //convert ADL1.4 template to ADL2 JSON
+      {
+        this.resultsOK = false;
+        const cid = this.currentParams.find(p => p.label === 'Template Id');
+        if (!cid.value) {
+          this.results = 'Template Id is required';
+          return;
+        }
+        try {
+          const templateResults = await this.converttemplateadl2(cid.value);
+          this.resultsName = 'results.json';
+          this.results = JSON.stringify(templateResults, null, 2);
+          this.resultsOK = true;
+        }
+        catch (error) {
+          console.error("Error in executeAction:", error);
+          this.results = `Error: ${error.message}`;
         }
       }
       else {
@@ -944,6 +974,23 @@ export default defineComponent({
       }
       finally {
         this.isLoading = false;
+      }
+    },
+    async converttemplateadl2(templateid) {
+      // FerroEHR-only: AOM2 JSON of a template stored as ADL 1.4
+      try {
+        const response = await axios.get(`http://${BACKEND_HOST}/template/adl14/${templateid}/adl2`,
+          {
+            headers: { 'Authorization': `Bearer ${localStorage.getItem("authToken")}` },
+            timeout: 2000000
+          });
+        if (response.status != 200) {
+          throw new Error(`Request failed with status ${response.status}`);
+        }
+        return response.data.template;
+      } catch (error) {
+        console.error("Error converting template", error);
+        throw error;
       }
     },
     async posttemplate(template, adl) {

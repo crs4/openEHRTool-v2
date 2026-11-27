@@ -645,10 +645,109 @@ def test_archetype_adl2_count_usa_la_routine_ferroehr(
         ("get", "/archetype/adl14/list"),
         ("get", "/archetype/adl2/count"),
         ("delete", "/archetype/adl14/x.v1.0.0"),
+        ("get", "/archetype/artefact/adl2"),
+        ("get", "/archetype/artefact/adl2/count"),
+        ("delete", "/archetype/artefact/adl2/x.v1.0.0"),
     ],
 )
 def test_archetype_su_ehrbase_restituisce_400(client, auth_headers, method, url):
     response = getattr(client, method)(url, headers=auth_headers)
+
+    assert response.status_code == 400
+
+
+# ---------------------------------------------------------------------------
+# artefact ADL2 (estensione FerroEHR)
+# ---------------------------------------------------------------------------
+def test_artefact_adl2_list_usa_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        archetype_route,
+        "get_artefacts_adl2_ferroehr",
+        result={"status_code": 200, "status": "success", "artefacts": ["x.v1.0.0"]},
+    )
+
+    response = client.get("/archetype/artefact/adl2", headers=ferroehr_auth_headers)
+
+    assert response.status_code == 200
+    assert response.json() == {"artefacts": ["x.v1.0.0"]}
+
+
+def test_artefact_adl2_count_non_è_un_artefact_id(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    # /archetype/artefact/adl2/count deve matchare il conteggio, non /artefact/adl2/{id}
+    install(
+        monkeypatch,
+        archetype_route,
+        "delete_artefact_adl2_ferroehr",
+        error=AssertionError("delete_artefact_adl2_ferroehr non deve essere chiamata"),
+    )
+    install(
+        monkeypatch,
+        archetype_route,
+        "count_artefacts_adl2_ferroehr",
+        result={"status_code": 200, "status": "success", "count": "7"},
+    )
+
+    response = client.get("/archetype/artefact/adl2/count", headers=ferroehr_auth_headers)
+
+    assert response.status_code == 200
+    assert response.json() == {"count": "7"}
+
+
+def test_artefact_adl2_delete_usa_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        archetype_route,
+        "delete_artefact_adl2_ferroehr",
+        result={
+            "status_code": 204,
+            "status": "success",
+            "artefact": {"status": "success", "action": "Deleted artefact x.v1.0.0"},
+        },
+    )
+
+    response = client.delete(
+        "/archetype/artefact/adl2/x.v1.0.0", headers=ferroehr_auth_headers
+    )
+
+    assert response.status_code == 200
+    assert response.json()["artefact"]["action"] == "Deleted artefact x.v1.0.0"
+
+
+# ---------------------------------------------------------------------------
+# conversione template ADL1.4 -> ADL2 (FerroEHR)
+# ---------------------------------------------------------------------------
+def test_template_convert_adl2_usa_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        template_route,
+        "convert_template_adl2_ferroehr",
+        result={"status_code": 200, "status": "success", "template": {"@class": "A"}},
+    )
+
+    response = client.get(
+        "/template/adl14/openEHR-EHR-TEMPLATE.t_x.v1/adl2",
+        headers=ferroehr_auth_headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"template": {"@class": "A"}}
+
+
+def test_template_convert_adl2_su_sessione_ehrbase_restituisce_400(
+    client, auth_headers
+):
+    response = client.get(
+        "/template/adl14/openEHR-EHR-TEMPLATE.t_x.v1/adl2", headers=auth_headers
+    )
 
     assert response.status_code == 400
 

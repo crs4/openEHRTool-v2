@@ -212,3 +212,33 @@ async def post_template_adl2_ferroehr(
         if 200 <= response.status_code < 210:
             myresp["status"] = "success"
         return myresp
+
+
+async def convert_template_adl2_ferroehr(
+    request: Request, auth: str, url_base: str, template_id: str
+):
+    """Convert a stored ADL 1.4 template to its ADL 2 (AOM2) JSON form.
+
+    FerroEHR-only: the route lives under definition/template/adl1.4 and
+    answers with the AOM2 JSON of the template.
+    """
+    logger = get_logger(request)
+    logger.debug("inside convert_template_adl2_ferroehr")
+    async with shared_http_client(request) as client:
+        myresp = {}
+        response = await fetch_get_data(
+            client=client,
+            url=url_normalize(
+                url_base + "definition/template/adl1.4/" + template_id + "/adl2"
+            ),
+            headers={
+                "Authorization": auth,
+                "Accept": "application/json",
+            },
+            timeout=get_http_timeout(request),
+        )
+        myresp["status_code"] = response.status_code
+        if 200 <= response.status_code < 210:
+            myresp["status"] = "success"
+            myresp["template"] = parse_json_response(response)
+        return myresp

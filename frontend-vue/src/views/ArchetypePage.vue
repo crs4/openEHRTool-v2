@@ -247,6 +247,9 @@ export default defineComponent({
         { body: false, label: '' },//5
         { body: false, label: '' },//6
         { body: false, label: '' },//7
+        { body: false, label: '' },//8
+        { body: false, label: '' },//9
+        { body: false, label: '' },//10
       ];
       return needBody[index] || { body: false, label: '' };
     },
@@ -275,6 +278,9 @@ export default defineComponent({
         { label: 'Convert Archetype to ADL2', type: ['Get'] },//5
         { label: 'List Archetypes ADL2', type: ['Get'] },//6
         { label: 'Count Archetypes ADL2', type: ['Get'] },//7
+        { label: 'List Artefacts ADL2', type: ['Get'] },//8
+        { label: 'Count Artefacts ADL2', type: ['Get'] },//9
+        { label: 'Delete Artefact ADL2', type: ['Delete'] },//10
       ];
       return methods;
     },
@@ -289,6 +295,9 @@ export default defineComponent({
         [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_arch_convert_adl2' }],//5
         [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_arch_list_adl2' }],//6
         [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_arch_count_adl2' }],//7
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_artefact_list_adl2' }],//8
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_artefact_count_adl2' }],//9
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_artefact_delete_adl2' }],//10
       ];
       return actions[index] || [];
     },
@@ -315,6 +324,15 @@ export default defineComponent({
           { label: "Fetch", value: "", type: "text", placeholder: "Max ids (default all)" },
         ],
         [//7
+        ],
+        [//8
+          { label: "Offset", value: "", type: "text", placeholder: "Row offset (default 0)" },
+          { label: "Fetch", value: "", type: "text", placeholder: "Max ids (default all)" },
+        ],
+        [//9
+        ],
+        [//10
+          { label: "Artefact Id", value: "", type: "text", placeholder: "openEHR-EHR-TEMPLATE.x.v1.0.0" },
         ],
       ];
       return params[index] || [];
@@ -346,6 +364,11 @@ export default defineComponent({
         this.results = 'Archetype Id is required';
         return;
       }
+      const artefactId = this.findParam('Artefact Id')?.value || '';
+      if (this.findParam('Artefact Id') && !artefactId) {
+        this.results = 'Artefact Id is required';
+        return;
+      }
 
       try {
         this.isLoading = true;
@@ -370,6 +393,13 @@ export default defineComponent({
           archResults = await this.listarchetypesadl2(offset, fetch);
         } else if (action === 'submit_arch_count_adl2') {
           archResults = await this.countarchetypesadl2();
+        } else if (action === 'submit_artefact_list_adl2') {
+          const { offset, fetch } = this.pagingParams();
+          archResults = await this.listartefactsadl2(offset, fetch);
+        } else if (action === 'submit_artefact_count_adl2') {
+          archResults = await this.countartefactsadl2();
+        } else if (action === 'submit_artefact_delete_adl2') {
+          archResults = await this.deleteartefactadl2(artefactId);
         } else {
           this.results = null;
           this.resultsOK = false;
@@ -431,6 +461,24 @@ export default defineComponent({
       const response = await axios.get(`http://${BACKEND_HOST}/archetype/adl2/count`,
         { headers: this.authHeaders(), timeout: 2000000 });
       return response.data.count;
+    },
+    async listartefactsadl2(offset, fetch) {
+      const params = {};
+      if (offset !== '') params.offset = offset;
+      if (fetch !== '') params.fetch = fetch;
+      const response = await axios.get(`http://${BACKEND_HOST}/archetype/artefact/adl2`,
+        { headers: this.authHeaders(), params, timeout: 2000000 });
+      return response.data.artefacts;
+    },
+    async countartefactsadl2() {
+      const response = await axios.get(`http://${BACKEND_HOST}/archetype/artefact/adl2/count`,
+        { headers: this.authHeaders(), timeout: 2000000 });
+      return response.data.count;
+    },
+    async deleteartefactadl2(artefactid) {
+      const response = await axios.delete(`http://${BACKEND_HOST}/archetype/artefact/adl2/${artefactid}`,
+        { headers: this.authHeaders(), timeout: 2000000 });
+      return response.data.artefact;
     },
 
     submitForm() {
