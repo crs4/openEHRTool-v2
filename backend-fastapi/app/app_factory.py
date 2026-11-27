@@ -21,6 +21,7 @@ from app.routes.query.query import router as query_router
 from app.routes.demographic.demographic import router as demographic_router
 from app.routes.archetype.archetype import router as archetype_router
 from app.routes.terminology.terminology import router as terminology_router
+from app.routes.message.message import router as message_router
 from app.routes.admin.admin import router as admin_router
 from app.routes.log.log import router as log_router
 
@@ -93,6 +94,7 @@ def create_app():
     app.include_router(
         terminology_router, prefix="/terminology", tags=["terminology"]
     )
+    app.include_router(message_router, prefix="/message", tags=["message"])
     app.include_router(admin_router, prefix="/admin", tags=["admin"])
     app.include_router(log_router, prefix="/log", tags=["log"])
 

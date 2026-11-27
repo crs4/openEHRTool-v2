@@ -17,6 +17,7 @@ from app.routes.contribution import contribution as contribution_route
 from app.routes.demographic import demographic as demographic_route
 from app.routes.ehr import ehr as ehr_route
 from app.routes.home import dashboard as dashboard_route
+from app.routes.message import message as message_route
 from app.routes.query import query as query_route
 from app.routes.sidebar.rsidebar import info as sidebar_route
 from app.routes.template import template as template_route
@@ -1286,5 +1287,149 @@ def test_versioned_party_relationship_data_invalido_restituisce_400(
 )
 def test_relationships_su_ehrbase_restituisce_400(client, auth_headers, method, url):
     response = getattr(client, method)(url, headers=auth_headers)
+
+    assert response.status_code == 400
+
+
+# ---------------------------------------------------------------------------
+# Messaging (export/import come MESSAGE) e cohort: dominio FerroEHR-only
+# ---------------------------------------------------------------------------
+def test_message_export_usa_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        message_route,
+        "post_export_message_ferroehr",
+        result={"status_code": 200, "status": "success", "message": {"message": {}}},
+    )
+
+    response = client.post(
+        "/message/export",
+        headers=ferroehr_auth_headers,
+        json={"message": '{"message": {}}'},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"message": {"message": {}}}
+
+
+def test_message_export_senza_body_restituisce_400(client, ferroehr_auth_headers):
+    response = client.post("/message/export", headers=ferroehr_auth_headers, json={})
+
+    assert response.status_code == 400
+
+
+def test_ehr_export_usa_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        message_route,
+        "get_ehr_export_ferroehr",
+        result={"status_code": 200, "status": "success", "message": {"message": {}}},
+    )
+
+    response = client.get(
+        f"/message/export/{EHR_ID}", headers=ferroehr_auth_headers
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"message": {"message": {}}}
+
+
+def test_message_import_usa_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    captured = {}
+
+    async def fake(request, auth, url_base, message, ehr_id):
+        captured["ehr_id"] = ehr_id
+        return {"status_code": 201, "status": "success", "message": {"message": {}}}
+
+    monkeypatch.setattr(message_route, "post_import_message_ferroehr", fake)
+
+    response = client.post(
+        f"/message/import?ehr_id={EHR_ID}",
+        headers=ferroehr_auth_headers,
+        json={"message": '{"message": {}}'},
+    )
+
+    assert response.status_code == 200
+    assert captured["ehr_id"] == EHR_ID
+
+
+def test_message_import_ehr_usa_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        message_route,
+        "post_import_message_ehr_ferroehr",
+        result={
+            "status_code": 204,
+            "status": "success",
+            "message": {"status": "success", "action": f"Imported message into EHR {EHR_ID}"},
+        },
+    )
+
+    response = client.post(
+        f"/message/import/{EHR_ID}",
+        headers=ferroehr_auth_headers,
+        json={"message": '{"message": {}}'},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["message"]["action"] == f"Imported message into EHR {EHR_ID}"
+
+
+@pytest.mark.parametrize(
+    "method,url",
+    [
+        ("post", "/message/export"),
+        ("get", f"/message/export/{EHR_ID}"),
+        ("post", "/message/import"),
+        ("post", f"/message/import/{EHR_ID}"),
+    ],
+)
+def test_message_su_ehrbase_restituisce_400(client, auth_headers, method, url):
+    if method == "get":
+        response = client.get(url, headers=auth_headers)
+    else:
+        response = getattr(client, method)(
+            url, headers=auth_headers, json={"message": "{}"}
+        )
+
+    assert response.status_code == 400
+
+
+def test_cohort_usa_la_routine_ferroehr(client, ferroehr_auth_headers, monkeypatch):
+    install(
+        monkeypatch,
+        query_route,
+        "post_cohort_ferroehr",
+        result={"status_code": 200, "status": "success", "query": {"result": []}},
+    )
+
+    response = client.post(
+        "/query/cohort",
+        headers=ferroehr_auth_headers,
+        json={"cohort": '{"q": "SELECT c FROM EHR e"}'},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"query": {"result": []}}
+
+
+def test_cohort_senza_body_restituisce_400(client, ferroehr_auth_headers):
+    response = client.post("/query/cohort", headers=ferroehr_auth_headers, json={})
+
+    assert response.status_code == 400
+
+
+def test_cohort_su_ehrbase_restituisce_400(client, auth_headers):
+    response = client.post(
+        "/query/cohort", headers=auth_headers, json={"cohort": '{"q": "x"}'}
+    )
 
     assert response.status_code == 400

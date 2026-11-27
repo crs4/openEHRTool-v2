@@ -4,6 +4,7 @@ from app.utils import get_logger
 from app.utils import insertlogline
 from app.utils import get_exception_status_code
 from app.utils import select_backend
+from app.utils import is_ferroehr
 from fastapi.responses import JSONResponse
 
 from app.backend_ehrbase.query.query import (
@@ -23,6 +24,7 @@ from app.backend_ferroehr.query.query import (
     runstored_query_post_ferroehr,
     run_query_get_ferroehr,
     run_query_post_ferroehr,
+    post_cohort_ferroehr,
 )
 import redis
 from app.dependencies.redis_dependency import get_redis_client
@@ -379,4 +381,51 @@ async def run_query_post(
             print(f"An exception occurred during run_query_post: {e}")
             raise HTTPException(
                 status_code=500, detail="Server error during run_query_post"
+            )
+
+
+# ---------------------------------------------------------------------------
+# Cohort AQL: FerroEHR-only (query/cohort), EHRbase has no equivalent
+# ---------------------------------------------------------------------------
+@router.post("/cohort")
+async def post_cohort(
+    request: Request,
+    data: dict = None,
+    redis_client: redis.StrictRedis = Depends(get_redis_client),
+    session: dict = Depends(get_session_dep),
+):
+    auth = session["auth"]
+    logger = get_logger(request)
+    logger.debug("inside post_cohort")
+    if not is_ferroehr(session):
+        raise HTTPException(
+            status_code=400,
+            detail="Cohort queries are only supported on FerroEHR",
+        )
+    cohort = (data or {}).get("cohort", "")
+    if not cohort:
+        raise HTTPException(status_code=400, detail="cohort body is required")
+
+    try:
+        url_base = session["url_base"]
+        response = await post_cohort_ferroehr(request, auth, url_base, cohort)
+        insertlogline(
+            redis_client,
+            "Run cohort query: cohort query ran successfully",
+        )
+        return JSONResponse(content={"query": response["query"]}, status_code=200)
+    except Exception as e:
+        logger.error(f"An exception occurred during post_cohort: {e}")
+        if 400 <= get_exception_status_code(e) < 500:
+            insertlogline(
+                redis_client,
+                "Run cohort query: cohort query ran unsuccessfully",
+            )
+            return JSONResponse(
+                content={"query": e.__dict__}, status_code=get_exception_status_code(e)
+            )
+        else:
+            print(f"An exception occurred during post_cohort: {e}")
+            raise HTTPException(
+                status_code=500, detail="Server error during post_cohort"
             )

@@ -165,4 +165,47 @@ describe('AQLPage: query memorizzate (integrazione)', () => {
     expect(called).toBe(false);
     expect(wrapper.text()).toContain('A Version is required');
   });
+
+  it('Run Cohort Query compare solo con sessione ferroehr', async () => {
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    expect(buttonByText(wrapper, 'Run Cohort Query')).toBeFalsy();
+
+    localStorage.setItem('platform', 'ferroehr');
+    await wrapper.setData({ currentMethods: wrapper.vm.getMethodsForQuery() });
+    await flush();
+    await selectMethod(wrapper, 'Run Cohort Query');
+    expect(buttonByText(wrapper, 'Run Cohort Query')).toBeTruthy();
+  });
+
+  it('Run Cohort Query chiama POST /query/cohort con il body', async () => {
+    localStorage.setItem('platform', 'ferroehr');
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'Run Cohort Query');
+    await wrapper.setData({ cohortbody: '{"q": "SELECT c FROM EHR e"}' });
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    expect(axios.post).toHaveBeenCalledTimes(1);
+    const [url, data] = axios.post.mock.calls[0];
+    expect(url).toBe('http://localhost:5000/query/cohort');
+    expect(data).toEqual({ cohort: '{"q": "SELECT c FROM EHR e"}' });
+  });
+
+  it('Run Cohort Query senza body mostra un errore e non chiama il backend', async () => {
+    localStorage.setItem('platform', 'ferroehr');
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'Run Cohort Query');
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    const called = axios.post.mock.calls.some(([url]) => url.includes('/query/cohort'));
+    expect(called).toBe(false);
+    expect(wrapper.text()).toContain('A Cohort Definition JSON is required');
+  });
 });

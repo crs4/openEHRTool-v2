@@ -15,7 +15,7 @@
 
         <div class="icon-spacer"></div>
         <div class="bottom-icons">
-          <li v-for="(item, index) in menuItems.slice(1, 13)" :key="index" @click="selectIcon(index + 1)"
+          <li v-for="(item, index) in menuItems.slice(1, 14)" :key="index" @click="selectIcon(index + 1)"
             :class="{ active: activeIndex === index + 1 }">
             <i :class="item.icon"></i>
             <img v-if="item.iconType === 'svg'" :src="item.icon" alt="icon" width="25" height="25" />
@@ -45,6 +45,8 @@ import archetypeicon from "@/assets/archetype-icon.svg";
 import archetypeicon_active from "@/assets/archetype-icon_active.svg";
 import terminologyicon from "@/assets/terminology-icon.svg";
 import terminologyicon_active from "@/assets/terminology-icon_active.svg";
+import messageicon from "@/assets/message-icon.svg";
+import messageicon_active from "@/assets/message-icon_active.svg";
 import adminicon from "@/assets/admin-icon.svg";
 import adminicon_active from "@/assets/admin-icon_active.svg";
 import contributionicon from "@/assets/contribution-icon.svg";
@@ -86,6 +88,7 @@ export default {
         { label: 'Demographic', iconType: "svg", icon: demographicicon, icon2: demographicicon_active },
         { label: 'Archetype', iconType: "svg", icon: archetypeicon, icon2: archetypeicon_active },
         { label: 'Terminology', iconType: "svg", icon: terminologyicon, icon2: terminologyicon_active },
+        { label: 'Message', iconType: "svg", icon: messageicon, icon2: messageicon_active },
       ],
 
       // selectedIcon: null,
@@ -180,6 +183,10 @@ export default {
         case 12:
           // this.isHomePage = false;
           this.$router.push("/terminology"); // Redirect to the terminology page
+          break;
+        case 13:
+          // this.isHomePage = false;
+          this.$router.push("/message"); // Redirect to the message page
           break;
         default:
           break;

@@ -12,6 +12,7 @@ import CONTRIBPage from '@/views/CONTRIBPage.vue';
 import DemographicPage from '@/views/DemographicPage.vue';
 import ArchetypePage from '@/views/ArchetypePage.vue';
 import TerminologyPage from '@/views/TerminologyPage.vue';
+import MessagePage from '@/views/MessagePage.vue';
 import { getToken, verifySession } from '@/auth';
 
 const routes = [
@@ -95,6 +96,12 @@ const routes = [
     name: 'terminology',
     component: TerminologyPage,
     meta: { sidebarIndex: 12 } // Terminology icon is index 12
+  },
+  {
+    path: '/message',
+    name: 'message',
+    component: MessagePage,
+    meta: { sidebarIndex: 13 } // Message icon is index 13
   },
 
 ];

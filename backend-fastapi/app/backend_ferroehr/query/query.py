@@ -327,3 +327,28 @@ async def run_query_post_ferroehr(
             myresp["status"] = "success"
             myresp["query"] = parse_json_response(response)
         return myresp
+
+
+async def post_cohort_ferroehr(request: Request, auth: str, url_base: str, cohort: str):
+    """Cohort AQL under query/cohort (FerroEHR-only): the body is the
+    cohort definition JSON, the reply is the cohort result set."""
+    logger = get_logger(request)
+    logger.debug("inside post_cohort_ferroehr")
+    async with shared_http_client(request) as client:
+        myresp = {}
+        response = await fetch_post_data(
+            client=client,
+            url=url_normalize(url_base + "query/cohort"),
+            headers={
+                "Authorization": auth,
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+            },
+            data=cohort,
+            timeout=get_http_timeout(request),
+        )
+        myresp["status_code"] = response.status_code
+        if 200 <= response.status_code < 210:
+            myresp["status"] = "success"
+            myresp["query"] = parse_json_response(response)
+        return myresp

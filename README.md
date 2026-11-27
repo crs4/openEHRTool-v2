@@ -109,6 +109,21 @@ two codes (`ref_code` / `candidate`), retrieve a value set and validate a
 candidate code against a value set. With an EHRbase session the page
 explains that the domain is FerroEHR-only.
 
+### Messaging and cohort queries (FerroEHR)
+
+FerroEHR can export and import whole EHRs as openEHR **MESSAGEs** under
+`rest/openehr/v1/message`; EHRbase has no equivalent. The new **Message**
+page (sidebar icon, after Terminology) offers *Export Message* (POST a
+MESSAGE asking for data), *Retrieve EHR Export* (GET the whole-EHR export
+of an EHR as a MESSAGE), *Import Message* (into a new EHR, or into a given
+one via the `ehr_id` query parameter) and *Import Message into EHR* (the
+target EHR id travels in the path). With an EHRbase session the page
+explains that the domain is FerroEHR-only.
+
+FerroEHR also accepts **cohort AQL** under `query/cohort`: the AQL page
+gains a *Run Cohort Query* method (FerroEHR sessions only) that posts a
+cohort definition JSON and shows the cohort result set.
+
 The dashboard info panel also shows the platform and the openEHR
 specification version the server declared at login (from its capability
 manifest), e.g. `platform: ferroehr`, `restapi_specs_version: 1.1.0`.

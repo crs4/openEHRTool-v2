@@ -24,6 +24,7 @@ from app.backend_ferroehr.demographic import demographic as demographic_module
 from app.backend_ferroehr.contribution import contribution as contribution_module
 from app.backend_ferroehr.ehr import ehr as ehr_module
 from app.backend_ferroehr.query import query as query_module
+from app.backend_ferroehr.message import message as message_module
 from app.backend_ferroehr.status import status as status_module
 from app.backend_ferroehr.template import template as template_module
 from app.backend_ferroehr.terminology import terminology as terminology_module
@@ -1081,3 +1082,73 @@ async def test_convert_template_adl2_url_ed_accept(fake_request, monkeypatch):
     )
     assert call["headers"]["Accept"] == "application/json"
     assert myresp["template"]["archetype_id"] == "openEHR-EHR-COMPOSITION.x.v1"
+
+
+# ---------------------------------------------------------------------------
+# Messaging (export/import come MESSAGE) e cohort (FerroEHR-only)
+# ---------------------------------------------------------------------------
+async def test_export_message_posta_su_message_export(fake_request, monkeypatch):
+    http = install_http(monkeypatch, message_module)
+    http.add("post", json_response(200, {"message": {}}))
+
+    myresp = await message_module.post_export_message_ferroehr(
+        fake_request, AUTH, URL_BASE, '{"message": {}}'
+    )
+
+    call = http.calls[0]
+    assert call["url"].endswith("/message/export")
+    assert call["data"] == '{"message": {}}'
+    assert myresp["message"] == {"message": {}}
+
+
+async def test_get_ehr_export_url(fake_request, monkeypatch):
+    http = install_http(monkeypatch, message_module)
+    http.add("get", json_response(200, {"message": {}}))
+
+    await message_module.get_ehr_export_ferroehr(fake_request, AUTH, URL_BASE, EHR_ID)
+
+    assert http.calls[0]["url"].endswith(f"/message/export/{EHR_ID}")
+
+
+async def test_import_message_con_e_senza_ehr_id(fake_request, monkeypatch):
+    http = install_http(monkeypatch, message_module)
+    http.add("post", json_response(201, {"message": {}}))
+    http.add("post", json_response(201, {"message": {}}))
+
+    await message_module.post_import_message_ferroehr(
+        fake_request, AUTH, URL_BASE, '{"message": {}}', ""
+    )
+    await message_module.post_import_message_ferroehr(
+        fake_request, AUTH, URL_BASE, '{"message": {}}', EHR_ID
+    )
+
+    assert http.calls[0]["url"].endswith("/message/import")
+    assert not http.calls[0]["params"]
+    assert http.calls[1]["params"] == {"ehr_id": EHR_ID}
+
+
+async def test_import_message_ehr_url_e_azione(fake_request, monkeypatch):
+    http = install_http(monkeypatch, message_module)
+    http.add("post", text_response(204, ""))
+
+    myresp = await message_module.post_import_message_ehr_ferroehr(
+        fake_request, AUTH, URL_BASE, EHR_ID, '{"message": {}}'
+    )
+
+    call = http.calls[0]
+    assert call["url"].endswith(f"/message/import/{EHR_ID}")
+    assert myresp["message"]["action"] == f"Imported message into EHR {EHR_ID}"
+
+
+async def test_post_cohort_url_e_body(fake_request, monkeypatch):
+    http = install_http(monkeypatch, query_module)
+    http.add("post", json_response(200, {"result": []}))
+
+    myresp = await query_module.post_cohort_ferroehr(
+        fake_request, AUTH, URL_BASE, '{"q": "SELECT c FROM EHR e"}'
+    )
+
+    call = http.calls[0]
+    assert call["url"].endswith("/query/cohort")
+    assert call["data"] == '{"q": "SELECT c FROM EHR e"}'
+    assert myresp["query"] == {"result": []}

@@ -20,6 +20,7 @@ describe('router: tabella rotte', () => {
     ['/demographic', 10],
     ['/archetype', 11],
     ['/terminology', 12],
+    ['/message', 13],
   ];
 
   it.each(expectedIndex)('%s dichiara sidebarIndex %i', (path, index) => {

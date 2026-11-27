@@ -240,6 +240,20 @@
 
 
 
+                <div v-else-if="filteredMethods[selectedMethod].label === 'Run Cohort Query'" class="form-group">
+                  <div class="form-textarea">
+                    <label for="cohort">Cohort Definition JSON:</label>
+                    <textarea id="cohort" v-model="cohortbody" rows="6" cols="80" class="big-textarea"
+                      style="font-size: 18px;" placeholder='{"q": "SELECT c FROM EHR e CONTAINS COMPOSITION c"}'></textarea>
+                  </div>
+
+                  <div class="action-group">
+                    <div v-for="(action, index) in methodActions" :key="index" class="action-button">
+                      <button @click="executeAction(action.action)">{{ action.label }}</button>
+                    </div>
+                  </div>
+                </div>
+
                 <div v-else class="form-group">
 
 
@@ -376,7 +390,7 @@ import { defineComponent } from "vue";
 import axios from 'axios';  // Import axios for making HTTP requests
 import Circle4Spinner from '@/components/ui/Circle4Spinner.vue';
 import { BACKEND_HOST } from '@/config';
-import { clearAuth } from '@/auth';
+import { clearAuth, getPlatform } from '@/auth';
 
 
 
@@ -399,6 +413,8 @@ export default defineComponent({
       queriesinfo: [],
       aqltextarea: false,
       aqltextarea2: false,
+      cohorttextarea: false,
+      cohortbody: '',
       aql: '',
       queries: [],
       resultsName: 'results.json',
@@ -590,18 +606,26 @@ export default defineComponent({
       console.log('currentfile', this.currentFile);
       console.log('labelFile', this.labelFile);
       this.results = null; // Reset results
-      if (this.index2 === 1 || index === 2 || this.index2 >= 4) {
+      if ((this.index2 === 1 || index === 2 || (this.index2 >= 4 && this.index2 <= 5))) {
         this.fetchQueryNames().catch(() => {});
       }
       if (this.index2 === 3 || this.index2 === 5) {
         this.aqltextarea = true;
         this.aqltextarea2 = false;
+        this.cohorttextarea = false;
       } else if (this.index2 === 4) {
         this.aqltextarea = false;
         this.aqltextarea2 = true;
+        this.cohorttextarea = false;
+      } else if (this.index2 === 6) {
+        this.aqltextarea = false;
+        this.aqltextarea2 = false;
+        this.cohorttextarea = true;
+        this.cohortbody = '';
       } else {
         this.aqltextarea = false;
         this.aqltextarea2 = false;
+        this.cohorttextarea = false;
       }
     },
     getMethodsForQuery() {
@@ -615,6 +639,10 @@ export default defineComponent({
           { label: 'Run Query', type: ['Get', 'Post'], what: ['query'] },//6
         ]
       };
+      // Cohort AQL (query/cohort) is a FerroEHR-only surface.
+      if (getPlatform() === 'ferroehr') {
+        methods['methods'].push({ label: 'Run Cohort Query', type: ['Post'], what: ['query'] });//7
+      }
       return methods['methods'] || [];
     },
 
@@ -627,6 +655,7 @@ export default defineComponent({
         [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_query_put' }],//4
         [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_query_run_stored' }],//5
         [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_query_run' }],//6
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_cohort_run' }],//7
       ];
       return actions[index] || [];
     },
@@ -638,6 +667,7 @@ export default defineComponent({
         [],//4
         [{ label: 'Query Method', selected: "Get", options: ['Get', 'Post'] }],//4
         [{ label: 'Query Method', selected: "Get", options: ['Get', 'Post'] }],//5
+        [],//6
       ];
       return radioParams[index] || [];
     },
@@ -690,6 +720,8 @@ export default defineComponent({
           { label: 'Fetch (Optional)', value: '', type: 'text', placeholder: "10" },
           { label: 'Offset (Optional)', value: '', type: 'text', placeholder: "2" },
           { label: 'Query Parameters (Optional)', value: '', type: 'text', placeholder: "param1=value1,param2=value2" },
+        ],
+        [//7 (cohort: the JSON body travels in the textarea)
         ],
       ];
       if ((index === 1 || index >= 4) && params[index] && params[index][0]) {
@@ -859,6 +891,25 @@ export default defineComponent({
           this.resultsOK = true;
           this.resultsName = 'results.json';
           this.results = JSON.stringify(queryResults, null, 2);
+        }
+        catch (error) {
+          console.error("Error in executeAction:", error);
+          this.results = `Error: ${error.message}`;
+        }
+      }
+      else if (action == 'submit_cohort_run') //run cohort query (FerroEHR-only)
+      {
+        this.resultsOK = false;
+        if (!this.cohortbody) {
+          this.results = 'A Cohort Definition JSON is required';
+          return;
+        }
+        try {
+          const cohortResults = await this.runcohortquery(this.cohortbody)
+          console.log('results', cohortResults);
+          this.resultsOK = true;
+          this.resultsName = 'results.json';
+          this.results = JSON.stringify(cohortResults, null, 2);
         }
         catch (error) {
           console.error("Error in executeAction:", error);
@@ -1408,6 +1459,27 @@ export default defineComponent({
         if (error?.response?.status) {
           throw error;
         }
+        throw error;
+      } finally {
+        this.isLoading = false;
+      }
+    },
+
+    async runcohortquery(cohort) {
+      console.log('inside runcohortquery');
+      this.isLoading = true;
+      this.resultsOK = false;
+      try {
+        const response = await axios.post(`http://${BACKEND_HOST}/query/cohort`,
+          { cohort },
+          {
+            headers: { 'Authorization': `Bearer ${localStorage.getItem("authToken")}` },
+            timeout: 2000000,
+          });
+        return response.data.query;
+      }
+      catch (error) {
+        console.error("Error in runcohortquery:", error);
         throw error;
       } finally {
         this.isLoading = false;
