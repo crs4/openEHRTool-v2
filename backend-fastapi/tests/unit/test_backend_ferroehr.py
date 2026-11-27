@@ -908,3 +908,114 @@ async def test_ehrstatus_tags_put_usa_json_e_prefer(fake_request, monkeypatch):
     assert call["headers"]["Content-Type"] == "application/json"
     assert call["headers"]["Prefer"] == "return=representation"
     assert call["data"] == '{"ccv": []}'
+
+
+# ---------------------------------------------------------------------------
+# Demographic contributions e party relationships (FerroEHR)
+# ---------------------------------------------------------------------------
+RELATIONSHIP_ID = "0c6a65d6-a5b1-4a7a-9d1c-3f2b1a6e7d10"
+CONTRIBUTION_ID = "123e4567-e89b-12d3-a456-426614174000"
+
+
+async def test_post_demographic_contribution_etag_e_body(fake_request, monkeypatch):
+    http = install_http(monkeypatch, demographic_module)
+    http.add(
+        "post",
+        json_response(
+            201, {"contribution": {}}, headers={"ETag": f'"{CONTRIBUTION_ID}"'}
+        ),
+    )
+
+    myresp = await demographic_module.post_demographic_contribution_ferroehr(
+        fake_request, AUTH, URL_BASE, '{"contribution": {}}'
+    )
+
+    call = http.calls[0]
+    assert call["url"].endswith("/demographic/contribution")
+    assert call["data"] == '{"contribution": {}}'
+    assert myresp["contributionid"] == CONTRIBUTION_ID
+
+
+async def test_get_demographic_contribution_url(fake_request, monkeypatch):
+    http = install_http(monkeypatch, demographic_module)
+    http.add("get", json_response(200, {"contribution": {}}))
+
+    await demographic_module.get_demographic_contribution_ferroehr(
+        fake_request, AUTH, URL_BASE, CONTRIBUTION_ID
+    )
+
+    assert http.calls[0]["url"].endswith(f"/demographic/contribution/{CONTRIBUTION_ID}")
+
+
+async def test_party_relationship_crud_url_ed_headers(fake_request, monkeypatch):
+    http = install_http(monkeypatch, demographic_module)
+    http.add("post", json_response(201, {"relationship": {}}))
+    http.add("get", json_response(200, {"relationship": {}}))
+    http.add("put", json_response(200, {"relationship": {}}))
+    http.add("delete", text_response(204, ""))
+
+    await demographic_module.post_party_relationship_ferroehr(
+        fake_request, AUTH, URL_BASE, '{"relationship": {}}'
+    )
+    await demographic_module.get_party_relationship_ferroehr(
+        fake_request, AUTH, URL_BASE, RELATIONSHIP_ID, "2026-01-01T00:00:00Z"
+    )
+    await demographic_module.put_party_relationship_ferroehr(
+        fake_request,
+        AUTH,
+        URL_BASE,
+        RELATIONSHIP_ID,
+        '{"relationship": {}}',
+        f"{RELATIONSHIP_ID}::local.ferroehr.org::1",
+    )
+    await demographic_module.delete_party_relationship_ferroehr(
+        fake_request,
+        AUTH,
+        URL_BASE,
+        RELATIONSHIP_ID,
+        f"{RELATIONSHIP_ID}::local.ferroehr.org::1",
+    )
+
+    base = f"/demographic/party_relationship/{RELATIONSHIP_ID}"
+    assert http.calls[0]["url"].endswith("/demographic/party_relationship")
+    assert http.calls[1]["url"].endswith(base)
+    assert http.calls[1]["params"] == {"version_at_time": "2026-01-01T00:00:00Z"}
+    assert http.calls[2]["headers"]["If-Match"] == f"{RELATIONSHIP_ID}::local.ferroehr.org::1"
+    assert http.calls[3]["method"] == "delete"
+    assert http.calls[3]["headers"]["If-Match"] == f"{RELATIONSHIP_ID}::local.ferroehr.org::1"
+
+
+async def test_get_reverse_relationships_url(fake_request, monkeypatch):
+    http = install_http(monkeypatch, demographic_module)
+    http.add("get", json_response(200, {"relationship": {}}))
+
+    await demographic_module.get_reverse_relationships_ferroehr(
+        fake_request, AUTH, URL_BASE, PARTY_ID, ""
+    )
+
+    call = http.calls[0]
+    assert call["url"].endswith(f"/demographic/party/{PARTY_ID}/reverse_relationships")
+    assert not call["params"]
+
+
+async def test_versioned_party_relationship_opzioni(fake_request, monkeypatch):
+    http = install_http(monkeypatch, demographic_module)
+    for _ in range(5):
+        http.add("get", json_response(200, {"relationship": {}}))
+
+    base = f"/demographic/versioned_party_relationship/{RELATIONSHIP_ID}"
+    for option, data in [(1, "versionedinfo"), (2, "x"), (3, "2026-01-01T00:00:00Z"), (4, "vid"), (5, "")]:
+        await demographic_module.get_versioned_party_relationship_ferroehr(
+            fake_request, AUTH, URL_BASE, RELATIONSHIP_ID, option, data
+        )
+
+    suffixes = [
+        base,
+        f"{base}/revision_history",
+        f"{base}/version",
+        f"{base}/version/vid",
+        f"{base}/version",
+    ]
+    for call, suffix in zip(http.calls, suffixes):
+        assert call["url"].endswith(suffix)
+    assert http.calls[2]["params"] == {"version_at_time": "2026-01-01T00:00:00Z"}

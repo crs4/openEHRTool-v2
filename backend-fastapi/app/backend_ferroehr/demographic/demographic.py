@@ -287,3 +287,245 @@ async def get_versioned_party_ferroehr(
             myresp["status"] = "success"
             myresp["party"] = parse_json_response(response)
         return myresp
+
+
+# ---------------------------------------------------------------------------
+# Demographic contributions and party relationships: FerroEHR keeps the
+# whole demographic domain (including CONTRIBUTIONs and relationships)
+# under rest/openehr/v1/demographic; EHRbase exposes none of it.
+# ---------------------------------------------------------------------------
+async def post_demographic_contribution_ferroehr(
+    request: Request, auth: str, url_base: str, contribution: str
+):
+    logger = get_logger(request)
+    logger.debug("inside post_demographic_contribution_ferroehr")
+    async with shared_http_client(request) as client:
+        myresp = {}
+        response = await fetch_post_data(
+            client=client,
+            url=url_normalize(url_base + "demographic/contribution"),
+            headers=_demographic_headers(auth),
+            data=contribution,
+            timeout=get_http_timeout(request),
+        )
+        myresp["status_code"] = response.status_code
+        if 200 <= response.status_code < 210:
+            myresp["status"] = "success"
+            myresp["contributionid"] = _party_id_from_response(response)
+            myresp["contribution"] = parse_json_response(response)
+        return myresp
+
+
+async def get_demographic_contribution_ferroehr(
+    request: Request, auth: str, url_base: str, contributionid: str
+):
+    logger = get_logger(request)
+    logger.debug("inside get_demographic_contribution_ferroehr")
+    async with shared_http_client(request) as client:
+        myresp = {}
+        response = await fetch_get_data(
+            client=client,
+            url=url_normalize(
+                url_base + "demographic/contribution/" + contributionid
+            ),
+            headers=_demographic_headers(auth),
+            timeout=get_http_timeout(request),
+        )
+        myresp["status_code"] = response.status_code
+        if 200 <= response.status_code < 210:
+            myresp["status"] = "success"
+            myresp["contribution"] = parse_json_response(response)
+        return myresp
+
+
+def _party_relationship_url(url_base: str, relationshipid: str = "") -> str:
+    return url_normalize(
+        url_base + "demographic/party_relationship" + ("/" + relationshipid if relationshipid else "")
+    )
+
+
+async def post_party_relationship_ferroehr(
+    request: Request, auth: str, url_base: str, relationship: str
+):
+    logger = get_logger(request)
+    logger.debug("inside post_party_relationship_ferroehr")
+    async with shared_http_client(request) as client:
+        myresp = {}
+        response = await fetch_post_data(
+            client=client,
+            url=_party_relationship_url(url_base),
+            headers=_demographic_headers(auth),
+            data=relationship,
+            timeout=get_http_timeout(request),
+        )
+        myresp["status_code"] = response.status_code
+        if 200 <= response.status_code < 210:
+            myresp["status"] = "success"
+            myresp["relationshipid"] = _party_id_from_response(response)
+            myresp["relationship"] = parse_json_response(response)
+        return myresp
+
+
+async def get_party_relationship_ferroehr(
+    request: Request,
+    auth: str,
+    url_base: str,
+    relationshipid: str,
+    version_at_time: str,
+):
+    logger = get_logger(request)
+    logger.debug("inside get_party_relationship_ferroehr")
+    params = {"version_at_time": version_at_time} if version_at_time else None
+    async with shared_http_client(request) as client:
+        myresp = {}
+        response = await fetch_get_data(
+            client=client,
+            url=_party_relationship_url(url_base, relationshipid),
+            headers=_demographic_headers(auth),
+            params=params,
+            timeout=get_http_timeout(request),
+        )
+        myresp["status_code"] = response.status_code
+        if 200 <= response.status_code < 210:
+            myresp["status"] = "success"
+            myresp["relationship"] = parse_json_response(response)
+        return myresp
+
+
+async def put_party_relationship_ferroehr(
+    request: Request,
+    auth: str,
+    url_base: str,
+    relationshipid: str,
+    relationship: str,
+    version: str,
+):
+    logger = get_logger(request)
+    logger.debug("inside put_party_relationship_ferroehr")
+    async with shared_http_client(request) as client:
+        myresp = {}
+        headers = _demographic_headers(auth)
+        if version:
+            headers["If-Match"] = version
+        response = await fetch_put_data(
+            client=client,
+            url=_party_relationship_url(url_base, relationshipid),
+            headers=headers,
+            data=relationship,
+            timeout=get_http_timeout(request),
+        )
+        myresp["status_code"] = response.status_code
+        if 200 <= response.status_code < 210:
+            myresp["status"] = "success"
+            myresp["relationshipid"] = _party_id_from_response(response)
+            myresp["relationship"] = parse_json_response(response)
+        return myresp
+
+
+async def delete_party_relationship_ferroehr(
+    request: Request,
+    auth: str,
+    url_base: str,
+    relationshipid: str,
+    version: str,
+):
+    logger = get_logger(request)
+    logger.debug("inside delete_party_relationship_ferroehr")
+    async with shared_http_client(request) as client:
+        myresp = {}
+        headers = _demographic_headers(auth)
+        if version:
+            headers["If-Match"] = version
+        response = await fetch_delete_data(
+            client=client,
+            url=_party_relationship_url(url_base, relationshipid),
+            headers=headers,
+            timeout=get_http_timeout(request),
+        )
+        myresp["status_code"] = response.status_code
+        if 200 <= response.status_code < 210:
+            myresp["status"] = "success"
+            myresp["relationship"] = {
+                "status": myresp["status"],
+                "action": f"Deleted party relationship {relationshipid}",
+            }
+        return myresp
+
+
+async def get_reverse_relationships_ferroehr(
+    request: Request,
+    auth: str,
+    url_base: str,
+    partyid: str,
+    version_at_time: str,
+):
+    logger = get_logger(request)
+    logger.debug("inside get_reverse_relationships_ferroehr")
+    params = {"version_at_time": version_at_time} if version_at_time else None
+    async with shared_http_client(request) as client:
+        myresp = {}
+        response = await fetch_get_data(
+            client=client,
+            url=url_normalize(
+                url_base + "demographic/party/" + partyid + "/reverse_relationships"
+            ),
+            headers=_demographic_headers(auth),
+            params=params,
+            timeout=get_http_timeout(request),
+        )
+        myresp["status_code"] = response.status_code
+        if 200 <= response.status_code < 210:
+            myresp["status"] = "success"
+            myresp["relationship"] = parse_json_response(response)
+        return myresp
+
+
+async def get_versioned_party_relationship_ferroehr(
+    request: Request,
+    auth: str,
+    url_base: str,
+    relationshipid: str,
+    option: int,
+    data: str,
+):
+    """VERSIONED_PARTY_RELATIONSHIP container, same option codes as party:
+
+    1 container info, 2 revision history, 3 version at time,
+    4 version by version uid, 5 latest version.
+    """
+    logger = get_logger(request)
+    logger.debug("inside get_versioned_party_relationship_ferroehr")
+    async with shared_http_client(request) as client:
+        myresp = {}
+        headers = _demographic_headers(auth)
+        params = None
+        base = "demographic/versioned_party_relationship/" + relationshipid
+        myurl = url_normalize(url_base + base)
+        if option == 1:  # info
+            pass
+        elif option == 2:  # revision history
+            myurl = url_normalize(url_base + base + "/revision_history")
+        elif option == 3:  # version at time
+            params = {"version_at_time": data}
+            myurl = url_normalize(url_base + base + "/version")
+        elif option == 4:  # version by version uid
+            myurl = url_normalize(url_base + base + "/version/" + data)
+        elif option == 5:  # latest version
+            myurl = url_normalize(url_base + base + "/version")
+        else:
+            logger.error(f"Invalid option value: {option}")
+            raise HTTPException(
+                status_code=400, detail=f"Invalid option value: {option}"
+            )
+        response = await fetch_get_data(
+            client=client,
+            url=myurl,
+            headers=headers,
+            params=params,
+            timeout=get_http_timeout(request),
+        )
+        myresp["status_code"] = response.status_code
+        if 200 <= response.status_code < 210:
+            myresp["status"] = "success"
+            myresp["relationship"] = parse_json_response(response)
+        return myresp

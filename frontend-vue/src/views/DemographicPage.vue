@@ -262,6 +262,14 @@ export default defineComponent({
         { body: true, label: 'Tags JSON' },
         { body: false, label: '' },
         { body: false, label: '' },
+        { body: false, label: '' },
+        { body: true, label: 'Contribution JSON' },
+        { body: true, label: 'Relationship JSON' },
+        { body: false, label: '' },
+        { body: true, label: 'Relationship JSON' },
+        { body: false, label: '' },
+        { body: false, label: '' },
+        { body: false, label: '' },
       ];
       return needBody[index] || { body: false, label: '' };
     },
@@ -291,6 +299,14 @@ export default defineComponent({
         { label: 'Replace Party Tags', type: ['Put'] },//6
         { label: 'Delete Party Tag', type: ['Delete'] },//7
         { label: 'Retrieve Versioned Party', type: ['Get'] },//8
+        { label: 'Retrieve Demographic Contribution', type: ['Get'] },//9
+        { label: 'Create Demographic Contribution', type: ['Post'] },//10
+        { label: 'Create Party Relationship', type: ['Post'] },//11
+        { label: 'Retrieve Party Relationship', type: ['Get'] },//12
+        { label: 'Update Party Relationship', type: ['Put'] },//13
+        { label: 'Delete Party Relationship', type: ['Delete'] },//14
+        { label: 'Retrieve Reverse Relationships', type: ['Get'] },//15
+        { label: 'Retrieve Versioned Party Relationship', type: ['Get'] },//16
       ];
       return methods;
     },
@@ -306,6 +322,14 @@ export default defineComponent({
         [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_tags_put' }],//6
         [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_tag_delete' }],//7
         [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_versioned_party' }],//8
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_contribution_get' }],//9
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_contribution_post' }],//10
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_relationship_post' }],//11
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_relationship_get' }],//12
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_relationship_put' }],//13
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_relationship_delete' }],//14
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_reverse_relationships' }],//15
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_versioned_relationship' }],//16
       ];
       return actions[index] || [];
     },
@@ -343,6 +367,33 @@ export default defineComponent({
         ],
         [//8
           { label: "Party Id", value: "", type: "text", placeholder: "Party Uid" },
+          { label: "Data", value: "", type: "text", placeholder: "versionedinfo | versionedhistory | datetime | version uid | (empty = latest)" },
+        ],
+        [//9
+          { label: "Contribution Id", value: "", type: "text", placeholder: "Contribution Uid" },
+        ],
+        [//10
+        ],
+        [//11
+        ],
+        [//12
+          { label: "Relationship Id", value: "", type: "text", placeholder: "Relationship Uid" },
+          { label: "Version At Time (optional)", value: "", type: "text", placeholder: "2026-01-01T00:00:00Z" },
+        ],
+        [//13
+          { label: "Relationship Id", value: "", type: "text", placeholder: "Relationship Uid" },
+          { label: "Version Id (If-Match)", value: "", type: "text", placeholder: "Optional current version id" },
+        ],
+        [//14
+          { label: "Relationship Id", value: "", type: "text", placeholder: "Relationship Uid" },
+          { label: "Version Id (If-Match)", value: "", type: "text", placeholder: "Optional current version id" },
+        ],
+        [//15
+          { label: "Party Id", value: "", type: "text", placeholder: "Party Uid" },
+          { label: "Version At Time (optional)", value: "", type: "text", placeholder: "2026-01-01T00:00:00Z" },
+        ],
+        [//16
+          { label: "Versioned Relationship Id", value: "", type: "text", placeholder: "Versioned object Uid" },
           { label: "Data", value: "", type: "text", placeholder: "versionedinfo | versionedhistory | datetime | version uid | (empty = latest)" },
         ],
       ];
@@ -413,6 +464,64 @@ export default defineComponent({
         } else if (action === 'submit_versioned_party') {
           const data = this.findParam('Data')?.value || '';
           partyResults = await this.getversionedparty(partyId, data);
+        } else if (action === 'submit_contribution_get') {
+          const contributionId = this.findParam('Contribution Id')?.value || '';
+          if (!contributionId) {
+            this.results = 'Contribution Id is required';
+            return;
+          }
+          partyResults = await this.getcontribution(contributionId);
+        } else if (action === 'submit_contribution_post') {
+          if (!this.bodyText) {
+            this.results = 'Contribution JSON is required';
+            return;
+          }
+          partyResults = await this.postcontribution(this.bodyText);
+        } else if (action === 'submit_relationship_post') {
+          if (!this.bodyText) {
+            this.results = 'Relationship JSON is required';
+            return;
+          }
+          partyResults = await this.postrelationship(this.bodyText);
+        } else if (action === 'submit_relationship_get') {
+          const relationshipId = this.findParam('Relationship Id')?.value || '';
+          if (!relationshipId) {
+            this.results = 'Relationship Id is required';
+            return;
+          }
+          const vat = this.findParam('Version At Time (optional)')?.value || '';
+          partyResults = await this.getrelationship(relationshipId, vat);
+        } else if (action === 'submit_relationship_put') {
+          const relationshipId = this.findParam('Relationship Id')?.value || '';
+          if (!relationshipId) {
+            this.results = 'Relationship Id is required';
+            return;
+          }
+          if (!this.bodyText) {
+            this.results = 'Relationship JSON is required';
+            return;
+          }
+          const version = this.findParam('Version Id (If-Match)')?.value || '';
+          partyResults = await this.putrelationship(relationshipId, this.bodyText, version);
+        } else if (action === 'submit_relationship_delete') {
+          const relationshipId = this.findParam('Relationship Id')?.value || '';
+          if (!relationshipId) {
+            this.results = 'Relationship Id is required';
+            return;
+          }
+          const version = this.findParam('Version Id (If-Match)')?.value || '';
+          partyResults = await this.deleterelationship(relationshipId, version);
+        } else if (action === 'submit_reverse_relationships') {
+          const vat = this.findParam('Version At Time (optional)')?.value || '';
+          partyResults = await this.getreverserelationships(partyId, vat);
+        } else if (action === 'submit_versioned_relationship') {
+          const versionedId = this.findParam('Versioned Relationship Id')?.value || '';
+          if (!versionedId) {
+            this.results = 'Versioned Relationship Id is required';
+            return;
+          }
+          const data = this.findParam('Data')?.value || '';
+          partyResults = await this.getversionedrelationship(versionedId, data);
         } else {
           this.results = null;
           this.resultsOK = false;
@@ -471,6 +580,46 @@ export default defineComponent({
     },
     async getversionedparty(partyid, data) {
       const response = await axios.get(`http://${BACKEND_HOST}/demographic/versioned_party/${partyid}`,
+        { headers: this.authHeaders(), params: { data }, timeout: 2000000 });
+      return response.data;
+    },
+    async getcontribution(contributionid) {
+      const response = await axios.get(`http://${BACKEND_HOST}/demographic/contribution/${contributionid}`,
+        { headers: this.authHeaders(), timeout: 2000000 });
+      return response.data;
+    },
+    async postcontribution(contribution) {
+      const response = await axios.post(`http://${BACKEND_HOST}/demographic/contribution`,
+        { contribution }, { headers: this.authHeaders(), timeout: 2000000 });
+      return response.data;
+    },
+    async postrelationship(relationship) {
+      const response = await axios.post(`http://${BACKEND_HOST}/demographic/party_relationship`,
+        { relationship }, { headers: this.authHeaders(), timeout: 2000000 });
+      return response.data;
+    },
+    async getrelationship(relationshipid, versionattime) {
+      const response = await axios.get(`http://${BACKEND_HOST}/demographic/party_relationship/${relationshipid}`,
+        { headers: this.authHeaders(), params: { version_at_time: versionattime }, timeout: 2000000 });
+      return response.data;
+    },
+    async putrelationship(relationshipid, relationship, version) {
+      const response = await axios.put(`http://${BACKEND_HOST}/demographic/party_relationship/${relationshipid}`,
+        { relationship }, { headers: this.authHeaders(), params: { version }, timeout: 2000000 });
+      return response.data;
+    },
+    async deleterelationship(relationshipid, version) {
+      const response = await axios.delete(`http://${BACKEND_HOST}/demographic/party_relationship/${relationshipid}`,
+        { headers: this.authHeaders(), params: { version }, timeout: 2000000 });
+      return response.data;
+    },
+    async getreverserelationships(partyid, versionattime) {
+      const response = await axios.get(`http://${BACKEND_HOST}/demographic/party/${partyid}/reverse_relationships`,
+        { headers: this.authHeaders(), params: { version_at_time: versionattime }, timeout: 2000000 });
+      return response.data;
+    },
+    async getversionedrelationship(versionedid, data) {
+      const response = await axios.get(`http://${BACKEND_HOST}/demographic/versioned_party_relationship/${versionedid}`,
         { headers: this.authHeaders(), params: { data }, timeout: 2000000 });
       return response.data;
     },

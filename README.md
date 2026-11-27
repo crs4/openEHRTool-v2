@@ -42,6 +42,15 @@ tags, and retrieve versioned parties (latest version, versioned info,
 revision history, at a given time or by version uid). With an EHRbase
 session the page explains that the domain is FerroEHR-only.
 
+The same page also covers the rest of FerroEHR's demographic domain:
+**demographic CONTRIBUTIONs** (create and retrieve under
+`demographic/contribution`) and **party relationships** — create, retrieve,
+update and delete `party_relationship` resources (updates and deletes carry
+the current version id as `If-Match`, retrievals accept an optional
+`version_at_time`), retrieve a party's **reverse relationships**, and
+retrieve the **versioned party relationship** container (latest version,
+versioned info, revision history, at a given time or by version uid).
+
 ### Composition item tags (FerroEHR)
 
 FerroEHR stores openEHR item tags on compositions; EHRbase does not expose

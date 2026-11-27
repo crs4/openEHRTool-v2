@@ -14,6 +14,14 @@ from app.backend_ferroehr.demographic.demographic import (
     put_party_tags_ferroehr,
     delete_party_tag_ferroehr,
     get_versioned_party_ferroehr,
+    post_demographic_contribution_ferroehr,
+    get_demographic_contribution_ferroehr,
+    post_party_relationship_ferroehr,
+    get_party_relationship_ferroehr,
+    put_party_relationship_ferroehr,
+    delete_party_relationship_ferroehr,
+    get_reverse_relationships_ferroehr,
+    get_versioned_party_relationship_ferroehr,
 )
 from app.models.demographic.demographic import get_party_type_enum_value
 from datetime import datetime
@@ -94,6 +102,374 @@ async def get_versioned_party(
             print(f"An exception occurred during get_versioned_party: {e}")
             raise HTTPException(
                 status_code=500, detail="Server error during get_versioned_party"
+            )
+
+
+# ---------------------------------------------------------------------------
+# Demographic contributions and party relationships: these static paths
+# must be registered before the /{partytype} catch-all below
+# ---------------------------------------------------------------------------
+@router.post("/contribution")
+async def post_demographic_contribution(
+    request: Request,
+    data: dict = None,
+    redis_client: redis.StrictRedis = Depends(get_redis_client),
+    session: dict = Depends(get_session_dep),
+):
+    auth = session["auth"]
+    logger = get_logger(request)
+    logger.debug("inside post_demographic_contribution")
+    _require_ferroehr(session)
+    contribution = (data or {}).get("contribution", "")
+    if not contribution:
+        raise HTTPException(status_code=400, detail="contribution body is required")
+
+    try:
+        url_base = session["url_base"]
+        response = await post_demographic_contribution_ferroehr(
+            request, auth, url_base, contribution
+        )
+        insertlogline(
+            redis_client,
+            "Post demographic contribution: demographic contribution created successfully",
+        )
+        return {"contribution": response["contribution"]}
+    except Exception as e:
+        logger.error(f"An exception occurred during post_demographic_contribution: {e}")
+        if 400 <= get_exception_status_code(e) < 500:
+            insertlogline(
+                redis_client,
+                "Post demographic contribution: demographic contribution could not be created",
+            )
+            return JSONResponse(
+                content={"contribution": e.__dict__},
+                status_code=get_exception_status_code(e),
+            )
+        else:
+            print(f"An exception occurred during post_demographic_contribution: {e}")
+            raise HTTPException(
+                status_code=500,
+                detail="Server error during post_demographic_contribution",
+            )
+
+
+@router.get("/contribution/{contributionid}")
+async def get_demographic_contribution(
+    request: Request,
+    contributionid: str,
+    redis_client: redis.StrictRedis = Depends(get_redis_client),
+    session: dict = Depends(get_session_dep),
+):
+    auth = session["auth"]
+    logger = get_logger(request)
+    logger.debug("inside get_demographic_contribution")
+    _require_ferroehr(session)
+
+    try:
+        url_base = session["url_base"]
+        response = await get_demographic_contribution_ferroehr(
+            request, auth, url_base, contributionid
+        )
+        insertlogline(
+            redis_client,
+            f"Get demographic contribution: contribution {contributionid} retrieved successfully",
+        )
+        return {"contribution": response["contribution"]}
+    except Exception as e:
+        logger.error(f"An exception occurred during get_demographic_contribution: {e}")
+        if 400 <= get_exception_status_code(e) < 500:
+            insertlogline(
+                redis_client,
+                f"Get demographic contribution: contribution {contributionid} could not be retrieved",
+            )
+            return JSONResponse(
+                content={"contribution": e.__dict__},
+                status_code=get_exception_status_code(e),
+            )
+        else:
+            print(f"An exception occurred during get_demographic_contribution: {e}")
+            raise HTTPException(
+                status_code=500,
+                detail="Server error during get_demographic_contribution",
+            )
+
+
+@router.post("/party_relationship")
+async def post_party_relationship(
+    request: Request,
+    data: dict = None,
+    redis_client: redis.StrictRedis = Depends(get_redis_client),
+    session: dict = Depends(get_session_dep),
+):
+    auth = session["auth"]
+    logger = get_logger(request)
+    logger.debug("inside post_party_relationship")
+    _require_ferroehr(session)
+    relationship = (data or {}).get("relationship", "")
+    if not relationship:
+        raise HTTPException(status_code=400, detail="relationship body is required")
+
+    try:
+        url_base = session["url_base"]
+        response = await post_party_relationship_ferroehr(
+            request, auth, url_base, relationship
+        )
+        insertlogline(
+            redis_client,
+            "Create party relationship: party relationship created successfully",
+        )
+        return {"relationship": response["relationship"]}
+    except Exception as e:
+        logger.error(f"An exception occurred during post_party_relationship: {e}")
+        if 400 <= get_exception_status_code(e) < 500:
+            insertlogline(
+                redis_client,
+                "Create party relationship: party relationship could not be created",
+            )
+            return JSONResponse(
+                content={"relationship": e.__dict__},
+                status_code=get_exception_status_code(e),
+            )
+        else:
+            print(f"An exception occurred during post_party_relationship: {e}")
+            raise HTTPException(
+                status_code=500, detail="Server error during post_party_relationship"
+            )
+
+
+@router.get("/party_relationship/{relationshipid}")
+async def get_party_relationship(
+    request: Request,
+    relationshipid: str,
+    version_at_time: str = Query(None),
+    redis_client: redis.StrictRedis = Depends(get_redis_client),
+    session: dict = Depends(get_session_dep),
+):
+    auth = session["auth"]
+    logger = get_logger(request)
+    logger.debug("inside get_party_relationship")
+    _require_ferroehr(session)
+
+    try:
+        url_base = session["url_base"]
+        response = await get_party_relationship_ferroehr(
+            request, auth, url_base, relationshipid, version_at_time or ""
+        )
+        insertlogline(
+            redis_client,
+            f"Get party relationship: relationship {relationshipid} retrieved successfully",
+        )
+        return {"relationship": response["relationship"]}
+    except Exception as e:
+        logger.error(f"An exception occurred during get_party_relationship: {e}")
+        if 400 <= get_exception_status_code(e) < 500:
+            insertlogline(
+                redis_client,
+                f"Get party relationship: relationship {relationshipid} could not be retrieved",
+            )
+            return JSONResponse(
+                content={"relationship": e.__dict__},
+                status_code=get_exception_status_code(e),
+            )
+        else:
+            print(f"An exception occurred during get_party_relationship: {e}")
+            raise HTTPException(
+                status_code=500, detail="Server error during get_party_relationship"
+            )
+
+
+@router.put("/party_relationship/{relationshipid}")
+async def put_party_relationship(
+    request: Request,
+    relationshipid: str,
+    data: dict = None,
+    version: str = Query(None),
+    redis_client: redis.StrictRedis = Depends(get_redis_client),
+    session: dict = Depends(get_session_dep),
+):
+    auth = session["auth"]
+    logger = get_logger(request)
+    logger.debug("inside put_party_relationship")
+    _require_ferroehr(session)
+    relationship = (data or {}).get("relationship", "")
+    if not relationship:
+        raise HTTPException(status_code=400, detail="relationship body is required")
+
+    try:
+        url_base = session["url_base"]
+        response = await put_party_relationship_ferroehr(
+            request, auth, url_base, relationshipid, relationship, version or ""
+        )
+        insertlogline(
+            redis_client,
+            f"Update party relationship: relationship {relationshipid} updated successfully",
+        )
+        return {"relationship": response["relationship"]}
+    except Exception as e:
+        logger.error(f"An exception occurred during put_party_relationship: {e}")
+        if 400 <= get_exception_status_code(e) < 500:
+            insertlogline(
+                redis_client,
+                f"Update party relationship: relationship {relationshipid} could not be updated",
+            )
+            return JSONResponse(
+                content={"relationship": e.__dict__},
+                status_code=get_exception_status_code(e),
+            )
+        else:
+            print(f"An exception occurred during put_party_relationship: {e}")
+            raise HTTPException(
+                status_code=500, detail="Server error during put_party_relationship"
+            )
+
+
+@router.delete("/party_relationship/{relationshipid}")
+async def delete_party_relationship(
+    request: Request,
+    relationshipid: str,
+    version: str = Query(None),
+    redis_client: redis.StrictRedis = Depends(get_redis_client),
+    session: dict = Depends(get_session_dep),
+):
+    auth = session["auth"]
+    logger = get_logger(request)
+    logger.debug("inside delete_party_relationship")
+    _require_ferroehr(session)
+
+    try:
+        url_base = session["url_base"]
+        response = await delete_party_relationship_ferroehr(
+            request, auth, url_base, relationshipid, version or ""
+        )
+        insertlogline(
+            redis_client,
+            f"Delete party relationship: relationship {relationshipid} deleted successfully",
+        )
+        return {"relationship": response["relationship"]}
+    except Exception as e:
+        logger.error(f"An exception occurred during delete_party_relationship: {e}")
+        if 400 <= get_exception_status_code(e) < 500:
+            insertlogline(
+                redis_client,
+                f"Delete party relationship: relationship {relationshipid} could not be deleted",
+            )
+            return JSONResponse(
+                content={"relationship": e.__dict__},
+                status_code=get_exception_status_code(e),
+            )
+        else:
+            print(f"An exception occurred during delete_party_relationship: {e}")
+            raise HTTPException(
+                status_code=500, detail="Server error during delete_party_relationship"
+            )
+
+
+@router.get("/party/{partyid}/reverse_relationships")
+async def get_reverse_relationships(
+    request: Request,
+    partyid: str,
+    version_at_time: str = Query(None),
+    redis_client: redis.StrictRedis = Depends(get_redis_client),
+    session: dict = Depends(get_session_dep),
+):
+    auth = session["auth"]
+    logger = get_logger(request)
+    logger.debug("inside get_reverse_relationships")
+    _require_ferroehr(session)
+
+    try:
+        url_base = session["url_base"]
+        response = await get_reverse_relationships_ferroehr(
+            request, auth, url_base, partyid, version_at_time or ""
+        )
+        insertlogline(
+            redis_client,
+            f"Get reverse relationships: reverse relationships of party {partyid} retrieved successfully",
+        )
+        return {"relationship": response["relationship"]}
+    except Exception as e:
+        logger.error(f"An exception occurred during get_reverse_relationships: {e}")
+        if 400 <= get_exception_status_code(e) < 500:
+            insertlogline(
+                redis_client,
+                f"Get reverse relationships: reverse relationships of party {partyid} could not be retrieved",
+            )
+            return JSONResponse(
+                content={"relationship": e.__dict__},
+                status_code=get_exception_status_code(e),
+            )
+        else:
+            print(f"An exception occurred during get_reverse_relationships: {e}")
+            raise HTTPException(
+                status_code=500, detail="Server error during get_reverse_relationships"
+            )
+
+
+@router.get("/versioned_party_relationship/{relationshipid}")
+async def get_versioned_party_relationship(
+    request: Request,
+    relationshipid: str,
+    data: str = Query(None),
+    redis_client: redis.StrictRedis = Depends(get_redis_client),
+    session: dict = Depends(get_session_dep),
+):
+    auth = session["auth"]
+    logger = get_logger(request)
+    logger.debug("inside get_versioned_party_relationship")
+    _require_ferroehr(session)
+
+    # same option codes as the versioned party route
+    option = 0
+    try:
+        if data == "":
+            option = 5
+        elif data == "versionedinfo":
+            option = 1
+        elif data == "versionedhistory":
+            option = 2
+        elif "::" in data:
+            try:
+                UUID(data.split("::")[0])
+                option = 4
+            except ValueError:
+                pass
+        else:
+            try:
+                datetime.fromisoformat(data)
+                option = 3
+            except ValueError:
+                pass
+        if option == 0:
+            raise HTTPException(status_code=400)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid data")
+
+    try:
+        url_base = session["url_base"]
+        response = await get_versioned_party_relationship_ferroehr(
+            request, auth, url_base, relationshipid, option, data
+        )
+        insertlogline(
+            redis_client,
+            f"Get versioned party relationship: container {relationshipid} retrieved successfully",
+        )
+        return {"relationship": response["relationship"]}
+    except Exception as e:
+        logger.error(f"An exception occurred during get_versioned_party_relationship: {e}")
+        if 400 <= get_exception_status_code(e) < 500:
+            insertlogline(
+                redis_client,
+                f"Get versioned party relationship: container {relationshipid} could not be retrieved",
+            )
+            return JSONResponse(
+                content={"relationship": e.__dict__},
+                status_code=get_exception_status_code(e),
+            )
+        else:
+            print(f"An exception occurred during get_versioned_party_relationship: {e}")
+            raise HTTPException(
+                status_code=500,
+                detail="Server error during get_versioned_party_relationship",
             )
 
 

@@ -957,3 +957,235 @@ def test_runstored_query_route_chiama_la_routine_ferroehr(
 
     assert response.status_code == 200
     assert response.json() == {"query": {"result": [[1]]}}
+
+
+# ---------------------------------------------------------------------------
+# Demographic contributions e party relationships (FerroEHR)
+# ---------------------------------------------------------------------------
+CONTRIBUTION_ID = "123e4567-e89b-12d3-a456-426614174000"
+RELATIONSHIP_ID = "0c6a65d6-a5b1-4a7a-9d1c-3f2b1a6e7d10"
+
+
+def test_demographic_contribution_create_usa_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        demographic_route,
+        "post_demographic_contribution_ferroehr",
+        result={
+            "status_code": 201,
+            "status": "success",
+            "contribution": {"contribution": {}},
+        },
+    )
+
+    response = client.post(
+        "/demographic/contribution",
+        headers=ferroehr_auth_headers,
+        json={"contribution": '{"contribution": {}}'},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"contribution": {"contribution": {}}}
+
+
+def test_demographic_contribution_create_senza_body_restituisce_400(
+    client, ferroehr_auth_headers
+):
+    response = client.post(
+        "/demographic/contribution", headers=ferroehr_auth_headers, json={}
+    )
+
+    assert response.status_code == 400
+
+
+def test_demographic_contribution_get_usa_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        demographic_route,
+        "get_demographic_contribution_ferroehr",
+        result={
+            "status_code": 200,
+            "status": "success",
+            "contribution": {"contribution": {"uid": CONTRIBUTION_ID}},
+        },
+    )
+
+    response = client.get(
+        f"/demographic/contribution/{CONTRIBUTION_ID}",
+        headers=ferroehr_auth_headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json()["contribution"]["contribution"]["uid"] == CONTRIBUTION_ID
+
+
+def test_party_relationship_create_usa_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        demographic_route,
+        "post_party_relationship_ferroehr",
+        result={
+            "status_code": 201,
+            "status": "success",
+            "relationship": {"relationship": {}},
+        },
+    )
+
+    response = client.post(
+        "/demographic/party_relationship",
+        headers=ferroehr_auth_headers,
+        json={"relationship": '{"relationship": {}}'},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"relationship": {"relationship": {}}}
+
+
+def test_party_relationship_get_usa_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        demographic_route,
+        "get_party_relationship_ferroehr",
+        result={
+            "status_code": 200,
+            "status": "success",
+            "relationship": {"relationship": {"id": RELATIONSHIP_ID}},
+        },
+    )
+
+    response = client.get(
+        f"/demographic/party_relationship/{RELATIONSHIP_ID}",
+        headers=ferroehr_auth_headers,
+    )
+
+    assert response.status_code == 200
+
+
+def test_party_relationship_put_usa_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        demographic_route,
+        "put_party_relationship_ferroehr",
+        result={
+            "status_code": 200,
+            "status": "success",
+            "relationship": {"relationship": {}},
+        },
+    )
+
+    response = client.put(
+        f"/demographic/party_relationship/{RELATIONSHIP_ID}",
+        headers=ferroehr_auth_headers,
+        json={"relationship": '{"relationship": {}}'},
+    )
+
+    assert response.status_code == 200
+
+
+def test_party_relationship_delete_usa_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        demographic_route,
+        "delete_party_relationship_ferroehr",
+        result={"status_code": 204, "status": "success", "relationship": {}},
+    )
+
+    response = client.delete(
+        f"/demographic/party_relationship/{RELATIONSHIP_ID}",
+        headers=ferroehr_auth_headers,
+    )
+
+    assert response.status_code == 200
+
+
+def test_reverse_relationships_usa_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        demographic_route,
+        "get_reverse_relationships_ferroehr",
+        result={
+            "status_code": 200,
+            "status": "success",
+            "relationship": {"relationship": []},
+        },
+    )
+
+    response = client.get(
+        f"/demographic/party/{EHR_ID}/reverse_relationships",
+        headers=ferroehr_auth_headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"relationship": {"relationship": []}}
+
+
+def test_versioned_party_relationship_usa_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        demographic_route,
+        "get_versioned_party_relationship_ferroehr",
+        result={
+            "status_code": 200,
+            "status": "success",
+            "relationship": {"revision_history": []},
+        },
+    )
+
+    response = client.get(
+        f"/demographic/versioned_party_relationship/{RELATIONSHIP_ID}"
+        "?data=versionedhistory",
+        headers=ferroehr_auth_headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"relationship": {"revision_history": []}}
+
+
+def test_versioned_party_relationship_data_invalido_restituisce_400(
+    client, ferroehr_auth_headers
+):
+    response = client.get(
+        f"/demographic/versioned_party_relationship/{RELATIONSHIP_ID}"
+        "?data=non-una-data",
+        headers=ferroehr_auth_headers,
+    )
+
+    assert response.status_code == 400
+
+
+@pytest.mark.parametrize(
+    "method,url",
+    [
+        ("post", "/demographic/contribution"),
+        ("get", f"/demographic/contribution/{CONTRIBUTION_ID}"),
+        ("post", "/demographic/party_relationship"),
+        ("get", f"/demographic/party_relationship/{RELATIONSHIP_ID}"),
+        ("delete", f"/demographic/party_relationship/{RELATIONSHIP_ID}"),
+        ("get", f"/demographic/party/{EHR_ID}/reverse_relationships"),
+        (
+            "get",
+            f"/demographic/versioned_party_relationship/{RELATIONSHIP_ID}"
+            "?data=versionedhistory",
+        ),
+    ],
+)
+def test_relationships_su_ehrbase_restituisce_400(client, auth_headers, method, url):
+    response = getattr(client, method)(url, headers=auth_headers)
+
+    assert response.status_code == 400
