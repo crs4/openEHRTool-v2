@@ -761,3 +761,107 @@ def test_terminology_su_ehrbase_restituisce_400(client, auth_headers, url):
     response = client.get(url, headers=auth_headers)
 
     assert response.status_code == 400
+
+
+# ---------------------------------------------------------------------------
+# EHR tags e item tags dell'ehr_status (FerroEHR)
+# ---------------------------------------------------------------------------
+STATUS_ID = "123e4567-e89b-12d3-a456-426614174000::local.ferroehr.org::1"
+
+
+def test_ehr_tags_usa_la_routine_ferroehr(client, ferroehr_auth_headers, monkeypatch):
+    install(
+        monkeypatch,
+        ehr_route,
+        "get_ehr_tags_ferroehr",
+        result={"status_code": 200, "status": "success", "tags": {"ccv": []}},
+    )
+
+    response = client.get(f"/ehr/{EHR_ID}/tags", headers=ferroehr_auth_headers)
+
+    assert response.status_code == 200
+    assert response.json() == {"tags": {"ccv": []}}
+
+
+def test_ehrstatus_tags_get_usa_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        ehr_route,
+        "get_ehrstatus_tags_ferroehr",
+        result={"status_code": 200, "status": "success", "tags": {}},
+    )
+
+    response = client.get(
+        f"/ehr/{EHR_ID}/ehrstatus/tags?statusid={STATUS_ID}",
+        headers=ferroehr_auth_headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"tags": {}}
+
+
+def test_ehrstatus_tags_put_usa_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        ehr_route,
+        "put_ehrstatus_tags_ferroehr",
+        result={"status_code": 200, "status": "success", "tags": {"ccv": []}},
+    )
+
+    response = client.put(
+        f"/ehr/{EHR_ID}/ehrstatus/tags?statusid={STATUS_ID}",
+        headers=ferroehr_auth_headers,
+        json={"tags": '{"ccv": []}'},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"tags": {"ccv": []}}
+
+
+def test_ehrstatus_tag_delete_usa_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        ehr_route,
+        "delete_ehrstatus_tag_ferroehr",
+        result={"status_code": 204, "status": "success", "tags": {}},
+    )
+
+    response = client.delete(
+        f"/ehr/{EHR_ID}/ehrstatus/tags/ccv?statusid={STATUS_ID}",
+        headers=ferroehr_auth_headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"tags": {}}
+
+
+def test_ehrstatus_tags_put_senza_body_restituisce_400(
+    client, ferroehr_auth_headers
+):
+    response = client.put(
+        f"/ehr/{EHR_ID}/ehrstatus/tags?statusid={STATUS_ID}",
+        headers=ferroehr_auth_headers,
+        json={},
+    )
+
+    assert response.status_code == 400
+
+
+@pytest.mark.parametrize(
+    "method,url",
+    [
+        ("get", f"/ehr/{EHR_ID}/tags"),
+        ("get", f"/ehr/{EHR_ID}/ehrstatus/tags?statusid={STATUS_ID}"),
+        ("delete", f"/ehr/{EHR_ID}/ehrstatus/tags/ccv?statusid={STATUS_ID}"),
+    ],
+)
+def test_ehr_tags_su_ehrbase_restituisce_400(client, auth_headers, method, url):
+    response = getattr(client, method)(url, headers=auth_headers)
+
+    assert response.status_code == 400

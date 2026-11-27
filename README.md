@@ -48,6 +48,16 @@ FerroEHR stores openEHR item tags on compositions; EHRbase does not expose
 them. With a FerroEHR session the Composition page gains *Retrieve
 Composition Tags*, *Replace Composition Tags* and *Delete Composition Tag*.
 
+### EHR and ehr_status tags (FerroEHR)
+
+FerroEHR also attaches item tags to the EHR as a whole and to each
+`ehr_status` version; EHRbase exposes neither. With a FerroEHR session the
+EHR page gains *Retrieve EHR Tags* (the whole-EHR tag index, optionally
+filtered by `tag_key`, `tag_value` and `tag_target_path`), *Retrieve
+EHRStatus Tags*, *Replace EHRStatus Tags* (paste the tag map as JSON) and
+*Delete EHRStatus Tag*. All of them address an `ehr_status` by its full
+versioned id (`uuid::origin::checksum`).
+
 ### Contribution listing (FerroEHR)
 
 EHRbase has no endpoint to list the CONTRIBUTIONs of an EHR, FerroEHR does.

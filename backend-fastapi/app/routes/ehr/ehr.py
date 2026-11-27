@@ -4,6 +4,7 @@ from app.utils import get_logger
 from app.utils import insertlogline
 from app.utils import get_exception_status_code
 from app.utils import select_backend
+from app.utils import is_ferroehr
 from fastapi.responses import JSONResponse
 from app.backend_ehrbase.ehr.ehr import (
     get_ehr_by_ehrid_ehrbase,
@@ -32,6 +33,10 @@ from app.backend_ferroehr.ehr.ehr import (
     put_directory_ferroehr,
     get_directory_ferroehr,
     delete_directory_ferroehr,
+    get_ehr_tags_ferroehr,
+    get_ehrstatus_tags_ferroehr,
+    put_ehrstatus_tags_ferroehr,
+    delete_ehrstatus_tag_ferroehr,
 )
 import redis
 from app.dependencies.redis_dependency import get_redis_client
@@ -914,4 +919,196 @@ async def delete_directory(
             print(f"An exception occurred during delete_directory: {e}")
             raise HTTPException(
                 status_code=500, detail="Server error during delete_directory"
+            )
+
+
+# ---------------------------------------------------------------------------
+# EHR tags and ehr_status item tags: FerroEHR only, EHRbase exposes neither
+# ---------------------------------------------------------------------------
+def _require_ferroehr_tags(session: dict):
+    if not is_ferroehr(session):
+        raise HTTPException(
+            status_code=400,
+            detail="EHR and ehr_status tags are only supported on FerroEHR",
+        )
+
+
+@router.get("/{ehrid}/tags")
+async def get_ehr_tags(
+    request: Request,
+    ehrid: UUID,
+    tag_key: str = Query(None),
+    tag_value: str = Query(None),
+    tag_target_path: str = Query(None),
+    redis_client: redis.StrictRedis = Depends(get_redis_client),
+    session: dict = Depends(get_session_dep),
+):
+    auth = session["auth"]
+    logger = get_logger(request)
+    logger.debug("inside get_ehr_tags")
+    _require_ferroehr_tags(session)
+    ehrid = str(ehrid)
+
+    try:
+        url_base = session["url_base"]
+        response = await get_ehr_tags_ferroehr(
+            request,
+            auth,
+            url_base,
+            ehrid,
+            tag_key or "",
+            tag_value or "",
+            tag_target_path or "",
+        )
+        insertlogline(
+            redis_client,
+            f"Get EHR tags: tags of EHR {ehrid} retrieved successfully",
+        )
+        return {"tags": response["tags"]}
+    except Exception as e:
+        logger.error(f"An exception occurred during get_ehr_tags: {e}")
+        if 400 <= get_exception_status_code(e) < 500:
+            insertlogline(
+                redis_client,
+                f"Get EHR tags: tags of EHR {ehrid} could not be retrieved",
+            )
+            return JSONResponse(
+                content={"tags": e.__dict__},
+                status_code=get_exception_status_code(e),
+            )
+        else:
+            print(f"An exception occurred during get_ehr_tags: {e}")
+            raise HTTPException(
+                status_code=500, detail="Server error during get_ehr_tags"
+            )
+
+
+@router.get("/{ehrid}/ehrstatus/tags")
+async def get_ehrstatus_tags(
+    request: Request,
+    ehrid: UUID,
+    statusid: str = Query(...),
+    redis_client: redis.StrictRedis = Depends(get_redis_client),
+    session: dict = Depends(get_session_dep),
+):
+    auth = session["auth"]
+    logger = get_logger(request)
+    logger.debug("inside get_ehrstatus_tags")
+    _require_ferroehr_tags(session)
+    ehrid = str(ehrid)
+
+    try:
+        url_base = session["url_base"]
+        response = await get_ehrstatus_tags_ferroehr(
+            request, auth, url_base, ehrid, statusid
+        )
+        insertlogline(
+            redis_client,
+            f"Get ehr_status tags: tags of ehr_status {statusid} retrieved successfully",
+        )
+        return {"tags": response["tags"]}
+    except Exception as e:
+        logger.error(f"An exception occurred during get_ehrstatus_tags: {e}")
+        if 400 <= get_exception_status_code(e) < 500:
+            insertlogline(
+                redis_client,
+                f"Get ehr_status tags: tags of ehr_status {statusid} could not be retrieved",
+            )
+            return JSONResponse(
+                content={"tags": e.__dict__},
+                status_code=get_exception_status_code(e),
+            )
+        else:
+            print(f"An exception occurred during get_ehrstatus_tags: {e}")
+            raise HTTPException(
+                status_code=500, detail="Server error during get_ehrstatus_tags"
+            )
+
+
+@router.put("/{ehrid}/ehrstatus/tags")
+async def put_ehrstatus_tags(
+    request: Request,
+    ehrid: UUID,
+    statusid: str = Query(...),
+    data: dict = None,
+    redis_client: redis.StrictRedis = Depends(get_redis_client),
+    session: dict = Depends(get_session_dep),
+):
+    auth = session["auth"]
+    logger = get_logger(request)
+    logger.debug("inside put_ehrstatus_tags")
+    _require_ferroehr_tags(session)
+    ehrid = str(ehrid)
+    tags = (data or {}).get("tags", "")
+    if not tags:
+        raise HTTPException(status_code=400, detail="tags body is required")
+
+    try:
+        url_base = session["url_base"]
+        response = await put_ehrstatus_tags_ferroehr(
+            request, auth, url_base, ehrid, statusid, tags
+        )
+        insertlogline(
+            redis_client,
+            f"Replace ehr_status tags: tags of ehr_status {statusid} replaced successfully",
+        )
+        return {"tags": response["tags"]}
+    except Exception as e:
+        logger.error(f"An exception occurred during put_ehrstatus_tags: {e}")
+        if 400 <= get_exception_status_code(e) < 500:
+            insertlogline(
+                redis_client,
+                f"Replace ehr_status tags: tags of ehr_status {statusid} could not be replaced",
+            )
+            return JSONResponse(
+                content={"tags": e.__dict__},
+                status_code=get_exception_status_code(e),
+            )
+        else:
+            print(f"An exception occurred during put_ehrstatus_tags: {e}")
+            raise HTTPException(
+                status_code=500, detail="Server error during put_ehrstatus_tags"
+            )
+
+
+@router.delete("/{ehrid}/ehrstatus/tags/{tagkey}")
+async def delete_ehrstatus_tag(
+    request: Request,
+    ehrid: UUID,
+    tagkey: str,
+    statusid: str = Query(...),
+    redis_client: redis.StrictRedis = Depends(get_redis_client),
+    session: dict = Depends(get_session_dep),
+):
+    auth = session["auth"]
+    logger = get_logger(request)
+    logger.debug("inside delete_ehrstatus_tag")
+    _require_ferroehr_tags(session)
+    ehrid = str(ehrid)
+
+    try:
+        url_base = session["url_base"]
+        response = await delete_ehrstatus_tag_ferroehr(
+            request, auth, url_base, ehrid, statusid, tagkey
+        )
+        insertlogline(
+            redis_client,
+            f"Delete ehr_status tag: tag {tagkey} of ehr_status {statusid} deleted successfully",
+        )
+        return {"tags": response["tags"]}
+    except Exception as e:
+        logger.error(f"An exception occurred during delete_ehrstatus_tag: {e}")
+        if 400 <= get_exception_status_code(e) < 500:
+            insertlogline(
+                redis_client,
+                f"Delete ehr_status tag: tag {tagkey} of ehr_status {statusid} could not be deleted",
+            )
+            return JSONResponse(
+                content={"tags": e.__dict__},
+                status_code=get_exception_status_code(e),
+            )
+        else:
+            print(f"An exception occurred during delete_ehrstatus_tag: {e}")
+            raise HTTPException(
+                status_code=500, detail="Server error during delete_ehrstatus_tag"
             )

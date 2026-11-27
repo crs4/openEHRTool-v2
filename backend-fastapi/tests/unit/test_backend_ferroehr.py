@@ -845,3 +845,66 @@ async def test_terminology_value_set_e_validate(fake_request, monkeypatch):
         "/terminology/openehr/value_set/vs0001/validate"
     )
     assert http.calls[1]["params"] == {"candidate_code": "at0001"}
+
+
+# ---------------------------------------------------------------------------
+# EHR tags e item tags dell'ehr_status (FerroEHR)
+# ---------------------------------------------------------------------------
+STATUS_ID = "123e4567-e89b-12d3-a456-426614174000::local.ferroehr.org::1"
+
+
+async def test_ehr_tags_passa_solo_i_filtri_compilati(fake_request, monkeypatch):
+    http = install_http(monkeypatch, ehr_module)
+    http.add("get", json_response(200, {"tags": {}}))
+
+    myresp = await ehr_module.get_ehr_tags_ferroehr(
+        fake_request, AUTH, URL_BASE, EHR_ID, "ccv", "", "/context"
+    )
+
+    assert http.calls[0]["url"].endswith(f"/ehr/{EHR_ID}/tags")
+    assert http.calls[0]["params"] == {"tag_key": "ccv", "tag_target_path": "/context"}
+    assert myresp["status"] == "success"
+
+
+async def test_ehr_tags_senza_filtri_omette_i_params(fake_request, monkeypatch):
+    http = install_http(monkeypatch, ehr_module)
+    http.add("get", json_response(200, {"tags": {}}))
+
+    await ehr_module.get_ehr_tags_ferroehr(
+        fake_request, AUTH, URL_BASE, EHR_ID, "", "", ""
+    )
+
+    assert http.calls[0]["params"] == {}
+
+
+async def test_ehrstatus_tags_get_e_delete(fake_request, monkeypatch):
+    http = install_http(monkeypatch, ehr_module)
+    http.add("get", json_response(200, {"tags": {"ccv": []}}))
+    http.add("delete", text_response(204, ""))
+
+    await ehr_module.get_ehrstatus_tags_ferroehr(
+        fake_request, AUTH, URL_BASE, EHR_ID, STATUS_ID
+    )
+    await ehr_module.delete_ehrstatus_tag_ferroehr(
+        fake_request, AUTH, URL_BASE, EHR_ID, STATUS_ID, "ccv"
+    )
+
+    base = f"/ehr/{EHR_ID}/ehr_status/{STATUS_ID}/tags"
+    assert http.calls[0]["url"].endswith(base)
+    assert http.calls[1]["method"] == "delete"
+    assert http.calls[1]["url"].endswith(f"{base}/ccv")
+
+
+async def test_ehrstatus_tags_put_usa_json_e_prefer(fake_request, monkeypatch):
+    http = install_http(monkeypatch, ehr_module)
+    http.add("put", json_response(200, {"tags": {"ccv": []}}))
+
+    await ehr_module.put_ehrstatus_tags_ferroehr(
+        fake_request, AUTH, URL_BASE, EHR_ID, STATUS_ID, '{"ccv": []}'
+    )
+
+    call = http.calls[0]
+    assert call["url"].endswith(f"/ehr/{EHR_ID}/ehr_status/{STATUS_ID}/tags")
+    assert call["headers"]["Content-Type"] == "application/json"
+    assert call["headers"]["Prefer"] == "return=representation"
+    assert call["data"] == '{"ccv": []}'

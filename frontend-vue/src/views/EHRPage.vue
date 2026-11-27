@@ -96,6 +96,12 @@
                   <input v-model="param.value" :type="param.type" :placeholder="param.placeholder" />
                 </div>
 
+                <div v-if="currentBody" class="form-group">
+                  <label>{{ labelBody }}:</label>
+                  <textarea v-model="bodyText" rows="14" cols="70" class="big-textarea"
+                    :placeholder="labelBody"></textarea>
+                </div>
+
                 <div v-for="(radioparam, radioIndex) in currentRadioParams" :key="radioIndex" class="form-check-group">
                   <label>{{ radioparam.label }}:</label>
                   <div v-for="(option, optionIndex) in radioparam.options" :key="optionIndex" class="form-check">
@@ -178,7 +184,7 @@ import { defineComponent } from "vue";
 import axios from 'axios';  // Import axios for making HTTP requests
 import Circle4Spinner from '@/components/ui/Circle4Spinner.vue';
 import { BACKEND_HOST } from '@/config';
-import { clearAuth } from '@/auth';
+import { clearAuth, getPlatform } from '@/auth';
 
 
 
@@ -225,6 +231,9 @@ export default defineComponent({
       currentRadioParams: [],
       currentFile: false,
       labelFile: null,
+      currentBody: false,
+      labelBody: null,
+      bodyText: '',
       results: null,
       isLoadingEHR: false,
       isLoadingTemplate: false,
@@ -332,6 +341,32 @@ export default defineComponent({
       ];
       return needFile[index] || { file: false, label: '' };
     },
+    getNeedBody(index) {
+      const needBody = [
+        { body: false, label: '' },//1
+        { body: false, label: '' },//2
+        { body: false, label: '' },//3
+        { body: false, label: '' },//4
+        { body: false, label: '' },//5
+        { body: false, label: '' },//6
+        { body: false, label: '' },//7
+        { body: false, label: '' },//8
+        { body: false, label: '' },//9
+        { body: false, label: '' },//10
+        { body: false, label: '' },//11
+        { body: false, label: '' },//12
+        { body: false, label: '' },//13
+        { body: false, label: '' },//14
+        { body: false, label: '' },//15
+        { body: false, label: '' },//16
+        { body: false, label: '' },//17
+        { body: false, label: '' },//18
+        { body: false, label: '' },//19
+        { body: true, label: 'Tags JSON' },//20
+        { body: false, label: '' },//21
+      ];
+      return needBody[index] || { body: false, label: '' };
+    },
     selectMethod(index) {
       this.resultsOK = false;
       this.resultsName = 'results.json';
@@ -347,6 +382,10 @@ export default defineComponent({
       this.needFile = this.getNeedFile(index2);
       this.currentFile = this.needFile.file;
       this.labelFile = this.needFile.label;
+      const needBody = this.getNeedBody(index2);
+      this.currentBody = needBody.body;
+      this.labelBody = needBody.label;
+      this.bodyText = '';
       console.log('currentfile', this.currentFile);
       console.log('labelFile', this.labelFile);
       this.results = null; // Reset results
@@ -374,6 +413,15 @@ export default defineComponent({
 
         ]
       };
+      // EHR-level tags and ehr_status item tags are FerroEHR only
+      if (getPlatform() === 'ferroehr') {
+        methods['methods'].push(
+          { label: 'Retrieve EHR Tags', type: ['Get'], what: ['ehr'] },//18
+          { label: 'Retrieve EHRStatus Tags', type: ['Get'], what: ['ehrstatus'] },//19
+          { label: 'Replace EHRStatus Tags', type: ['Put'], what: ['ehrstatus'] },//20
+          { label: 'Delete EHRStatus Tag', type: ['Del'], what: ['ehrstatus'] },//21
+        );
+      }
       return methods['methods'] || [];
     },
 
@@ -397,6 +445,10 @@ export default defineComponent({
         [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_folder_get_at_time' }],//15
         [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_folder_get_by_version' }],//16        
         [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_folder_delete' }],//17
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_ehr_tags' }],//18
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_ehrstatus_tags_get' }],//19
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_ehrstatus_tags_put' }],//20
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_ehrstatus_tag_delete' }],//21
 
       ];
       return actions[index] || [];
@@ -420,6 +472,10 @@ export default defineComponent({
         [{ label: 'Output Format', selected: "JSON", options: ['JSON', 'XML'] }],//15
         [{ label: 'Output Format', selected: "JSON", options: ['JSON', 'XML'] }],//16
         [],//17
+        [],//18
+        [],//19
+        [],//20
+        [],//21
       ];
       return radioParams[index] || [];
     },
@@ -476,6 +532,25 @@ export default defineComponent({
           { label: 'EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" },
           { label: 'Directory folder versioned id', value: '', type: 'text', placeholder: "afe46cce-d8c9-4db8-940b-ee3db170a646::local.ehrbase.org::1" }
         ],
+        [//18
+          { label: 'EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" },
+          { label: 'Tag Key (optional)', value: '', type: 'text', placeholder: "ccv" },
+          { label: 'Tag Value (optional)', value: '', type: 'text' },
+          { label: 'Tag Target Path (optional)', value: '', type: 'text', placeholder: "/context" },
+        ],
+        [//19
+          { label: 'EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" },
+          { label: 'EHRStatus Id', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646::local.ferroehr.org::1" },
+        ],
+        [//20
+          { label: 'EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" },
+          { label: 'EHRStatus Id', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646::local.ferroehr.org::1" },
+        ],
+        [//21
+          { label: 'EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" },
+          { label: 'EHRStatus Id', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646::local.ferroehr.org::1" },
+          { label: 'Tag Key', value: '', type: 'text', placeholder: "ccv" },
+        ],
 
       ];
       return params[index] || [];
@@ -521,6 +596,7 @@ export default defineComponent({
         }
       } else if (action == 'clear_all') {
         this.currentParams.forEach(param => { param.value = ''; });
+        this.bodyText = '';
         this.results = null;
         this.resultsOK = false;
         this.selectedFile = null;
@@ -966,12 +1042,236 @@ export default defineComponent({
 
 
 
+      else if (action == 'submit_ehr_tags') //get EHR tags (FerroEHR)
+      {
+        console.log('inside submit_ehr_tags')
+        this.resultsOK = false;
+        const ehrid = this.currentParams.find(p => p.label === 'EHRid');
+        if (!ehrid?.value) {
+          this.results = 'EHRid is required';
+          return;
+        }
+        const tagkey = this.currentParams.find(p => p.label === 'Tag Key (optional)');
+        const tagvalue = this.currentParams.find(p => p.label === 'Tag Value (optional)');
+        const tagpath = this.currentParams.find(p => p.label === 'Tag Target Path (optional)');
+        try {
+          const ehrResults = await this.getehrtags(ehrid.value, tagkey?.value || '', tagvalue?.value || '', tagpath?.value || '');
+          this.results = JSON.stringify(ehrResults, null, 2);
+        }
+        catch (error) {
+          console.error("Error in executeAction:", error);
+          this.results = `Error: ${error.message}`;
+        }
+      }
+      else if (action == 'submit_ehrstatus_tags_get') //get ehr_status tags (FerroEHR)
+      {
+        console.log('inside submit_ehrstatus_tags_get')
+        this.resultsOK = false;
+        const ehrid = this.currentParams.find(p => p.label === 'EHRid');
+        const statusid = this.currentParams.find(p => p.label === 'EHRStatus Id');
+        if (!ehrid?.value || !statusid?.value) {
+          this.results = 'EHRid and EHRStatus Id are required';
+          return;
+        }
+        try {
+          const ehrResults = await this.getehrstatustags(ehrid.value, statusid.value);
+          this.results = JSON.stringify(ehrResults, null, 2);
+        }
+        catch (error) {
+          console.error("Error in executeAction:", error);
+          this.results = `Error: ${error.message}`;
+        }
+      }
+      else if (action == 'submit_ehrstatus_tags_put') //replace ehr_status tags (FerroEHR)
+      {
+        console.log('inside submit_ehrstatus_tags_put')
+        this.resultsOK = false;
+        const ehrid = this.currentParams.find(p => p.label === 'EHRid');
+        const statusid = this.currentParams.find(p => p.label === 'EHRStatus Id');
+        if (!ehrid?.value || !statusid?.value) {
+          this.results = 'EHRid and EHRStatus Id are required';
+          return;
+        }
+        if (!this.bodyText) {
+          this.results = 'Tags JSON is required';
+          return;
+        }
+        try {
+          const ehrResults = await this.putehrstatustags(ehrid.value, statusid.value, this.bodyText);
+          this.results = JSON.stringify(ehrResults, null, 2);
+        }
+        catch (error) {
+          console.error("Error in executeAction:", error);
+          this.results = `Error: ${error.message}`;
+        }
+      }
+      else if (action == 'submit_ehrstatus_tag_delete') //delete one ehr_status tag (FerroEHR)
+      {
+        console.log('inside submit_ehrstatus_tag_delete')
+        this.resultsOK = false;
+        const ehrid = this.currentParams.find(p => p.label === 'EHRid');
+        const statusid = this.currentParams.find(p => p.label === 'EHRStatus Id');
+        const tagkey = this.currentParams.find(p => p.label === 'Tag Key');
+        if (!ehrid?.value || !statusid?.value || !tagkey?.value) {
+          this.results = 'EHRid, EHRStatus Id and Tag Key are required';
+          return;
+        }
+        try {
+          const ehrResults = await this.deleteehrstatustag(ehrid.value, statusid.value, tagkey.value);
+          this.results = JSON.stringify(ehrResults, null, 2);
+        }
+        catch (error) {
+          console.error("Error in executeAction:", error);
+          this.results = `Error: ${error.message}`;
+        }
+      }
       else {
         this.results = null;
         this.resultsOK = false;
       }
 
 
+    },
+
+    async getehrtags(ehrid, tagkey, tagvalue, tagpath) {
+      console.log('inside getehrtags')
+      this.isLoading = true;
+      this.resultsOK = false;
+      try {
+        const params = new URLSearchParams();
+        if (tagkey) params.append('tag_key', tagkey);
+        if (tagvalue) params.append('tag_value', tagvalue);
+        if (tagpath) params.append('tag_target_path', tagpath);
+        const response = await axios.get(`http://${BACKEND_HOST}/ehr/${ehrid}/tags?${params.toString()}`,
+          {
+            headers: {
+              'Authorization': `Bearer ${localStorage.getItem("authToken")}`
+            },
+            timeout: 2000000,
+          });
+        this.resultsOK = true;
+        return response.data.tags;
+      }
+      catch (error) {
+        if (error.response) {
+          if (error.response.status === 401) {
+            console.error("Unauthorized access. Please login again.");
+            this.logout();
+            return
+          }
+          if (error.response.status >= 402 && error.response.status <= 500) {
+            return error.response.data;
+          }
+          throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
+        }
+        throw error;
+      }
+      finally {
+        this.isLoading = false;
+      }
+    },
+
+    async getehrstatustags(ehrid, statusid) {
+      console.log('inside getehrstatustags')
+      this.isLoading = true;
+      this.resultsOK = false;
+      try {
+        const response = await axios.get(`http://${BACKEND_HOST}/ehr/${ehrid}/ehrstatus/tags?statusid=${encodeURIComponent(statusid)}`,
+          {
+            headers: {
+              'Authorization': `Bearer ${localStorage.getItem("authToken")}`
+            },
+            timeout: 2000000,
+          });
+        this.resultsOK = true;
+        return response.data.tags;
+      }
+      catch (error) {
+        if (error.response) {
+          if (error.response.status === 401) {
+            console.error("Unauthorized access. Please login again.");
+            this.logout();
+            return
+          }
+          if (error.response.status >= 402 && error.response.status <= 500) {
+            return error.response.data;
+          }
+          throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
+        }
+        throw error;
+      }
+      finally {
+        this.isLoading = false;
+      }
+    },
+
+    async putehrstatustags(ehrid, statusid, tags) {
+      console.log('inside putehrstatustags')
+      this.isLoading = true;
+      this.resultsOK = false;
+      try {
+        const response = await axios.put(`http://${BACKEND_HOST}/ehr/${ehrid}/ehrstatus/tags?statusid=${encodeURIComponent(statusid)}`,
+          { tags: tags },
+          {
+            headers: {
+              'Authorization': `Bearer ${localStorage.getItem("authToken")}`
+            },
+            timeout: 2000000,
+          });
+        this.resultsOK = true;
+        return response.data.tags;
+      }
+      catch (error) {
+        if (error.response) {
+          if (error.response.status === 401) {
+            console.error("Unauthorized access. Please login again.");
+            this.logout();
+            return
+          }
+          if (error.response.status >= 402 && error.response.status <= 500) {
+            return error.response.data;
+          }
+          throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
+        }
+        throw error;
+      }
+      finally {
+        this.isLoading = false;
+      }
+    },
+
+    async deleteehrstatustag(ehrid, statusid, tagkey) {
+      console.log('inside deleteehrstatustag')
+      this.isLoading = true;
+      this.resultsOK = false;
+      try {
+        const response = await axios.delete(`http://${BACKEND_HOST}/ehr/${ehrid}/ehrstatus/tags/${encodeURIComponent(tagkey)}?statusid=${encodeURIComponent(statusid)}`,
+          {
+            headers: {
+              'Authorization': `Bearer ${localStorage.getItem("authToken")}`
+            },
+            timeout: 2000000,
+          });
+        this.resultsOK = true;
+        return response.data.tags;
+      }
+      catch (error) {
+        if (error.response) {
+          if (error.response.status === 401) {
+            console.error("Unauthorized access. Please login again.");
+            this.logout();
+            return
+          }
+          if (error.response.status >= 402 && error.response.status <= 500) {
+            return error.response.data;
+          }
+          throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
+        }
+        throw error;
+      }
+      finally {
+        this.isLoading = false;
+      }
     },
 
     // Submit form with parameter values

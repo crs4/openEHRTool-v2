@@ -440,3 +440,137 @@ async def delete_directory_ferroehr(
                 "directoryVersionedId": versionid,
             }
         return myresp
+
+
+# ---------------------------------------------------------------------------
+# EHR-level tags and ehr_status item tags: FerroEHR exposes both directly
+# under rest/openehr/v1/ehr; EHRbase has no equivalent surface.
+# ---------------------------------------------------------------------------
+async def get_ehr_tags_ferroehr(
+    request: Request,
+    auth: str,
+    url_base: str,
+    ehrid: str,
+    tag_key: str,
+    tag_value: str,
+    tag_target_path: str,
+):
+    """Query the item tags attached across an EHR, with optional filters."""
+    logger = get_logger(request)
+    logger.debug("inside get_ehr_tags_ferroehr")
+    params = {}
+    if tag_key:
+        params["tag_key"] = tag_key
+    if tag_value:
+        params["tag_value"] = tag_value
+    if tag_target_path:
+        params["tag_target_path"] = tag_target_path
+    async with shared_http_client(request) as client:
+        myresp = {}
+        response = await fetch_get_data(
+            client=client,
+            url=url_normalize(url_base + "ehr/" + ehrid + "/tags"),
+            headers={
+                "Authorization": auth,
+                "Accept": "application/json",
+            },
+            params=params,
+            timeout=get_http_timeout(request),
+        )
+        myresp["status_code"] = response.status_code
+        if 200 <= response.status_code < 210:
+            myresp["status"] = "success"
+            myresp["tags"] = parse_json_response(response)
+        return myresp
+
+
+def _ehrstatus_tags_url(url_base: str, ehrid: str, statusid: str) -> str:
+    return url_normalize(url_base + "ehr/" + ehrid + "/ehr_status/" + statusid + "/tags")
+
+
+async def get_ehrstatus_tags_ferroehr(
+    request: Request,
+    auth: str,
+    url_base: str,
+    ehrid: str,
+    statusid: str,
+):
+    logger = get_logger(request)
+    logger.debug("inside get_ehrstatus_tags_ferroehr")
+    async with shared_http_client(request) as client:
+        myresp = {}
+        response = await fetch_get_data(
+            client=client,
+            url=_ehrstatus_tags_url(url_base, ehrid, statusid),
+            headers={
+                "Authorization": auth,
+                "Accept": "application/json",
+            },
+            timeout=get_http_timeout(request),
+        )
+        myresp["status_code"] = response.status_code
+        if 200 <= response.status_code < 210:
+            myresp["status"] = "success"
+            myresp["tags"] = parse_json_response(response)
+        return myresp
+
+
+async def put_ehrstatus_tags_ferroehr(
+    request: Request,
+    auth: str,
+    url_base: str,
+    ehrid: str,
+    statusid: str,
+    tags: str,
+):
+    logger = get_logger(request)
+    logger.debug("inside put_ehrstatus_tags_ferroehr")
+    async with shared_http_client(request) as client:
+        myresp = {}
+        response = await fetch_put_data(
+            client=client,
+            url=_ehrstatus_tags_url(url_base, ehrid, statusid),
+            headers={
+                "Authorization": auth,
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "Prefer": "return=representation",
+            },
+            data=tags,
+            timeout=get_http_timeout(request),
+        )
+        myresp["status_code"] = response.status_code
+        if 200 <= response.status_code < 210:
+            myresp["status"] = "success"
+            myresp["tags"] = parse_json_response(response)
+        return myresp
+
+
+async def delete_ehrstatus_tag_ferroehr(
+    request: Request,
+    auth: str,
+    url_base: str,
+    ehrid: str,
+    statusid: str,
+    tagkey: str,
+):
+    logger = get_logger(request)
+    logger.debug("inside delete_ehrstatus_tag_ferroehr")
+    async with shared_http_client(request) as client:
+        myresp = {}
+        response = await fetch_delete_data(
+            client=client,
+            url=url_normalize(
+                url_base + "ehr/" + ehrid + "/ehr_status/" + statusid + "/tags/" + tagkey
+            ),
+            headers={"Authorization": auth},
+            timeout=get_http_timeout(request),
+        )
+        myresp["status_code"] = response.status_code
+        if 200 <= response.status_code < 210:
+            myresp["status"] = "success"
+            myresp["tags"] = {
+                "status": myresp["status"],
+                "action": f"Deleted tag {tagkey} from ehr_status {statusid}",
+            }
+        return myresp
