@@ -332,7 +332,9 @@ export default defineComponent({
       console.log('currentfile', this.currentFile);
       console.log('labelFile', this.labelFile);
       this.results = null; // Reset results
-      if (index2 === 1) {
+      // both the ADL 1.4 retrieve and the ADL 1.4 -> ADL 2 conversion pick
+      // their template id from the stored ADL 1.4 templates
+      if (index2 === 1 || index2 === 6) {
         this.fetchTemplateNames().catch(() => {});
       }
       if (index2 === 4) {
@@ -424,8 +426,9 @@ export default defineComponent({
           {
             label: "Template Id",
             value: "",
-            type: "text",
-            placeholder: "come in List Templates, es. vital_signs",
+            type: "select",
+            optionsKey: 'templateNames',
+            placeholder: "Select Template Id",
           }
         ],
       ];

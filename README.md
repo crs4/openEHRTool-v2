@@ -117,11 +117,12 @@ the page explains that the domain is FerroEHR-only.
 
 Templates follow the same rule: on FerroEHR the Template page can convert a
 stored **ADL 1.4** template into its **ADL 2** (AOM2) JSON form via
-`definition/template/adl1.4/{id}/adl2`. The only input is the template id as
-shown by *List Templates* (e.g. `vital_signs`) — the template must already be
-uploaded, no file is needed. The conversion routes (archetype and template)
-are served under the extensions root and require **FerroEHR 5.6.0 or newer**;
-older servers answer 404.
+`definition/template/adl1.4/{id}/adl2`. The only input is a dropdown of the
+ADL 1.4 template ids already stored on the server (the same list *List
+Templates* shows, e.g. `vital_signs`) — the template must already be uploaded,
+no file is needed. The conversion routes (archetype and template) are served
+under the extensions root and require **FerroEHR 5.6.0 or newer**; older
+servers answer 404.
 
 ### Terminology domain (FerroEHR)
 

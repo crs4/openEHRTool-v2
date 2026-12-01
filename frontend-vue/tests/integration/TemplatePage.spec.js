@@ -149,12 +149,14 @@ describe('TemplatePage (integration)', () => {
       const l = g.find('label');
       return l && l.text().startsWith('Template Id');
     });
-    await group.find('input').setValue('tpl-1');
+    // il Template Id si sceglie dal menu degli ADL1.4 caricati
+    expect(group.find('select')).toBeTruthy();
+    await group.find('select').setValue('tpl1');
     await buttonByText(wrapper, 'Submit').trigger('click');
     await flush();
 
     const call = axios.get.mock.calls.find(([url]) => url.includes('/template/adl14/'));
-    expect(call[0]).toBe('http://localhost:5000/template/adl14/tpl-1/adl2');
+    expect(call[0]).toBe('http://localhost:5000/template/adl14/tpl1/adl2');
   });
 
   it('Convert Template to ADL2 senza id blocca il submit', async () => {
