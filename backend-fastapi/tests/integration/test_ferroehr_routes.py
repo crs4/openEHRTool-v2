@@ -1632,3 +1632,28 @@ def test_admin_extensions_su_ehrbase_restituisce_400(client, auth_headers, metho
         )
 
     assert response.status_code == 400
+
+
+def test_get_directory_204_restituisce_folder_nullo(
+    client, ferroehr_auth_headers, fake_redis, monkeypatch
+):
+    # Regressione: dopo una cancellazione logica FerroEHR risponde 204 e la
+    # route non deve esplodere in un 500 cercando di parsare un body vuoto.
+    assert_ehrbase_never_called(
+        monkeypatch, ehr_route, ["get_directory_ehrbase"]
+    )
+    install(
+        monkeypatch,
+        ehr_route,
+        "get_directory_ferroehr",
+        result={"status_code": 204, "status": "success", "json": None},
+    )
+
+    response = client.get(
+        f"/ehr/{EHR_ID}/directory",
+        params={"format": "json"},
+        headers=ferroehr_auth_headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"folder": None}

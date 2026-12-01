@@ -1878,7 +1878,7 @@ export default defineComponent({
               'Authorization': `Bearer ${localStorage.getItem("authToken")}`
             },
             params: {
-              value: version
+              directoryversionedId: version
             },
             timeout: 2000000,
           });

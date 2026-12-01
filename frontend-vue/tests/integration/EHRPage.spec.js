@@ -13,6 +13,7 @@ const SIDEBAR_PATHS = [
 
 const EHR_ID = '56e46cce-d8c9-4db8-940b-ee3db170a646';
 const STATUS_ID = '123e4567-e89b-12d3-a456-426614174000::local.ferroehr.org::1';
+const DIRECTORY_VID = '56e46cce-d8c9-4db8-940b-ee3db170a646::ferroehr.local::1';
 
 function responseFor(url) {
   if (url.includes('/rsidebar/ehrs')) return { status: 200, data: { ehrs: ['ehr-1'] } };
@@ -176,5 +177,21 @@ describe('EHRPage: tag EHR ed ehr_status (integrazione)', () => {
     const url = axios.delete.mock.calls[0][0];
     expect(url).toContain(`/ehr/${EHR_ID}/ehrstatus/tags/ccv`);
     expect(url).toContain(`statusid=${encodeURIComponent(STATUS_ID)}`);
+  });
+
+  it('Delete Directory/Folder invia directoryversionedId come query param', async () => {
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'Delete Directory/Folder');
+    await fillParam(wrapper, 'EHRid', EHR_ID);
+    await fillParam(wrapper, 'Directory folder versioned id', DIRECTORY_VID);
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    expect(axios.delete).toHaveBeenCalledTimes(1);
+    const [url, config] = axios.delete.mock.calls[0];
+    expect(url).toContain(`/ehr/${EHR_ID}/directory`);
+    expect(config.params).toEqual({ directoryversionedId: DIRECTORY_VID });
   });
 });

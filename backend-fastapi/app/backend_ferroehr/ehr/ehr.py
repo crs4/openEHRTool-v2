@@ -405,7 +405,12 @@ async def get_directory_ferroehr(
         myresp["status_code"] = response.status_code
         if 200 <= response.status_code < 210:
             myresp["status"] = "success"
-            if format == "xml":
+            if response.status_code == 204 or not response.content:
+                # a logically deleted directory answers 204 No Content:
+                # there is no body to parse
+                myresp["json"] = None
+                myresp["xml"] = None
+            elif format == "xml":
                 root = etree.fromstring(response.content)
                 myresp["xml"] = etree.tostring(
                     root, encoding="unicode", method="xml", pretty_print=True

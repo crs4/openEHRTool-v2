@@ -197,6 +197,22 @@ async def test_get_directory_seleziona_il_formato_con_accept(fake_request, monke
     assert "xml" in myresp
 
 
+async def test_get_directory_204_dopo_cancellazione_logica(
+    fake_request, monkeypatch
+):
+    # FerroEHR risponde 204 No Content quando la directory è stata eliminata
+    http = install_http(monkeypatch, ehr_module)
+    http.add("get", httpx.Response(204))
+
+    myresp = await ehr_module.get_directory_ferroehr(
+        fake_request, AUTH, URL_BASE, EHR_ID, "", "", 1, "json"
+    )
+
+    assert myresp["status_code"] == 204
+    assert myresp["status"] == "success"
+    assert myresp["json"] is None
+
+
 async def test_get_directory_formato_non_valido_restituisce_400(
     fake_request, monkeypatch
 ):
