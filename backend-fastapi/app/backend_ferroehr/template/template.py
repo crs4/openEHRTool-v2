@@ -215,12 +215,13 @@ async def post_template_adl2_ferroehr(
 
 
 async def convert_template_adl2_ferroehr(
-    request: Request, auth: str, url_base: str, template_id: str
+    request: Request, auth: str, url_base_ext: str, template_id: str
 ):
     """Convert a stored ADL 1.4 template to its ADL 2 (AOM2) JSON form.
 
-    FerroEHR-only: the route lives under definition/template/adl1.4 and
-    answers with the AOM2 JSON of the template.
+    FerroEHR-only (since 5.6.0): the route lives under the extensions root,
+    ``definition/template/adl1.4/{template_id}/adl2``, and answers with the
+    converted ADL 2 roots plus the conversion log.
     """
     logger = get_logger(request)
     logger.debug("inside convert_template_adl2_ferroehr")
@@ -229,7 +230,7 @@ async def convert_template_adl2_ferroehr(
         response = await fetch_get_data(
             client=client,
             url=url_normalize(
-                url_base + "definition/template/adl1.4/" + template_id + "/adl2"
+                url_base_ext + "definition/template/adl1.4/" + template_id + "/adl2"
             ),
             headers={
                 "Authorization": auth,

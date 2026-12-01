@@ -1155,10 +1155,12 @@ async def test_convert_template_adl2_url_ed_accept(fake_request, monkeypatch):
     http.add("get", json_response(200, {"archetype_id": "openEHR-EHR-COMPOSITION.x.v1"}))
 
     myresp = await template_module.convert_template_adl2_ferroehr(
-        fake_request, AUTH, URL_BASE, "openEHR-EHR-TEMPLATE.t_x.v1"
+        fake_request, AUTH, URL_BASE_EXT, "openEHR-EHR-TEMPLATE.t_x.v1"
     )
 
     call = http.calls[0]
+    # la rotta di conversione vive sotto la root extensions, non openehr
+    assert call["url"].startswith("http://ferroehr.test/rest/extensions/v1/")
     assert call["url"].endswith(
         "/definition/template/adl1.4/openEHR-EHR-TEMPLATE.t_x.v1/adl2"
     )

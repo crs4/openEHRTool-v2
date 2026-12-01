@@ -752,12 +752,13 @@ def test_artefact_adl2_delete_usa_la_routine_ferroehr(
 def test_template_convert_adl2_usa_la_routine_ferroehr(
     client, ferroehr_auth_headers, monkeypatch
 ):
-    install(
-        monkeypatch,
-        template_route,
-        "convert_template_adl2_ferroehr",
-        result={"status_code": 200, "status": "success", "template": {"@class": "A"}},
-    )
+    calls: list[tuple[str, str]] = []
+
+    async def fake(request, auth, url_base_ext, template_id):
+        calls.append((url_base_ext, template_id))
+        return {"status_code": 200, "status": "success", "template": {"@class": "A"}}
+
+    monkeypatch.setattr(template_route, "convert_template_adl2_ferroehr", fake)
 
     response = client.get(
         "/template/adl14/openEHR-EHR-TEMPLATE.t_x.v1/adl2",
@@ -766,6 +767,10 @@ def test_template_convert_adl2_usa_la_routine_ferroehr(
 
     assert response.status_code == 200
     assert response.json() == {"template": {"@class": "A"}}
+    # regressione: la conversione è un'estensione FerroEHR, la base passata
+    # deve essere la root extensions/v1, non openehr/v1
+    assert calls[0][0].endswith("/rest/extensions/v1/")
+    assert calls[0][1] == "openEHR-EHR-TEMPLATE.t_x.v1"
 
 
 def test_template_convert_adl2_su_sessione_ehrbase_restituisce_400(

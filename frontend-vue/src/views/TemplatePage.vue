@@ -425,7 +425,7 @@ export default defineComponent({
             label: "Template Id",
             value: "",
             type: "text",
-            placeholder: "openEHR-EHR-TEMPLATE.t_x.v1",
+            placeholder: "come in List Templates, es. vital_signs",
           }
         ],
       ];

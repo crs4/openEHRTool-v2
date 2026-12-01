@@ -100,9 +100,9 @@ async def convert_template_adl2(
         )
 
     try:
-        url_base = session["url_base"]
+        url_base_ext = session["url_base_ext"]
         response = await convert_template_adl2_ferroehr(
-            request, auth, url_base, templateid
+            request, auth, url_base_ext, templateid
         )
         insertlogline(
             redis_client,
