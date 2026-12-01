@@ -84,11 +84,11 @@ export default {
         { label: 'Form', iconType: "svg", icon: formicon, icon2: formicon_active },
         { label: 'Contribution', iconType: "svg", icon: contributionicon, icon2: contributionicon_active },
         { label: 'Admin', iconType: "svg", icon: adminicon, icon2: adminicon_active },
-        { label: 'LOG', iconType: "svg", icon: logicon, icon2: logicon_active },
         { label: 'Demographic', iconType: "svg", icon: demographicicon, icon2: demographicicon_active },
         { label: 'Archetype', iconType: "svg", icon: archetypeicon, icon2: archetypeicon_active },
         { label: 'Terminology', iconType: "svg", icon: terminologyicon, icon2: terminologyicon_active },
         { label: 'Message', iconType: "svg", icon: messageicon, icon2: messageicon_active },
+        { label: 'LOG', iconType: "svg", icon: logicon, icon2: logicon_active },
       ],
 
       // selectedIcon: null,
@@ -170,23 +170,23 @@ export default {
           break;
         case 9:
           // this.isHomePage = false;
-          this.$router.push("/log"); // Redirect to the log page
+          this.$router.push("/demographic"); // Redirect to the demographic page
           break;
         case 10:
           // this.isHomePage = false;
-          this.$router.push("/demographic"); // Redirect to the demographic page
+          this.$router.push("/archetype"); // Redirect to the archetype page
           break;
         case 11:
           // this.isHomePage = false;
-          this.$router.push("/archetype"); // Redirect to the archetype page
+          this.$router.push("/terminology"); // Redirect to the terminology page
           break;
         case 12:
           // this.isHomePage = false;
-          this.$router.push("/terminology"); // Redirect to the terminology page
+          this.$router.push("/message"); // Redirect to the message page
           break;
         case 13:
           // this.isHomePage = false;
-          this.$router.push("/message"); // Redirect to the message page
+          this.$router.push("/log"); // Redirect to the log page
           break;
         default:
           break;

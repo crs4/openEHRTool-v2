@@ -74,34 +74,34 @@ const routes = [
     meta: { sidebarIndex: 8 } // Admin icon is index 8
   },
   {
-    path: '/log',
-    name: 'log',
-    component: LOGPage,
-    meta: { sidebarIndex: 9 } // Log icon is index 9
-  },
-  {
     path: '/demographic',
     name: 'demographic',
     component: DemographicPage,
-    meta: { sidebarIndex: 10 } // Demographic icon is index 10
+    meta: { sidebarIndex: 9 } // Demographic icon is index 9
   },
   {
     path: '/archetype',
     name: 'archetype',
     component: ArchetypePage,
-    meta: { sidebarIndex: 11 } // Archetype icon is index 11
+    meta: { sidebarIndex: 10 } // Archetype icon is index 10
   },
   {
     path: '/terminology',
     name: 'terminology',
     component: TerminologyPage,
-    meta: { sidebarIndex: 12 } // Terminology icon is index 12
+    meta: { sidebarIndex: 11 } // Terminology icon is index 11
   },
   {
     path: '/message',
     name: 'message',
     component: MessagePage,
-    meta: { sidebarIndex: 13 } // Message icon is index 13
+    meta: { sidebarIndex: 12 } // Message icon is index 12
+  },
+  {
+    path: '/log',
+    name: 'log',
+    component: LOGPage,
+    meta: { sidebarIndex: 13 } // Log icon is always the last (index 13)
   },
 
 ];

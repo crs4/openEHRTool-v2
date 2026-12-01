@@ -38,10 +38,11 @@ describe('LeftSidebar', () => {
     [6, '/form'],
     [7, '/contribution'],
     [8, '/admin'],
-    [9, '/log'],
-    [10, '/demographic'],
-    [11, '/archetype'],
-    [12, '/terminology'],
+    [9, '/demographic'],
+    [10, '/archetype'],
+    [11, '/terminology'],
+    [12, '/message'],
+    [13, '/log'],
   ];
 
   it.each(navigation)('selectIcon(%i) naviga a %s', async (index, path) => {
@@ -63,11 +64,11 @@ describe('LeftSidebar', () => {
   it('activeIndex usa meta.sidebarIndex della rotta corrente', async () => {
     const router = makeRouter([
       ...blankRoutes(PATHS.filter((p) => p !== '/log')),
-      { path: '/log', name: 'log', component: { render: () => null }, meta: { sidebarIndex: 9 } },
+      { path: '/log', name: 'log', component: { render: () => null }, meta: { sidebarIndex: 13 } },
     ]);
     const wrapper = mount(LeftSidebar, { global: { plugins: [router] } });
     await router.push('/log');
-    expect(wrapper.vm.activeIndex).toBe(9);
+    expect(wrapper.vm.activeIndex).toBe(13);
   });
 
   it('activeIndex vale 1 quando la rotta non ha sidebarIndex', async () => {
