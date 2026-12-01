@@ -13,8 +13,10 @@ import json
 from contextlib import asynccontextmanager
 
 import pytest
+import httpx
 from fastapi import HTTPException
 
+from app.backend_ehrbase import etag_id
 from app.backend_ferroehr.admin import contribution as admin_contribution
 from app.backend_ferroehr.admin import ehr as admin_ehr
 from app.backend_ferroehr.admin import report as admin_report
@@ -108,6 +110,67 @@ async def test_post_ehr_con_id_usa_put_sull_id_scelto(fake_request, monkeypatch)
     assert http.calls[0]["method"] == "put"
     assert http.calls[0]["url"] == f"http://ferroehr.test/rest/openehr/v1/ehr/{EHR_ID}"
     assert myresp["ehrid"] == EHR_ID
+
+
+async def test_post_ehr_etag_debole_restituisce_id_pulito(fake_request, monkeypatch):
+    """FerroEHR manda ETag deboli (``W/"id"``): l'id non deve portare il W/."""
+    http = install_http(monkeypatch, ehr_module)
+    http.add(
+        "post",
+        json_response(201, {}, headers={"ETag": f'W/"{EHR_ID}"'}),
+    )
+
+    myresp = await ehr_module.post_ehr_by_ehrid_ferroehr(fake_request, AUTH, URL_BASE, "")
+
+    assert myresp["ehrid"] == EHR_ID
+
+
+async def test_post_ehr_sid_sns_etag_debole_restituisce_id_pulito(
+    fake_request, monkeypatch
+):
+    http = install_http(monkeypatch, ehr_module)
+    http.add("post", json_response(201, {}, headers={"ETag": f'W/"{EHR_ID}"'}))
+
+    myresp = await ehr_module.post_ehr_by_sid_sns_ferroehr(
+        fake_request, AUTH, URL_BASE, "", "patient-1", "urn:example:mpi"
+    )
+
+    assert myresp["ehrid"] == EHR_ID
+
+
+async def test_post_ehr_sid_sns_body_porta_archetype_details(fake_request, monkeypatch):
+    """FerroEHR rifiuta un EHR_STATUS senza ARCHETYPED: il body deve portarlo."""
+    http = install_http(monkeypatch, ehr_module)
+    http.add("post", json_response(201, {}, headers={"ETag": f'"{EHR_ID}"'}))
+
+    await ehr_module.post_ehr_by_sid_sns_ferroehr(
+        fake_request, AUTH, URL_BASE, "", "patient-1", "urn:example:mpi"
+    )
+
+    body = json.loads(http.calls[0]["data"])
+    assert (
+        body["archetype_details"]["archetype_id"]["value"]
+        == "openEHR-EHR-EHR_STATUS.generic.v1"
+    )
+    assert body["archetype_details"]["rm_version"] == "1.1.0"
+    assert body["subject"]["external_ref"]["namespace"] == "urn:example:mpi"
+
+
+def test_etag_id_scambia_tag_debole_con_id():
+    response = httpx.Response(201, headers={"ETag": f'W/"{EHR_ID}"'})
+    assert etag_id(response) == EHR_ID
+
+
+def test_etag_id_lascia_invariato_il_tag_forte():
+    response = httpx.Response(201, headers={"ETag": f'"{EHR_ID}"'})
+    assert etag_id(response) == EHR_ID
+
+
+def test_etag_id_senza_header_restituisce_500():
+    response = httpx.Response(201)
+    with pytest.raises(HTTPException) as exc:
+        etag_id(response)
+    assert exc.value.status_code == 500
 
 
 async def test_put_ehrstatus_invia_if_match(fake_request, monkeypatch):

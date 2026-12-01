@@ -64,6 +64,30 @@ def test_ehr_route_con_sessione_ehrbase_chiama_la_routine_ehrbase(
     assert response.status_code == 200
 
 
+def test_post_ehr_sid_sns_senza_ehrid_propaga_il_422(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    """Un 422 di FerroEHR (es. namespace non dichiarato) non deve diventare 500."""
+    assert_ehrbase_never_called(monkeypatch, ehr_route, ["post_ehr_by_sid_sns_ehrbase"])
+    install(
+        monkeypatch,
+        ehr_route,
+        "post_ehr_by_sid_sns_ferroehr",
+        error=HTTPException(
+            status_code=422,
+            detail="HTTP Error: subject namespace not in privacy.subject_namespaces",
+        ),
+    )
+
+    response = client.post(
+        "/ehr/subjectid/patient-1/subjectnamespace/urn:example:mpi",
+        headers=ferroehr_auth_headers,
+    )
+
+    assert response.status_code == 422
+    assert "subject namespace" in response.json()["ehr"]["detail"]
+
+
 def test_template_route_chiama_la_routine_ferroehr(client, ferroehr_auth_headers, monkeypatch):
     assert_ehrbase_never_called(monkeypatch, template_route, ["get_templates_ehrbase"])
     install(

@@ -7,7 +7,7 @@ from app.backend_ferroehr import (
     get_http_timeout,
     parse_json_response,
     header_after,
-    header_value,
+    etag_id,
     shared_http_client,
     fetch_get_data,
     fetch_post_data,
@@ -64,7 +64,7 @@ def _composition_id_from_response(response) -> str:
     try:
         return header_after(response, "Location", "composition/")
     except HTTPException:
-        return header_value(response, "ETag").replace('"', "")
+        return etag_id(response)
 
 
 async def post_composition_ferroehr(
@@ -166,7 +166,7 @@ async def put_composition_ferroehr(
             # the new version id is authoritative in the ETag; fall back
             # to bumping the version number when it is absent
             try:
-                compositionvidnew = header_value(response, "ETag").replace('"', "")
+                compositionvidnew = etag_id(response)
             except HTTPException:
                 compositionvnum = int(compositionvid.split("::")[2]) + 1
                 compositionvidnew = (

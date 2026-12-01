@@ -273,6 +273,13 @@ services:
       # (https://ferroehr.eu/docs/latest/usage-report.html).
       FERROEHR__USAGE_REPORT__ENABLED: ${FERROEHR__USAGE_REPORT__ENABLED:-true}
       FERROEHR__USAGE_REPORT__DEPLOYMENT: compose
+      # The quickstart's ferroehr.toml declares one pseudonym namespace
+      # ([privacy] subject_namespaces = ["urn:oid:2.999.7.1"]): once at
+      # least one namespace is declared, an EHR_STATUS subject must name a
+      # declared one and carry a UUID as its id, or the write is refused
+      # with 422. List your own namespaces here (comma-separated) to accept
+      # EHR subjects from them too.
+      FERROEHR__PRIVACY__SUBJECT_NAMESPACES: "${FERROEHR_SUBJECT_NAMESPACES:-urn:oid:2.999.7.1}"
     configs:
       - source: ferroehr-config
         target: /etc/ferroehr/ferroehr.toml

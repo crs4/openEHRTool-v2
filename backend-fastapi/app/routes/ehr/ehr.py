@@ -513,12 +513,12 @@ async def post_ehr_by_sid_sns_without(
         return JSONResponse(content={"ehr": response["ehr"]}, status_code=200)
     except Exception as e:
         logger.error(f"An exception occurred during post_ehr_by_sid_sns_without: {e}")
-        if get_exception_status_code(e) == 404:
+        if 400 <= get_exception_status_code(e) < 500:
             insertlogline(
                 redis_client,
                 f"Post EHR by subjectid and subjectnamespace: EHR with subjectid={subjectid} and subjectnamespace={subjectnamespace} could not be created",
             )
-            return JSONResponse(content={"ehr": e.__dict__}, status_code=404)
+            return JSONResponse(content={"ehr": e.__dict__}, status_code=get_exception_status_code(e))
         else:
             print(f"An exception occurred during post_ehr_by_sid_sns_without: {e}")
             raise HTTPException(

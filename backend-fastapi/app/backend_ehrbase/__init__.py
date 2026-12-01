@@ -81,6 +81,20 @@ def header_value(response, header: str) -> str:
     return value
 
 
+def etag_id(response) -> str:
+    """Read the ETag header as a bare id.
+
+    An ETag may carry the weak-validator prefix (RFC 9110 section 8.8.3.2),
+    and FerroEHR does: ``W/"01a23242-..."``. Stripping only the quotes would
+    leave ``W/01a23242-...`` behind as the id, so the ``W/`` prefix is
+    dropped as well; strong tags are returned unchanged.
+    """
+    value = header_value(response, "ETag").strip()
+    if value[:2].upper() == "W/":
+        value = value[2:]
+    return value.strip('"')
+
+
 def parse_json_response(response):
     """Parse a 2xx body as JSON, with a clean 500 instead of a crash when
     the upstream returns an empty or non-JSON body."""

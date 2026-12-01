@@ -17,6 +17,7 @@ from app.backend_ehrbase import (  # noqa: F401
     parse_json_response,
     header_after,
     header_value,
+    etag_id,
     shared_http_client,
     fetch_post_data as _fetch_post_data,
     fetch_put_data as _fetch_put_data,

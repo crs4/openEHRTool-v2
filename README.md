@@ -67,6 +67,26 @@ EHRStatus Tags*, *Replace EHRStatus Tags* (paste the tag map as JSON) and
 *Delete EHRStatus Tag*. All of them address an `ehr_status` by its full
 versioned id (`uuid::origin::checksum`).
 
+### EHR subject namespaces (FerroEHR)
+
+FerroEHR deployments may declare pseudonymisation domains in
+`[privacy] subject_namespaces`. Once at least one is declared, every
+`EHR_STATUS.subject.external_ref` must name one of them and carry a **UUID**
+as its id — anything else is refused with `422`. The quickstart stacks in
+`ferroehr-compose.yml` and `ferroehr-compose-total.yml` declare the example
+namespace `urn:oid:2.999.7.1`; to create EHRs for subjects of your own
+domains, list them (comma-separated) when starting the stack:
+
+```
+FERROEHR_SUBJECT_NAMESPACES="urn:oid:2.999.7.1,urn:example:mpi" \
+docker compose -f ferroehr-compose.yml up -d
+```
+
+The subject id must still be a UUID in a declared namespace: that is
+FerroEHR's privacy rule (see the [privacy configuration
+reference](https://ferroehr.eu/docs/latest/installation/config-privacy.html)),
+not a limitation of the tool.
+
 ### Contribution listing (FerroEHR)
 
 EHRbase has no endpoint to list the CONTRIBUTIONs of an EHR, FerroEHR does.

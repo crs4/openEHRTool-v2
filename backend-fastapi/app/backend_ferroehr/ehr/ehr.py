@@ -4,7 +4,7 @@ from app.utils import get_logger
 from app.backend_ferroehr import (
     get_http_timeout,
     parse_json_response,
-    header_value,
+    etag_id,
     shared_http_client,
     fetch_get_data,
     fetch_post_data,
@@ -96,7 +96,7 @@ async def post_ehr_by_ehrid_ferroehr(
         if 200 <= response.status_code < 210:
             myresp["status"] = "success"
             # FerroEHR returns the new EHR id in ETag (Location on create)
-            myresp["ehrid"] = header_value(response, "ETag").replace('"', "")
+            myresp["ehrid"] = etag_id(response)
             myresp["ehr"] = {"status": myresp["status"], "ehrid": myresp["ehrid"]}
         return myresp
 
@@ -136,6 +136,13 @@ async def post_ehr_by_sid_sns_ferroehr(
         }
     },
     "archetype_node_id" : "openEHR-EHR-EHR_STATUS.generic.v1",
+    "archetype_details" : {
+        "_type" : "ARCHETYPED",
+        "archetype_id" : {
+            "value" : "openEHR-EHR-EHR_STATUS.generic.v1"
+        },
+        "rm_version" : "1.1.0"
+    },
     "is_modifiable" : true,
     "is_queryable" : true
     }
@@ -162,7 +169,7 @@ async def post_ehr_by_sid_sns_ferroehr(
         myresp["status_code"] = response.status_code
         if 200 <= response.status_code < 210:
             myresp["status"] = "success"
-            myresp["ehrid"] = header_value(response, "ETag").replace('"', "")
+            myresp["ehrid"] = etag_id(response)
             myresp["ehr"] = {"status": myresp["status"], "ehrid": myresp["ehrid"]}
         return myresp
 
@@ -187,7 +194,7 @@ async def post_ehr_by_ehrstatus_ferroehr(
         myresp["status_code"] = response.status_code
         if 200 <= response.status_code < 210:
             myresp["status"] = "success"
-            myresp["ehrid"] = header_value(response, "ETag").replace('"', "")
+            myresp["ehrid"] = etag_id(response)
             myresp["ehr"] = {"status": myresp["status"], "ehrid": myresp["ehrid"]}
         return myresp
 

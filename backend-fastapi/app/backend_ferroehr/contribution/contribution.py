@@ -5,7 +5,7 @@ from app.backend_ferroehr import (
     get_http_timeout,
     parse_json_response,
     header_after,
-    header_value,
+    etag_id,
     shared_http_client,
     fetch_get_data,
     fetch_post_data,
@@ -56,9 +56,7 @@ async def post_contribution_ferroehr(
                 )
             except HTTPException:
                 # the contribution id is always in ETag as well
-                myresp["contributionid"] = header_value(response, "ETag").replace(
-                    '"', ""
-                )
+                myresp["contributionid"] = etag_id(response)
             myresp["contribution"] = {
                 "status": myresp["status"],
                 "contributionid": myresp["contributionid"],
