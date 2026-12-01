@@ -159,6 +159,73 @@ def test_template_adl2_post_usa_la_routine_adl2(client, ferroehr_auth_headers, m
     assert response.status_code == 200
 
 
+def test_template_adl2_post_legge_l_id_di_un_archetype_adl2(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    # la conversione ADL1.4 -> ADL2 risponde sorgenti di *archetipi*: FerroEHR
+    # le accetta sulla stessa rotta adl2, quindi anche l'intestazione
+    # `archetype (adl_version=…)` deve dare l'id artefatto
+    install(
+        monkeypatch,
+        template_route,
+        "post_template_adl2_ferroehr",
+        result={"status_code": 201, "status": "success"},
+    )
+    source = (
+        "archetype (adl_version=2.0.6; rm_release=1.0.3; generated)\n"
+        "\topenEHR-EHR-CLUSTER.medication_supply_amount.v1.0.0\n\n"
+        "language\n\toriginal_language = <[ISO_639-1::en]>\n"
+    )
+
+    response = client.post(
+        "/template/?adl=adl2", headers=ferroehr_auth_headers, json={"template": source}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["template"]["template_id"] == (
+        "openEHR-EHR-CLUSTER.medication_supply_amount.v1.0.0"
+    )
+
+
+def test_template_adl2_post_legge_l_id_di_un_template_adl2(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        template_route,
+        "post_template_adl2_ferroehr",
+        result={"status_code": 201, "status": "success"},
+    )
+    source = (
+        "template (adl_version=2.0.6; rm_release=1.0.3)\n"
+        "\topenEHR-EHR-COMPOSITION.t_e_prescription.v1.0.0\n\n"
+        "definition\n\tCOMPOSITION[id1] matches {\n\t}\n"
+    )
+
+    response = client.post(
+        "/template/?adl=adl2", headers=ferroehr_auth_headers, json={"template": source}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["template"]["template_id"] == (
+        "openEHR-EHR-COMPOSITION.t_e_prescription.v1.0.0"
+    )
+
+
+def test_template_adl2_post_sorgente_non_artefatto_restituisce_400(
+    client, ferroehr_auth_headers
+):
+    # il JSON della conversione non è un artefatto ADL2: va detto chiaro
+    response = client.post(
+        "/template/?adl=adl2",
+        headers=ferroehr_auth_headers,
+        json={"template": '{"roots": [{"archetype_id": "x"}]}'},
+    )
+
+    assert response.status_code == 400
+    assert "operational_template" in response.json()["detail"]
+
+
 @pytest.mark.parametrize(
     "url",
     [

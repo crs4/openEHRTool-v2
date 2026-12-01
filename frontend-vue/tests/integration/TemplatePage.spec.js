@@ -139,6 +139,76 @@ describe('TemplatePage (integration)', () => {
     vi.unstubAllGlobals();
   });
 
+  it('Insert Template (ADL2) rifiutato mostra il motivo del server', async () => {
+    localStorage.setItem('platform', 'ferroehr');
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    axios.post = vi.fn(async () => {
+      throw {
+        status: 400,
+        response: {
+          status: 400,
+          data: {
+            detail:
+              'Unable to read artefact id: an ADL 2 source must start with a `template`, `archetype` or `operational_template` header line',
+          },
+        },
+      };
+    });
+    await selectMethod(wrapper, 'Insert Template (ADL2)');
+    vi.stubGlobal('FileReader', class {
+      readAsText() {
+        this.result = '{"roots": [{"archetype_id": "x"}]}';
+        this.onload();
+      }
+    });
+    wrapper.vm.selectedFile = { name: 'conversion.json' };
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    // il 400 non deve diventare un generico "unexpected error"
+    expect(wrapper.vm.results).toContain('Unable to read artefact id');
+    expect(wrapper.vm.resultsOK).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
+  it('Insert Template (ADL2) mostra i codici di regola del server', async () => {
+    localStorage.setItem('platform', 'ferroehr');
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    axios.post = vi.fn(async () => {
+      throw {
+        status: 400,
+        response: {
+          status: 400,
+          data: {
+            template: {
+              status_code: 400,
+              detail:
+                "HTTP Error: {'errors': [{'path': 'RESOURCE_DESCRIPTION.Original_author_valid', 'detail': \"the description's original_author is empty\"}]}",
+            },
+          },
+        },
+      };
+    });
+    await selectMethod(wrapper, 'Insert Template (ADL2)');
+    vi.stubGlobal('FileReader', class {
+      readAsText() {
+        this.result = 'archetype (adl_version=2.0.6)\n\topenEHR-EHR-CLUSTER.x.v1.0.0\n';
+        this.onload();
+      }
+    });
+    wrapper.vm.selectedFile = { name: 'x.adls' };
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    expect(wrapper.vm.results).toContain('Original_author_valid');
+    expect(wrapper.vm.resultsOK).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
   it('Convert Template to ADL2 chiama GET /template/adl14/{id}/adl2', async () => {
     localStorage.setItem('platform', 'ferroehr');
     const { wrapper } = makeWrapper();

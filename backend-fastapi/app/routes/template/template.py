@@ -205,14 +205,28 @@ async def post_template(
                     status_code=400,
                     detail="ADL2 templates are only supported on FerroEHR",
                 )
-            # ADL 2 artefacts are text source, not OPT XML: the template id
-            # is read from the `template <id>` header line
-            templateid = re.search(r"^template\s+(\S+)", template, re.MULTILINE)
-            if not templateid:
+            # ADL 2 artefacts are text source, not OPT XML. FerroEHR's adl2
+            # upload takes any ADL 2 artefact (a template, an archetype or an
+            # operational template), which matters here because the ADL 1.4 ->
+            # ADL 2 conversion answers archetype sources, not a template. The
+            # id is the artefact's own header: the keyword line, then the
+            # identifier on the next line (`template (adl_version=…)\n\t<id>`).
+            artefact = re.search(
+                r"^(operational_template|template|archetype)\b"
+                r"\s*(?:\([^)]*\))?\s*\n?\s*(\S+)",
+                template,
+                re.MULTILINE,
+            )
+            if not artefact:
                 raise HTTPException(
-                    status_code=400, detail="Unable to read template id from template"
+                    status_code=400,
+                    detail=(
+                        "Unable to read artefact id: an ADL 2 source must "
+                        "start with a `template`, `archetype` or "
+                        "`operational_template` header line"
+                    ),
                 )
-            templateid = templateid.group(1)
+            templateid = artefact.group(2)
         else:
             xml_bytes = template.encode("utf-8")
             root = etree.fromstring(xml_bytes)

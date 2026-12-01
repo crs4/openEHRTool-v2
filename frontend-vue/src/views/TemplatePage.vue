@@ -1028,12 +1028,22 @@ export default defineComponent({
             this.logout();
             return
           }
-          if (error.response.status >= 402 && error.response.status <= 500) {
-            return error.response.data;
-          }
-
-          throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
+          // A 400/409 upload carries the reason: our own "cannot read the
+          // artefact id" message, or the server's problem body with the ADL
+          // rule codes (SUNK, VARXR, RESOURCE_DESCRIPTION.*_valid, ...).
+          // Swallowing it made an invalid artefact impossible to debug.
+          const detail =
+            error.response.data?.template?.detail ??
+            error.response.data?.detail ??
+            error.response.data;
+          throw {
+            status: error.response.status,
+            message: `${error.response.status}: ${
+              typeof detail === "string" ? detail : JSON.stringify(detail)
+            }`,
+          };
         }
+        throw { status: 500, message: `An unexpected error occurred ${error?.message ?? error}` };
       } finally {
         this.isLoading = false;
       }

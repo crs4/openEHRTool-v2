@@ -124,6 +124,22 @@ no file is needed. The conversion routes (archetype and template) are served
 under the extensions root and require **FerroEHR 5.6.0 or newer**; older
 servers answer 404.
 
+The conversion answer is a **report, not an artefact**: `roots` holds one ADL 2
+*archetype* source per archetype root the OPT embeds, and `structure` lists the
+slot fills that joined them. It is not uploadable as it stands. To go ADL 2
+with it: save each `roots[].adl2` to its own `.adls` file and upload them with
+*Insert Template (ADL2)* — FerroEHR's `definition/template/adl2` upload takes
+any ADL 2 artefact, so archetypes go through the same route, leaf clusters
+first — then write the ADL 2 `template` yourself and upload it last. Its id
+names the root archetype class (`openEHR-EHR-COMPOSITION.t_x.v1.0.0`, not
+`openEHR-EHR-TEMPLATE.…`), and its `definition` binds the slots with
+`use_archetype` from the `structure` list. Two refusals are worth expecting:
+a converted archetype whose source OPT had no author is rejected under the
+default `development` validation profile until you add a
+`description / original_author = <["name"] = <"…">>` block, and a template
+naming an archetype you have not uploaded yet is rejected once per missing id
+(`VARXR`).
+
 ### Terminology domain (FerroEHR)
 
 The **Terminology** page (sidebar icon, after Archetype) covers FerroEHR's
