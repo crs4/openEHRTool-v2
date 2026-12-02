@@ -78,11 +78,16 @@ def test_login_server_irraggiungibile_restituisce_400_con_il_motivo(
 
 
 def test_login_host_non_risolvibile_indica_il_typo(client, monkeypatch):
-    """Il caso reale: l'utente scrive locahost e il backend non lo sa risolvere."""
+    """Il caso reale: l'utente scrive locahost e il backend non lo sa risolvere.
+
+    La sessione è ferroehr, quindi è ``get_status_ferroehr`` la chiamata che
+    deve fallire: mockare l'altra lascerebbe partire una richiesta DNS vera,
+    il cui esito dipende dal risolutore del container.
+    """
     install(
         monkeypatch,
         login_route,
-        "get_status",
+        "get_status_ferroehr",
         error=httpx.ConnectError(
             "[Errno -2] Name or service not known", request=httpx.Request("GET", "http://locahost:8080/")
         ),
