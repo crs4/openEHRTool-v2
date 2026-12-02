@@ -282,6 +282,43 @@ def test_sidebar_route_chiama_la_routine_ferroehr(client, ferroehr_auth_headers,
     assert response.json() == {"ehrs": ["e1", "e2"]}
 
 
+def test_sidebar_parties_chiama_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        sidebar_route,
+        "get_sidebar_parties_ferroehr",
+        result=["01a23798-f653-71f2-a368-83887e1630b3::ferroehr.local::1 # person"],
+    )
+
+    response = client.get("/rsidebar/parties", headers=ferroehr_auth_headers)
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "parties": ["01a23798-f653-71f2-a368-83887e1630b3::ferroehr.local::1 # person"]
+    }
+
+
+def test_sidebar_parties_mostra_il_motivo_del_server(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    """Un popup vuoto non dice nulla: il problem detail deve arrivare al client."""
+    install(
+        monkeypatch,
+        sidebar_route,
+        "get_sidebar_parties_ferroehr",
+        error=HTTPException(
+            status_code=400, detail="HTTP Error: AGENT is not a demographic root"
+        ),
+    )
+
+    response = client.get("/rsidebar/parties", headers=ferroehr_auth_headers)
+
+    assert response.status_code == 400
+    assert "not a demographic root" in response.json()["detail"]
+
+
 def test_dashboard_route_chiama_la_routine_ferroehr(client, ferroehr_auth_headers, monkeypatch):
     assert_ehrbase_never_called(monkeypatch, dashboard_route, ["get_dashboard_data_ehrbase"])
     install(
@@ -580,6 +617,35 @@ def test_demographic_party_id_non_valido_spiega_la_forma(
 
     assert response.status_code == 400
     assert "UUID::name::1" in response.json()["detail"]
+
+
+def test_demographic_create_e_delete_aggiornano_la_lista_parties(
+    client, ferroehr_auth_headers, fake_redis, monkeypatch
+):
+    """Il popup della sidebar legge key_parties: create e delete la mantengono aggiornata."""
+    versioned_id = "01a23798-f653-71f2-a368-83887e1630b3::ferroehr.local::1"
+    install(
+        monkeypatch,
+        demographic_route,
+        "create_party_ferroehr",
+        result={"status_code": 201, "status": "success", "party": {}, "partyid": versioned_id},
+    )
+    install(
+        monkeypatch,
+        demographic_route,
+        "delete_party_ferroehr",
+        result={"status_code": 204, "status": "success", "party": {"status": "success"}},
+    )
+
+    client.post(
+        "/demographic/person", headers=ferroehr_auth_headers, json={"party": "{}"}
+    )
+    assert fake_redis.get_list("key_parties") == [f"{versioned_id} # person"]
+
+    client.delete(
+        f"/demographic/person/{versioned_id}", headers=ferroehr_auth_headers
+    )
+    assert fake_redis.get_list("key_parties") == []
 
 
 def test_demographic_party_type_sconosciuto_restituisce_400(

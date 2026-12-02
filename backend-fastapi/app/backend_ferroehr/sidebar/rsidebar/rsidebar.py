@@ -143,6 +143,67 @@ async def get_sidebar_compositions_ferroehr(
         return compositions
 
 
+# FerroEHR's AQL reads the demographic roots only: PERSON, ORGANISATION and
+# ROLE. It refuses AGENT and GROUP ("a demographic root is PERSON,
+# ORGANISATION or ROLE") and exposes no list endpoint for them, so a party of
+# those two kinds is reachable by id but cannot be listed.
+PARTY_AQL_ROOTS = (("person", "PERSON"), ("organisation", "ORGANISATION"), ("role", "ROLE"))
+
+
+async def get_sidebar_parties_ferroehr(
+    request: Request,
+    auth: str,
+    url_base: str,
+    redis_client: redis.StrictRedis | None,
+):
+    logger = get_logger(request)
+    logger.debug("inside get_sidebar_parties_ferroehr")
+    async with shared_http_client(request) as client:
+        if redis_client:
+            redistatus = get_redis_status(redis_client)
+            if (
+                redistatus == "ok"
+                and redis_client.exists("key_parties")
+                and redis_client.llen("key_parties") > 0
+            ):
+                # retrieve data from redis
+                logger.debug("Retrieving data from Redis")
+                parties = redis_client.lrange("key_parties", 0, -1)
+                if len(parties) != 0:
+                    return parties
+                logger.debug("No parties found in Redis")
+        logger.debug("Retrieving data from FerroEHR server")
+
+        # one AQL per queryable party kind: the kind is what the popup shows
+        # next to the id, so it has to come from the query that found it
+        parties = []
+        headers = {
+            "Authorization": auth,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        }
+        for partytype, root in PARTY_AQL_ROOTS:
+            myurl = url_normalize(url_base + "query/aql")
+            data = {"q": f"SELECT p/uid/value FROM {root} p"}
+            response = await fetch_post_data(
+                client=client, url=myurl, headers=headers, data=json.dumps(data)
+            )
+            if not 199 < response.status_code < 210:
+                return ["Unavailable"]
+            rows = parse_json_response(response)["rows"]
+            parties.extend(f"{row[0]} # {partytype}" for row in rows)
+
+        if redis_client and get_redis_status(redis_client) == "ok":
+            redis_client.delete("key_parties")
+            if parties:
+                # rpush, not lpush: the cache is read back with lrange and the
+                # popup should list people, organisations and roles in the
+                # order the queries returned them, newest party last (a create
+                # appends with rpush as well)
+                redis_client.rpush("key_parties", *parties)
+        return parties
+
+
 async def get_sidebar_queries_ferroehr(
     request: Request,
     auth: str,

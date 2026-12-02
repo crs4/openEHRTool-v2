@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import json
+from contextlib import asynccontextmanager
 
 import pytest
+from fastapi import HTTPException
 
 from app.backend_ehrbase.sidebar.rsidebar import rsidebar
+from app.backend_ferroehr.sidebar.rsidebar import rsidebar as ferroehr_rsidebar
 from tests.fakes import json_response
 
 URL_BASE = "http://ehrbase.test/rest/openehr/v1/"
@@ -190,3 +193,126 @@ async def test_sidebar_queries_cache_hit(monkeypatch, fake_request, fake_redis):
     )
 
     assert result == [{"name": "q1"}]
+
+
+# ---------------------------------------------------------------------------
+# parties: dominio FerroEHR-only, letto dall'AQL demografica
+# ---------------------------------------------------------------------------
+def patch_ferroehr_aql(monkeypatch, responses, errors=None):
+    """Risponde alle AQL demografiche con il dizionario {radice: risposta}.
+
+    ``errors`` mappa invece una radice sull'eccezione che la chiamata HTTP
+    solleva: è la via reale, perché fetch_post_data trasforma un 4xx del
+    server in una HTTPException con il problem detail di FerroEHR.
+    """
+    calls = []
+    errors = errors or {}
+
+    class FakeClient:
+        pass
+
+    @asynccontextmanager
+    async def fake_shared_client(request):
+        yield FakeClient()
+
+    async def fake_post(*args, **kwargs):
+        body = json.loads(kwargs["data"])["q"]
+        calls.append({"url": kwargs["url"], "aql": body})
+        root = body.split(" FROM ")[1].split(" ")[0]
+        if root in errors:
+            raise errors[root]
+        if root not in responses:
+            raise AssertionError(f"AQL non attesa per {root}: {body}")
+        return responses[root]
+
+    monkeypatch.setattr(ferroehr_rsidebar, "shared_http_client", fake_shared_client)
+    monkeypatch.setattr(ferroehr_rsidebar, "fetch_post_data", fake_post)
+    return calls
+
+
+def test_sidebar_parties_sono_solo_le_radici_interrogabili():
+    """AGENT e GROUP non sono radici AQL: interrogarli significa un 400 certo."""
+    assert [root for _, root in ferroehr_rsidebar.PARTY_AQL_ROOTS] == ["PERSON", "ORGANISATION", "ROLE"]
+
+
+async def test_sidebar_parties_usa_la_cache(monkeypatch, fake_request, fake_redis):
+    patch_ferroehr_aql(monkeypatch, {})
+    fake_redis.seed_list(
+        "key_parties", ["01a23798-f653-71f2-a368-83887e1630b3::ferroehr.local::1 # person"]
+    )
+
+    result = await ferroehr_rsidebar.get_sidebar_parties_ferroehr(
+        fake_request, "Basic x", URL_BASE, fake_redis
+    )
+
+    assert result == [
+        "01a23798-f653-71f2-a368-83887e1630b3::ferroehr.local::1 # person"
+    ]
+
+
+async def test_sidebar_parties_uniscono_le_radici_e_scrivono_redis(
+    monkeypatch, fake_request, fake_redis
+):
+    calls = patch_ferroehr_aql(
+        monkeypatch,
+        {
+            "PERSON": json_response(200, {"rows": [["p1"], ["p2"]]}),
+            "ORGANISATION": json_response(200, {"rows": []}),
+            "ROLE": json_response(200, {"rows": [["r1"]]}),
+        },
+    )
+
+    result = await ferroehr_rsidebar.get_sidebar_parties_ferroehr(
+        fake_request, "Basic x", URL_BASE, fake_redis
+    )
+
+    # ogni riga porta il tipo del party: è ciò che il popup deve mostrare
+    assert result == ["p1 # person", "p2 # person", "r1 # role"]
+    assert [call["aql"] for call in calls] == [
+        "SELECT p/uid/value FROM PERSON p",
+        "SELECT p/uid/value FROM ORGANISATION p",
+        "SELECT p/uid/value FROM ROLE p",
+    ]
+    assert fake_redis.get_list("key_parties") == result
+
+
+async def test_sidebar_parties_una_radice_negata_propaga_il_motivo(
+    monkeypatch, fake_request, fake_redis
+):
+    """Il problem detail di FerroEHR arriva alla route: il popup lo mostra."""
+    patch_ferroehr_aql(
+        monkeypatch,
+        {"PERSON": json_response(200, {"rows": [["p1"]]})},
+        errors={
+            "ORGANISATION": HTTPException(
+                status_code=400, detail="HTTP Error: AGENT is not a demographic root"
+            )
+        },
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        await ferroehr_rsidebar.get_sidebar_parties_ferroehr(
+            fake_request, "Basic x", URL_BASE, fake_redis
+        )
+
+    assert exc.value.status_code == 400
+    assert "not a demographic root" in exc.value.detail
+
+
+async def test_sidebar_parties_una_radice_negata_rendero_indisponibile(
+    monkeypatch, fake_request, fake_redis
+):
+    patch_ferroehr_aql(
+        monkeypatch,
+        {
+            "PERSON": json_response(200, {"rows": [["p1"]]}),
+            "ORGANISATION": json_response(400, {"detail": "not a demographic root"}),
+            "ROLE": json_response(200, {"rows": []}),
+        },
+    )
+
+    result = await ferroehr_rsidebar.get_sidebar_parties_ferroehr(
+        fake_request, "Basic x", URL_BASE, fake_redis
+    )
+
+    assert result == ["Unavailable"]

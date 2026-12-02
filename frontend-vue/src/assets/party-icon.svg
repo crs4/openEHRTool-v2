@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Demographic party list: person head and shoulders, drawn in white like
+     the other right-sidebar icons so it reads on the dark sidebar field -->
+<svg xmlns="http://www.w3.org/2000/svg" width="32pt" height="36pt" viewBox="0 0 48 54">
+<circle cx="24" cy="16" r="9" fill="none" stroke="#FFFFFF" stroke-width="4"/>
+<path d="M6 46 C6 31 42 31 42 46" fill="none" stroke="#FFFFFF" stroke-width="4"/>
+</svg>

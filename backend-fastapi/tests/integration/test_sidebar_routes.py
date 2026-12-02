@@ -101,5 +101,13 @@ def test_sidebar_queries_cache_miss_aggiorna_redis(
     assert cached == versions
 
 
+def test_sidebar_parties_su_sessione_ehrbase_restituisce_400(client, auth_headers):
+    """EHRbase non ha il dominio demografico: non c'è nessuna lista da mostrare."""
+    response = client.get("/rsidebar/parties", headers=auth_headers)
+
+    assert response.status_code == 400
+    assert "FerroEHR" in response.json()["detail"]
+
+
 def test_sidebar_senza_token_restituisce_401(client):
     assert client.get("/rsidebar/templates").status_code == 401

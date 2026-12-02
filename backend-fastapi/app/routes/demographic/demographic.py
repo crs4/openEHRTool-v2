@@ -24,6 +24,7 @@ from app.backend_ferroehr.demographic.demographic import (
     get_versioned_party_relationship_ferroehr,
 )
 from app.models.demographic.demographic import check_party_id, get_party_type_enum_value
+from app.backend_redis.myredis import get_redis_status, remove_item_from_redis_list
 from datetime import datetime
 
 router = APIRouter()
@@ -499,7 +500,11 @@ async def create_party(
             redis_client,
             f"Create party: {partytype} created successfully in demographic domain",
         )
-        return {"party": response["party"], "partyid": response.get("partyid", "")}
+        partyid = response.get("partyid", "")
+        # keep the sidebar party list current, as the composition routes do
+        if partyid and get_redis_status(redis_client) == "ok":
+            redis_client.rpush("key_parties", partyid + " # " + partytype)
+        return {"party": response["party"], "partyid": partyid}
     except Exception as e:
         logger.error(f"An exception occurred during create_party: {e}")
         if 400 <= get_exception_status_code(e) < 500:
@@ -628,6 +633,11 @@ async def delete_party(
             redis_client,
             f"Delete party: {partytype} {partyid} deleted successfully from demographic domain",
         )
+        # drop it from the sidebar party list as well
+        if get_redis_status(redis_client) == "ok":
+            remove_item_from_redis_list(
+                redis_client, "key_parties", partyid + " # " + partytype
+            )
         return {"party": response.get("party", {"status": "success"})}
     except Exception as e:
         logger.error(f"An exception occurred during delete_party: {e}")

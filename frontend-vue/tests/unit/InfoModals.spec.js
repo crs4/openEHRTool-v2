@@ -4,6 +4,7 @@ import EHRInfoModal from '@/components/EHRInfoModal.vue';
 import TemplateInfoModal from '@/components/TemplateInfoModal.vue';
 import CompositionInfoModal from '@/components/CompositionInfoModal.vue';
 import AQLInfoModal from '@/components/AQLInfoModal.vue';
+import PartyInfoModal from '@/components/PartyInfoModal.vue';
 
 describe('EHRInfoModal', () => {
   it('nascosto se isVisible è false', () => {
@@ -72,5 +73,47 @@ describe('AQLInfoModal', () => {
     const text = wrapper.get('li').text();
     expect(text).toContain('q1');
     expect(text).toContain('2025-01-01T00:00:00Z');
+  });
+});
+
+describe('PartyInfoModal', () => {
+  it('elenca i party con id e tipo', () => {
+    const wrapper = mount(PartyInfoModal, {
+      props: {
+        isVisible: true,
+        isLoading: false,
+        partyData: [
+          '01a23798-f653-71f2-a368-83887e1630b3::ferroehr.local::1 # person',
+          '01a232f2-3040-713e-9fcb-0a81afca8795::ferroehr.local::1 # role',
+        ],
+      },
+    });
+    const rows = wrapper.findAll('li');
+    expect(rows).toHaveLength(2);
+    expect(rows[0].find('.party-id').text()).toBe(
+      '01a23798-f653-71f2-a368-83887e1630b3::ferroehr.local::1'
+    );
+    expect(rows[0].find('.party-type').text()).toBe('person');
+    expect(rows[1].find('.party-type').text()).toBe('role');
+  });
+
+  it('mostra lo spinner durante il caricamento', () => {
+    const wrapper = mount(PartyInfoModal, {
+      props: { isVisible: true, isLoading: true, partyData: [] },
+    });
+    expect(wrapper.find('.spinner').exists()).toBe(true);
+    expect(wrapper.find('.modal-content').findAll('li')).toHaveLength(0);
+  });
+
+  it('mostra il motivo di un elenco non disponibile', () => {
+    const wrapper = mount(PartyInfoModal, {
+      props: {
+        isVisible: true,
+        isLoading: false,
+        partyData: [],
+        error: 'HTTP Error: AGENT is not a demographic root',
+      },
+    });
+    expect(wrapper.find('.error').text()).toContain('not a demographic root');
   });
 });

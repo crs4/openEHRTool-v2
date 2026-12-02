@@ -60,6 +60,17 @@ reported back — keeping them would hand back an id the next request refuses.
 Anything that is neither form is refused by the tool, naming the shape it
 should have.
 
+With a FerroEHR session the right sidebar also gains a **party** icon: the
+popup lists the parties it knows about, each with its kind
+(`01a23798-…::ferroehr.local::1 # person`). FerroEHR exposes no party
+listing endpoint, so the list comes from demographic AQL
+(`SELECT p/uid/value FROM PERSON p`, and the same for `ORGANISATION` and
+`ROLE`), cached in Redis under `key_parties` and kept in step as the tool
+creates and deletes parties. AQL accepts only those three demographic roots,
+so an *agent* or *group* party cannot be listed — it is still reachable by
+id, and one created through the tool appears in the list until the cache is
+rebuilt.
+
 ### Composition item tags (FerroEHR)
 
 FerroEHR stores openEHR item tags on compositions; EHRbase does not expose
@@ -323,7 +334,7 @@ A few notes:
   FerroEHR admin API switched on (`FERROEHR__API__ADMIN=true`), otherwise the
   delete answers 405.
 - The sidebar lists come from a Redis cache (`key_ehrs`, `key_templates`,
-  `key_compositions`, `key_queries`) that the tool keeps in step as it inserts
+  `key_compositions`, `key_queries`, `key_parties`) that the tool keeps in step as it inserts
   and deletes. Artefacts removed **outside** the tool (or by resetting the EHR
   server) leave stale entries: retrieving one now answers `404: COMPOSITION
   <id>` and drops that entry, and `docker exec <redis> redis-cli del
@@ -679,7 +690,7 @@ After logging in, the left sidebar gives access to the sections, each organized 
 - **Log** – browse the activity log recorded in Redis, filterable by user/outcome/order.
 - **Form** – a simple form-based composition insertion helper.
 
-The right sidebar caches the ids of the artefacts (EHRs, templates, compositions, queries) seen in the current session, and the info modals (the "i" buttons) list them. Results are shown in a window where you can copy or download them as a file.
+The right sidebar caches the ids of the artefacts (EHRs, templates, compositions, queries, and on a FerroEHR session the demographic parties, each shown with its kind) seen in the current session, and the info modals (the "i" buttons) list them. Results are shown in a window where you can copy or download them as a file.
 
 # Running the tests
 
