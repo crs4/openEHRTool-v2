@@ -325,6 +325,8 @@ async def test_post_template_adl2_invia_sorgente_text_plain(fake_request, monkey
 
     assert http.calls[0]["url"].endswith("/definition/template/adl2")
     assert http.calls[0]["headers"]["Content-Type"] == "text/plain"
+    # senza Prefer il 400 di FerroEHR non elenca i path falliti
+    assert http.calls[0]["headers"]["Prefer"] == "return=representation"
 
 
 # ---------------------------------------------------------------------------

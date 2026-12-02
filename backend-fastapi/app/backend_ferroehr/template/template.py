@@ -194,11 +194,15 @@ async def post_template_adl2_ferroehr(
     async with shared_http_client(request) as client:
         myresp = {}
         # ADL 2 artefacts travel as text/plain source, validated by the
-        # full ADL 2 engine (400 on parse or AOM2 validation, 409 duplicate)
+        # full ADL 2 engine (400 on parse or AOM2 validation, 409 duplicate).
+        # ``Prefer: return=representation`` makes a 400 carry the ``errors``
+        # array with the failing path of the source, instead of just
+        # "the content fails validation at 1 path(s)".
         headers = {
             "Authorization": auth,
             "Content-Type": "text/plain",
             "Accept": "application/json",
+            "Prefer": "return=representation",
         }
         myurl = url_normalize(url_base + "definition/template/adl2")
         response = await fetch_post_data(

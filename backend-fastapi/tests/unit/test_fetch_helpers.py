@@ -11,6 +11,7 @@ from app.backend_ehrbase import (
     fetch_get_data,
     fetch_post_data,
     fetch_put_data,
+    http_error_detail,
 )
 
 
@@ -160,3 +161,76 @@ async def test_fetch_timeout_diventa_400():
     assert exc.value.detail == (
         "Cannot reach the EHR server at 'ehrbase.test': the request timed out"
     )
+
+
+# ---------------------------------------------------------------------------
+# http_error_detail: il problema di validazione di FerroEHR deve dire cosa
+# correggere nel file, non solo quanti path sono falliti
+# ---------------------------------------------------------------------------
+def _response(payload) -> httpx.Response:
+    request = httpx.Request("POST", "http://ferroehr.test/x")
+    return httpx.Response(400, json=payload, request=request)
+
+
+def test_http_error_detail_elenca_i_path_falliti():
+    detail = http_error_detail(
+        _response(
+            {
+                "type": "about:blank",
+                "title": "Bad Request",
+                "status": 400,
+                "detail": "the content fails validation at 1 path(s)",
+                "instance": "urn:uuid:b5aa79af",
+                "errors": [
+                    {
+                        "path": "RESOURCE_DESCRIPTION.Original_author_valid",
+                        "detail": "the description's original_author is empty",
+                    }
+                ],
+            }
+        )
+    )
+
+    assert detail == (
+        "the content fails validation at 1 path(s); "
+        "RESOURCE_DESCRIPTION.Original_author_valid: "
+        "the description's original_author is empty"
+    )
+
+
+def test_http_error_detail_senza_errors_usa_il_detail():
+    assert http_error_detail(
+        _response({"title": "Bad Request", "detail": "unknown archetype"})
+    ) == "unknown archetype"
+
+
+def test_http_error_detail_corpo_non_json():
+    request = httpx.Request("GET", "http://ehrbase.test/x")
+    assert http_error_detail(httpx.Response(400, text="boom", request=request)) == "boom"
+    assert http_error_detail(httpx.Response(400, request=request)) == "No content in response"
+
+
+async def test_fetch_400_con_errors_diventa_leggibile():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            400,
+            json={
+                "title": "Bad Request",
+                "detail": "the content fails validation at 1 path(s)",
+                "errors": [
+                    {
+                        "path": "RESOURCE_DESCRIPTION.Original_author_valid",
+                        "detail": "the description's original_author is empty",
+                    }
+                ],
+            },
+            request=request,
+        )
+
+    async with make_client(handler) as client:
+        with pytest.raises(HTTPException) as exc:
+            await fetch_post_data(client, "http://ferroehr.test/x", {}, data="x")
+
+    assert exc.value.status_code == 400
+    assert "RESOURCE_DESCRIPTION.Original_author_valid" in exc.value.detail
+    assert "original_author is empty" in exc.value.detail

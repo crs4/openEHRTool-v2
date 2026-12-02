@@ -140,6 +140,17 @@ default `development` validation profile until you add a
 naming an archetype you have not uploaded yet is rejected once per missing id
 (`VARXR`).
 
+*Insert Template (ADL2)* asks FerroEHR with `Prefer: return=representation`,
+so a rejected artefact names every failing path instead of only counting
+them: the error reads
+`the content fails validation at 1 path(s); RESOURCE_DESCRIPTION.Original_author_valid: the description's original_author is empty`.
+Note that the root `openEHR-EHR-COMPOSITION.report.v1.0.0` source of such a
+conversion is an *archetype*: uploading it stores an ADL 2 artefact (visible
+under *List ADL2 Artefacts* on the Archetype page) but it never appears in
+*List Templates (ADL2)*, because a template needs its own `t_` id and its own
+`use_archetype` bindings. Re-uploading an id that is already stored answers
+409 with the id in the message.
+
 ### Terminology domain (FerroEHR)
 
 The **Terminology** page (sidebar icon, after Archetype) covers FerroEHR's

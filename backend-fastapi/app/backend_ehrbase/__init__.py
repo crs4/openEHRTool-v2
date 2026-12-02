@@ -107,6 +107,40 @@ def parse_json_response(response):
         )
 
 
+def http_error_detail(response) -> str:
+    """Readable message for a 4xx answer from the EHR server.
+
+    FerroEHR reports a rejected artefact as a problem document: ``detail``
+    only says how many paths failed, while the ``errors`` array names each
+    path and its violation (it is only filled in when the request asked for
+    ``Prefer: return=representation``). Joining both is what tells the user
+    *what* to fix in the file they uploaded.
+    """
+    try:
+        body = response.json()
+    except ValueError:
+        return response.text or "No content in response"
+    if isinstance(body, dict):
+        parts = []
+        for key in ("detail", "title"):
+            value = body.get(key)
+            if isinstance(value, str) and value:
+                parts.append(value)
+                break
+        errors = body.get("errors")
+        if isinstance(errors, list):
+            for error in errors:
+                if isinstance(error, dict):
+                    path = str(error.get("path", "")).strip()
+                    reason = str(error.get("detail", "")).strip()
+                    parts.append(f"{path}: {reason}" if path else reason)
+                elif error:
+                    parts.append(str(error))
+        if parts:
+            return "; ".join(part for part in parts if part)
+    return str(body)
+
+
 def unreachable_server_detail(url: str, exc: httpx.RequestError) -> str:
     """Readable reason for a request that never reached the EHR server.
 
@@ -152,13 +186,9 @@ async def fetch_get_data(
         return response
     except httpx.HTTPStatusError as e:
         if 400 <= e.response.status_code < 500:
-            try:
-                error_details = e.response.json()
-            except ValueError:
-                error_details = e.response.text or "No content in response"
             raise HTTPException(
                 status_code=e.response.status_code,
-                detail=f"HTTP Error: {error_details}",
+                detail=f"HTTP Error: {http_error_detail(e.response)}",
             )
         raise HTTPException(status_code=500, detail=f"Error fetching data: {e}")
     except httpx.RequestError as e:
@@ -185,13 +215,9 @@ async def fetch_post_data(
         return response
     except httpx.HTTPStatusError as e:
         if 400 <= e.response.status_code < 500:
-            try:
-                error_details = e.response.json()
-            except ValueError:
-                error_details = e.response.text or "No content in response"
             raise HTTPException(
                 status_code=e.response.status_code,
-                detail=f"HTTP Error: {error_details}",
+                detail=f"HTTP Error: {http_error_detail(e.response)}",
             )
         else:
             raise HTTPException(status_code=500, detail=f"Error posting data: {e}")
@@ -218,13 +244,9 @@ async def fetch_put_data(
         return response
     except httpx.HTTPStatusError as e:
         if 400 <= e.response.status_code < 500:
-            try:
-                error_details = e.response.json()
-            except ValueError:
-                error_details = e.response.text or "No content in response"
             raise HTTPException(
                 status_code=e.response.status_code,
-                detail=f"HTTP Error: {error_details}",
+                detail=f"HTTP Error: {http_error_detail(e.response)}",
             )
         else:
             raise HTTPException(status_code=500, detail=f"Error putting data: {e}")
@@ -250,13 +272,9 @@ async def fetch_delete_data(
         return response
     except httpx.HTTPStatusError as e:
         if 400 <= e.response.status_code < 500:
-            try:
-                error_details = e.response.json()
-            except ValueError:
-                error_details = e.response.text or "No content in response"
             raise HTTPException(
                 status_code=e.response.status_code,
-                detail=f"HTTP Error: {error_details}",
+                detail=f"HTTP Error: {http_error_detail(e.response)}",
             )
         else:
             raise HTTPException(status_code=500, detail=f"Error deleting data: {e}")
