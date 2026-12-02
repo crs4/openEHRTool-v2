@@ -258,10 +258,14 @@ describe('AQLPage: query memorizzate (integrazione)', () => {
     await flush();
 
     // A plain AQL body is what the "Run Query" method is for: the cohort
-    // request only makes sense with the cohort it is scoped to.
+    // request only makes sense with the cohort it is scoped to. The stacks
+    // here run an IHE identity source, where a predicate is refused, so the
+    // cohort is prefilled the way those servers read it: subjects by id.
     const body = JSON.parse(wrapper.get('#cohort').element.value);
     expect(body.q).toContain('SELECT');
-    expect(body.cohort).toEqual([{ name: 'city', value: 'Groningen' }]);
+    expect(body.subjects).toEqual([
+      { id: '1793131381', namespace: 'urn:oid:2.999.7.1' },
+    ]);
   });
 
   it('Run Cohort Query senza body mostra un errore e non chiama il backend', async () => {

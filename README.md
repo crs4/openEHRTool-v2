@@ -234,13 +234,21 @@ the server refuses arrives in the results panel with the server's reason.
 That surface is **off by default**: FerroEHR answers 404 *cohort queries
 are not configured on this server* until its configuration binds at least
 one predicate under `[privacy.cohort.predicates]` or sets
-`[privacy.cohort] subjects = true`. Under an IHE patient identity source
-(`[record] subject_index = "pixm"`, which the FerroEHR stacks here run)
-only `subjects` works, because the identity source holds no party-to-EHR
-map. The response is an ordinary result set whose `meta.cohort` block adds
-`size`, `served_ehrs`, `suppressed` and the digest of the cohort
-definition; below `privacy.cohort.small_cell_threshold` served EHRs the
-rows are withheld and `suppressed` says so.
+`[privacy.cohort] subjects = true`. The `ferroehr-compose.yml` and
+`ferroehr-compose-total.yml` stacks here set `subjects = true`: they run an
+IHE patient identity source (`[record] subject_index = "pixm"`), which holds
+no party-to-EHR map, so a predicate is refused there and a cohort names its
+`subjects` instead — FerroEHR resolves each identifier forward through PIXm
+into the pseudonym the EHR's `EHR_STATUS` carries. A stack started from an
+older copy of those files keeps answering 404 until the line is added and the
+server restarted.
+
+The response is an ordinary result set whose `meta.cohort` block adds `size`,
+`served_ehrs`, `suppressed` and the digest of the cohort definition. Below
+`privacy.cohort.small_cell_threshold` served EHRs (5 by default) the rows are
+withheld and `suppressed` says so: on a small test stack that is the normal
+answer for a cohort of one or two EHRs, not a failure. The threshold is a
+deployment setting, and `0` turns suppression off.
 
 ### Admin extensions (FerroEHR)
 

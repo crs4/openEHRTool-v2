@@ -528,6 +528,17 @@ configs:
       [privacy]
       subject_namespaces = ["urn:oid:2.999.7.1"]
 
+      # The cross-domain cohort query (POST extensions/v1/query/cohort), a
+      # FerroEHR extension. Its surface is off until a cohort can be stated:
+      # the predicate allow-list ([privacy.cohort.predicates]) is empty here,
+      # and under the IHE identity source below it would be refused anyway -
+      # PIXm holds no party-to-EHR map. subjects = true opens the other half:
+      # a request names its subjects by identifier and FerroEHR resolves each
+      # one forward through PIXm into this domain's pseudonym. Without it the
+      # route answers 404.
+      [privacy.cohort]
+      subjects = true
+
       # The IHE patient identity source FerroEHR asks over PIXm (ITI-83), the
       # FerroPIX service above, with the client credentials grant of the
       # development issuer. The client id is the one FerroPIX's

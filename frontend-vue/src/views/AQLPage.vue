@@ -245,11 +245,13 @@
                     <label for="cohort">Cohort Query JSON:</label>
                     <textarea id="cohort" v-model="cohortbody" rows="8" cols="80" class="big-textarea"
                       style="font-size: 18px;"
-                      placeholder='{"q": "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c", "cohort": [{"name": "city", "value": "Groningen"}], "purpose": "secondary-use", "fetch": 100}'></textarea>
+                      placeholder='{"q": "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c", "subjects": [{"id": "1793131381", "namespace": "urn:oid:2.999.7.1"}], "purpose": "secondary-use", "fetch": 100}'></textarea>
                     <p class="form-hint">FerroEHR runs the AQL in <b>q</b> over a cohort only: name the cohort with
-                      <b>cohort</b> predicates (city, postcode_area, sex, age_band, organisation) or with <b>subjects</b>
-                      by identifier. The server keeps this surface closed until it binds predicates or allows subjects,
-                      and then reports why a request was refused.</p>
+                      <b>subjects</b> by identifier, the form the FerroEHR stacks here accept, or with <b>cohort</b>
+                      predicates (city, postcode_area, sex, age_band, organisation) where the server binds them. The
+                      server keeps this surface closed until it allows one of the two, reports why a request was
+                      refused, and withholds the rows of a cohort smaller than its threshold, marking the answer
+                      <b>suppressed</b>.</p>
                   </div>
 
                   <div class="action-group">
@@ -436,9 +438,13 @@ export default defineComponent({
       cohorttextarea: false,
       cohortbody: '',
       // FerroEHR's cohort request is the AQL body plus the cohort itself;
-      // starting from this shape is what makes the two parts visible.
+      // starting from this shape is what makes the two parts visible. The
+      // cohort is named by subjects because that is the form the FerroEHR
+      // stacks here run: they take their subjects from an IHE identity source
+      // ([record] subject_index = "pixm"), which holds no party-to-EHR map, so
+      // a predicate is refused and only subjects by identifier resolve.
       cohortExample: '{"q": "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c",\n'
-        + ' "cohort": [{"name": "city", "value": "Groningen"}],\n'
+        + ' "subjects": [{"id": "1793131381", "namespace": "urn:oid:2.999.7.1"}],\n'
         + ' "purpose": "secondary-use",\n'
         + ' "fetch": 100}',
       aql: '',
