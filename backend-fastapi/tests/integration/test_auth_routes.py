@@ -57,7 +57,9 @@ def test_login_credenziali_non_valide_restituisce_401(
     assert any("Unsuccessfully logged in" in line for line in log_lines(fake_redis))
 
 
-def test_login_errore_upstream_restituisce_500(client, monkeypatch):
+def test_login_server_irraggiungibile_restituisce_400_con_il_motivo(
+    client, fake_redis, monkeypatch
+):
     install(
         monkeypatch,
         login_route,
@@ -67,8 +69,48 @@ def test_login_errore_upstream_restituisce_500(client, monkeypatch):
 
     response = client.post("/auth/login", json=LOGIN_BODY)
 
-    assert response.status_code == 500
-    assert response.json()["detail"] == "Server error during login"
+    assert response.status_code == 400
+    assert response.json()["detail"] == (
+        "Cannot reach the EHR server at 'ehrbase.test': "
+        "the connection to 'ehrbase.test' was refused"
+    )
+    assert any("Unsuccessfully logged in" in line for line in log_lines(fake_redis))
+
+
+def test_login_host_non_risolvibile_indica_il_typo(client, monkeypatch):
+    """Il caso reale: l'utente scrive locahost e il backend non lo sa risolvere."""
+    install(
+        monkeypatch,
+        login_route,
+        "get_status",
+        error=httpx.ConnectError(
+            "[Errno -2] Name or service not known", request=httpx.Request("GET", "http://locahost:8080/")
+        ),
+    )
+
+    body = dict(LOGIN_BODY)
+    body["url"] = "http://locahost:8080/ferroehr/"
+    body["platform"] = "ferroehr"
+    response = client.post("/auth/login", json=body)
+
+    assert response.status_code == 400
+    detail = response.json()["detail"]
+    assert "locahost" in detail
+    assert "cannot be resolved" in detail
+
+
+def test_login_timeout_restituisce_400(client, monkeypatch):
+    install(
+        monkeypatch,
+        login_route,
+        "get_status",
+        error=httpx.ConnectTimeout("timed out"),
+    )
+
+    response = client.post("/auth/login", json=LOGIN_BODY)
+
+    assert response.status_code == 400
+    assert "timed out" in response.json()["detail"]
 
 
 def test_login_body_non_valido_restituisce_422(client):

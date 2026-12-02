@@ -1,4 +1,6 @@
 from fastapi import APIRouter, HTTPException, Request, Depends
+import httpx
+from app.backend_ehrbase import unreachable_server_detail
 from app.utils import (
     getauth,
     setEHRbasepaths,
@@ -56,6 +58,17 @@ async def login(request: Request, login_data: LoginRequest,
         return {"token": token, "platform": platform}
     except HTTPException:
         raise
+    except httpx.RequestError as e:
+        # the URL the user typed cannot be reached (typo in the host, server
+        # down): a client-side problem, so report the reason instead of a 500
+        insertlogline(
+            redis_client,
+            f"Unsuccessfully logged in with username: {username} input_url: {input_url} ({type(e).__name__})",
+        )
+        logger.error(f"Cannot reach the EHR server during login: {e}")
+        raise HTTPException(
+            status_code=400, detail=unreachable_server_detail(str(input_url), e)
+        ) from e
     except Exception as e:
         print(f"An exception occurred during login: {e}")
         raise HTTPException(status_code=500, detail="Server error during login") from e

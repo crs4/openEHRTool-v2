@@ -86,7 +86,12 @@ export default {
           } else if (error.response.status >= 500) {
             errorMessage.value = 'The openEHRTool server reported an error. Please try again later.';
           } else {
-            errorMessage.value = `Login rejected by the server (HTTP ${error.response.status}).`;
+            // 400/422 carry a detail that says what is wrong with the URL or
+            // the server (typo in the host, server not reachable, …), so show it.
+            const detail = error.response.data && error.response.data.detail;
+            errorMessage.value = typeof detail === 'string' && detail
+              ? detail
+              : `Login rejected by the server (HTTP ${error.response.status}).`;
           }
         } else {
           // No response at all: the backend is down, the URL in src/config.js is

@@ -94,6 +94,35 @@ describe('Login (unit)', () => {
     expect(router.currentRoute.value.path).not.toBe('/home');
   });
 
+  it('un 400 con detail mostra il motivo (host errato o irraggiungibile)', async () => {
+    axios.post.mockRejectedValue(httpError(400, {
+      detail: "Cannot reach the EHR server at 'locahost'. Check the URL you typed.",
+    }));
+    const { wrapper, router } = makeWrapper();
+    wrapper.vm.username = 'tester';
+    wrapper.vm.password = 'secret';
+    wrapper.vm.url = 'http://locahost:8080/ferroehr/';
+    wrapper.vm.platform = 'ferroehr';
+    await wrapper.vm.handleLogin();
+    await flush();
+    await router.isReady();
+
+    expect(wrapper.vm.errorMessage).toContain('locahost');
+    expect(localStorage.getItem('authToken')).toBeNull();
+  });
+
+  it('un 400 senza detail usa il messaggio generico', async () => {
+    axios.post.mockRejectedValue(httpError(400, {}));
+    const { wrapper } = makeWrapper();
+    wrapper.vm.username = 'tester';
+    wrapper.vm.password = 'secret';
+    wrapper.vm.url = 'http://ehrbase:8080/ehrbase/';
+    await wrapper.vm.handleLogin();
+    await flush();
+
+    expect(wrapper.vm.errorMessage).toBe('Login rejected by the server (HTTP 400).');
+  });
+
   it('risposta 200 senza token non effettua il redirect', async () => {
     axios.post.mockResolvedValue({ status: 200, data: {} });
     const { wrapper, router } = makeWrapper();

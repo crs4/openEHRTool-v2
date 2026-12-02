@@ -9,6 +9,8 @@ costruiscono quindi la query string da soli, con la percent-encoding.
 from __future__ import annotations
 
 import httpx
+import pytest
+from fastapi import HTTPException
 
 from app.backend_ferroehr import fetch_get_data, fetch_post_data, fetch_put_data
 
@@ -108,3 +110,26 @@ async def test_post_e_put_spostano_i_params_sull_url():
     assert client.calls[0]["params"] is None
     assert client.calls[1]["url"].endswith("?dry_run=true&other=a%20b")
     assert client.calls[1]["params"] is None
+
+
+class _UnreachableClient:
+    """Client che fallisce prima di arrivare al server (DNS o porta chiusa)."""
+
+    async def get(self, url, headers=None, params=None, timeout=None):
+        raise httpx.ConnectError(
+            "[Errno -2] Name or service not known", request=httpx.Request("GET", url)
+        )
+
+
+async def test_gli_helper_ferroehr_traducono_un_host_irraggiungibile_in_400():
+    """Il wrapper FerroEHR eredita il comportamento degli helper condivisi."""
+    with pytest.raises(HTTPException) as exc:
+        await fetch_get_data(
+            client=_UnreachableClient(),
+            url="http://locahost:8080/rest/openehr/v1/definition/template/adl2",
+            headers={},
+        )
+
+    assert exc.value.status_code == 400
+    assert "locahost" in exc.value.detail
+    assert "cannot be resolved" in exc.value.detail

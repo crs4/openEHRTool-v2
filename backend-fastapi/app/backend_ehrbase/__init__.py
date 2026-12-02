@@ -107,6 +107,35 @@ def parse_json_response(response):
         )
 
 
+def unreachable_server_detail(url: str, exc: httpx.RequestError) -> str:
+    """Readable reason for a request that never reached the EHR server.
+
+    A DNS failure (``[Errno -2] Name or service not known``) almost always
+    means the host typed in the login form is misspelled (``locahost``), and
+    a refused connection means the server is not running. Both are worth
+    showing to the user instead of a generic "Server error".
+
+    It is reported as a 4xx because the route error ladders propagate
+    ``400 <= status < 500`` as-is, and the address that failed always comes
+    from the login form.
+    """
+    try:
+        host = httpx.URL(url).host or url
+    except ValueError:
+        host = url
+    if isinstance(exc, httpx.TimeoutException):
+        reason = "the request timed out"
+    elif isinstance(exc, httpx.ConnectError):
+        text = str(exc).lower()
+        if "name or service not known" in text or "nodename" in text or "gaierror" in text:
+            reason = f"the host '{host}' cannot be resolved (check the URL for a typo)"
+        else:
+            reason = f"the connection to '{host}' was refused"
+    else:
+        reason = str(exc) or type(exc).__name__
+    return f"Cannot reach the EHR server at '{host}': {reason}"
+
+
 # Helper function to make GET requests
 async def fetch_get_data(
     client: httpx.AsyncClient,
@@ -132,6 +161,10 @@ async def fetch_get_data(
                 detail=f"HTTP Error: {error_details}",
             )
         raise HTTPException(status_code=500, detail=f"Error fetching data: {e}")
+    except httpx.RequestError as e:
+        raise HTTPException(
+            status_code=400, detail=unreachable_server_detail(url, e)
+        ) from e
 
 
 # Helper function to make POST requests
@@ -162,6 +195,10 @@ async def fetch_post_data(
             )
         else:
             raise HTTPException(status_code=500, detail=f"Error posting data: {e}")
+    except httpx.RequestError as e:
+        raise HTTPException(
+            status_code=400, detail=unreachable_server_detail(url, e)
+        ) from e
 
 
 async def fetch_put_data(
@@ -191,6 +228,10 @@ async def fetch_put_data(
             )
         else:
             raise HTTPException(status_code=500, detail=f"Error putting data: {e}")
+    except httpx.RequestError as e:
+        raise HTTPException(
+            status_code=400, detail=unreachable_server_detail(url, e)
+        ) from e
 
 
 async def fetch_delete_data(
@@ -219,3 +260,7 @@ async def fetch_delete_data(
             )
         else:
             raise HTTPException(status_code=500, detail=f"Error deleting data: {e}")
+    except httpx.RequestError as e:
+        raise HTTPException(
+            status_code=400, detail=unreachable_server_detail(url, e)
+        ) from e

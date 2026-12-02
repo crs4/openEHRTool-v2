@@ -114,10 +114,49 @@ async def test_fetch_5xx_diventa_500(fetch):
     assert exc.value.status_code == 500
 
 
-async def test_fetch_errore_di_rete_propagato():
+@pytest.mark.parametrize(
+    "fetch",
+    [fetch_get_data, fetch_post_data, fetch_put_data, fetch_delete_data],
+)
+async def test_fetch_errore_di_rete_diventa_400_leggibile(fetch):
     def handler(request: httpx.Request) -> httpx.Response:
-        raise httpx.ConnectError("connessione rifiutata", request=request)
+        raise httpx.ConnectError("connection refused", request=request)
 
     async with make_client(handler) as client:
-        with pytest.raises(httpx.ConnectError):
+        with pytest.raises(HTTPException) as exc:
+            await fetch(client, "http://ehrbase.test:8080/x", {})
+
+    assert exc.value.status_code == 400
+    assert exc.value.detail == (
+        "Cannot reach the EHR server at 'ehrbase.test': "
+        "the connection to 'ehrbase.test' was refused"
+    )
+
+
+async def test_fetch_host_non_risolvibile_indica_il_typo():
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError(
+            "[Errno -2] Name or service not known", request=request
+        )
+
+    async with make_client(handler) as client:
+        with pytest.raises(HTTPException) as exc:
+            await fetch_get_data(client, "http://locahost:8080/rest/status", {})
+
+    assert exc.value.status_code == 400
+    assert "locahost" in exc.value.detail
+    assert "cannot be resolved" in exc.value.detail
+
+
+async def test_fetch_timeout_diventa_400():
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("timed out", request=request)
+
+    async with make_client(handler) as client:
+        with pytest.raises(HTTPException) as exc:
             await fetch_get_data(client, "http://ehrbase.test/x", {})
+
+    assert exc.value.status_code == 400
+    assert exc.value.detail == (
+        "Cannot reach the EHR server at 'ehrbase.test': the request timed out"
+    )
