@@ -6,6 +6,7 @@ from app.backend_ferroehr import (
     parse_json_response,
     header_after,
     header_value,
+    etag_id,
     shared_http_client,
     fetch_get_data,
     fetch_post_data,
@@ -26,16 +27,35 @@ def _demographic_headers(auth: str) -> dict:
 def _party_id_from_response(response) -> str:
     """Uid-based id of a freshly created party (ETag authoritative).
 
+    FerroEHR answers with a weak validator (``W/"01a23798-…"``), so the id
+    comes from ``etag_id``, which drops the ``W/`` along with the quotes:
+    reading the header by hand leaves ``W/01a23798-…`` behind as the party
+    id, and that id is refused on the next request.
+
     Some replies (e.g. an update without Prefer) carry neither ETag nor
-    Location: in that case the id is simply not reported back.
+    Location: in that case the id is simply not reported back. The Location
+    of a party ends in ``demographic/{kind}/{id}``, so the id is its last
+    segment - the kind is not part of it.
     """
     value = response.headers.get("ETag")
     if value is not None:
-        return value.replace('"', "")
+        return etag_id(response)
     location = response.headers.get("Location")
     if location is not None and "/demographic/" in location:
-        return location.split("/demographic/")[-1]
+        return location.rstrip("/").split("/")[-1]
     return ""
+
+
+def _demographic_body(response) -> dict | None:
+    """Body of a demographic answer, or None when the server sends none.
+
+    A delete answers 204 No Content (some tag updates do too): parsing that
+    empty body as JSON fails, and the route then reports a server error for an
+    operation the server carried out.
+    """
+    if response.status_code == 204 or not response.content:
+        return None
+    return parse_json_response(response)
 
 
 async def create_party_ferroehr(
@@ -138,7 +158,9 @@ async def delete_party_ferroehr(
         myresp["status_code"] = response.status_code
         if 200 <= response.status_code < 210:
             myresp["status"] = "success"
-            myresp["party"] = parse_json_response(response)
+            body = _demographic_body(response)
+            if body is not None:
+                myresp["party"] = body
         return myresp
 
 
@@ -190,7 +212,8 @@ async def put_party_tags_ferroehr(
         myresp["status_code"] = response.status_code
         if 200 <= response.status_code < 210:
             myresp["status"] = "success"
-            myresp["tags"] = parse_json_response(response)
+            body = _demographic_body(response)
+            myresp["tags"] = body if body is not None else {}
         return myresp
 
 
@@ -218,7 +241,8 @@ async def delete_party_tag_ferroehr(
         myresp["status_code"] = response.status_code
         if 200 <= response.status_code < 210:
             myresp["status"] = "success"
-            myresp["tags"] = parse_json_response(response)
+            body = _demographic_body(response)
+            myresp["tags"] = body if body is not None else {}
         return myresp
 
 

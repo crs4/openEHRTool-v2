@@ -13,7 +13,10 @@ from app.models.auth.login import LoginRequest
 from app.models.composition.composition import get_composition_enum_value
 from app.models.contribution.contribution import get_contribution_enum_value
 from app.models.ehr.ehr import get_ehr_enum_value
-from app.models.demographic.demographic import get_party_type_enum_value
+from app.models.demographic.demographic import (
+    check_party_id,
+    get_party_type_enum_value,
+)
 from app.models.query.query import (
     AQLName,
     AQLVersion,
@@ -307,3 +310,29 @@ def test_party_type_invalido(value):
     with pytest.raises(HTTPException) as exc:
         get_party_type_enum_value(value)
     assert exc.value.status_code == 400
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "123e4567-e89b-12d3-a456-426614174000",
+        # the form FerroEHR hands back after a create, and the form the user
+        # copies into the next method: a versioned id, not a bare UUID
+        "01a23798-f653-71f2-a368-83887e1630b3::ferroehr.local::1",
+        " 01a23798-f653-71f2-a368-83887e1630b3::ferroehr.local::1 ",
+    ],
+)
+def test_party_id_accetta_uuid_e_id_versionato(value):
+    assert check_party_id(value) == value.strip()
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["", "party-1", "01a23798-f653-71f2-a368-83887e1630b3::", "1::2::3",
+     "01a23798-f653-71f2-a368-83887e1630b3::ferroehr.local"],
+)
+def test_party_id_invalido_spiega_la_forma(value):
+    with pytest.raises(HTTPException) as exc:
+        check_party_id(value)
+    assert exc.value.status_code == 400
+    assert "UUID::name::1" in exc.value.detail

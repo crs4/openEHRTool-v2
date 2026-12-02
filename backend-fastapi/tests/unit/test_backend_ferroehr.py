@@ -684,6 +684,55 @@ async def test_create_party_posta_su_demographic_e_legge_id_da_etag(
     assert myresp["partyid"] == PARTY_ID
 
 
+async def test_create_party_etag_debole_non_lascia_w_sull_id(
+    fake_request, monkeypatch
+):
+    """FerroEHR answers a create with a weak validator: W/"01a23798-…".
+
+    Reading the header by hand left ``W/01a23798-…`` as the party id, and the
+    next request then carried an id the server refuses.
+    """
+    http = install_http(monkeypatch, demographic_module)
+    versioned_id = "01a23798-f653-71f2-a368-83887e1630b3::ferroehr.local::1"
+    http.add(
+        "post",
+        json_response(
+            201, {"name": []}, headers={"ETag": f'W/"{versioned_id}"'}
+        ),
+    )
+
+    myresp = await demographic_module.create_party_ferroehr(
+        fake_request, AUTH, URL_BASE, "person", '{"name": []}'
+    )
+
+    assert myresp["partyid"] == versioned_id
+
+
+async def test_create_party_senza_etag_legge_l_id_da_location(
+    fake_request, monkeypatch
+):
+    """The Location of a party ends in demographic/{kind}/{id}: the kind is a
+    path segment, not part of the id."""
+    http = install_http(monkeypatch, demographic_module)
+    versioned_id = "01a23798-f653-71f2-a368-83887e1630b3::ferroehr.local::1"
+    http.add(
+        "post",
+        json_response(
+            201,
+            {"name": []},
+            headers={
+                "Location": f"/ferroehr/rest/openehr/v1/demographic/agent/{versioned_id}"
+            },
+        ),
+    )
+
+    myresp = await demographic_module.create_party_ferroehr(
+        fake_request, AUTH, URL_BASE, "agent", '{"name": []}'
+    )
+
+    assert myresp["partyid"] == versioned_id
+
+
 async def test_get_party_punta_a_demographic_persona(fake_request, monkeypatch):
     http = install_http(monkeypatch, demographic_module)
     http.add("get", json_response(200, {"name": []}))
@@ -741,6 +790,35 @@ async def test_delete_party_usa_delete_sul_party(fake_request, monkeypatch):
     assert http.calls[0]["method"] == "delete"
     assert http.calls[0]["url"].endswith(f"/demographic/group/{PARTY_ID}")
     assert myresp["status"] == "success"
+
+
+async def test_delete_party_204_non_cerca_un_corpo(fake_request, monkeypatch):
+    """FerroEHR answers a delete with 204 No Content.
+
+    Reading that empty body as JSON raised an error, so the route reported a
+    server failure for a delete the server had actually carried out.
+    """
+    http = install_http(monkeypatch, demographic_module)
+    http.add("delete", text_response(204))
+
+    myresp = await demographic_module.delete_party_ferroehr(
+        fake_request, AUTH, URL_BASE, "agent", PARTY_ID
+    )
+
+    assert myresp["status"] == "success"
+    assert "party" not in myresp
+
+
+async def test_delete_tag_party_204_lascia_i_tag_vuoti(fake_request, monkeypatch):
+    http = install_http(monkeypatch, demographic_module)
+    http.add("delete", text_response(204))
+
+    myresp = await demographic_module.delete_party_tag_ferroehr(
+        fake_request, AUTH, URL_BASE, "person", PARTY_ID, "ccv"
+    )
+
+    assert myresp["status"] == "success"
+    assert myresp["tags"] == {}
 
 
 async def test_tags_party_get_put_delete(fake_request, monkeypatch):

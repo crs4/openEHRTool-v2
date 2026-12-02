@@ -544,6 +544,44 @@ def test_demographic_su_sessione_ehrbase_restituisce_400(client, auth_headers, m
     assert response.status_code == 400
 
 
+def test_demographic_accetta_l_id_versionato_di_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    """L'id che FerroEHR dà dopo un create è ``UUID::nome::1``, non un UUID.
+
+    Con il parametro tipizzato come UUID la route rispondeva 422 prima ancora
+    di arrivare al server, e l'id copiato dalla risposta di create non poteva
+    essere riusato in get/update/delete.
+    """
+    versioned_id = "01a23798-f653-71f2-a368-83887e1630b3::ferroehr.local::1"
+    captured = {}
+
+    async def fake_get(request, auth, url_base, partytype, partyid):
+        captured["partyid"] = partyid
+        return {"status_code": 200, "status": "success", "party": {"uid": partyid}}
+
+    monkeypatch.setattr(demographic_route, "get_party_ferroehr", fake_get)
+
+    response = client.get(
+        f"/demographic/person/{versioned_id}", headers=ferroehr_auth_headers
+    )
+
+    assert response.status_code == 200
+    assert captured["partyid"] == versioned_id
+
+
+@pytest.mark.parametrize("value", ["party-1", "01a23798-f653-71f2-a368-83887e1630b3::x"])
+def test_demographic_party_id_non_valido_spiega_la_forma(
+    client, ferroehr_auth_headers, value
+):
+    response = client.get(
+        f"/demographic/person/{value}", headers=ferroehr_auth_headers
+    )
+
+    assert response.status_code == 400
+    assert "UUID::name::1" in response.json()["detail"]
+
+
 def test_demographic_party_type_sconosciuto_restituisce_400(
     client, ferroehr_auth_headers
 ):

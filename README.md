@@ -51,6 +51,15 @@ the current version id as `If-Match`, retrievals accept an optional
 retrieve the **versioned party relationship** container (latest version,
 versioned info, revision history, at a given time or by version uid).
 
+A party is addressed by the id FerroEHR hands back, which is a *versioned*
+id (`01a23798-f653-71f2-a368-83887e1630b3::ferroehr.local::1`), not a bare
+UUID; a bare UUID is accepted too, since it addresses the same party. That
+id arrives in the `ETag` of the create answer as a weak validator
+(`W/"01a23798-…"`), so the `W/` and the quotes are stripped before the id is
+reported back — keeping them would hand back an id the next request refuses.
+Anything that is neither form is refused by the tool, naming the shape it
+should have.
+
 ### Composition item tags (FerroEHR)
 
 FerroEHR stores openEHR item tags on compositions; EHRbase does not expose

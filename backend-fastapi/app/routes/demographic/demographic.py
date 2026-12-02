@@ -23,7 +23,7 @@ from app.backend_ferroehr.demographic.demographic import (
     get_reverse_relationships_ferroehr,
     get_versioned_party_relationship_ferroehr,
 )
-from app.models.demographic.demographic import get_party_type_enum_value
+from app.models.demographic.demographic import check_party_id, get_party_type_enum_value
 from datetime import datetime
 
 router = APIRouter()
@@ -41,7 +41,7 @@ def _require_ferroehr(session: dict):
 @router.get("/versioned_party/{partyid}")
 async def get_versioned_party(
     request: Request,
-    partyid: UUID,
+    partyid: str,
     data: str = Query(None),
     redis_client: redis.StrictRedis = Depends(get_redis_client),
     session: dict = Depends(get_session_dep),
@@ -50,7 +50,7 @@ async def get_versioned_party(
     logger = get_logger(request)
     logger.debug("inside get_versioned_party")
     _require_ferroehr(session)
-    partyid = str(partyid)
+    partyid = check_party_id(partyid)
 
     # same option codes as the versioned composition route
     option = 0
@@ -521,7 +521,7 @@ async def create_party(
 async def get_party(
     request: Request,
     partytype: str,
-    partyid: UUID,
+    partyid: str,
     redis_client: redis.StrictRedis = Depends(get_redis_client),
     session: dict = Depends(get_session_dep),
 ):
@@ -530,7 +530,7 @@ async def get_party(
     logger.debug("inside get_party")
     _require_ferroehr(session)
     partytype = get_party_type_enum_value(partytype)
-    partyid = str(partyid)
+    partyid = check_party_id(partyid)
 
     try:
         url_base = session["url_base"]
@@ -561,7 +561,7 @@ async def get_party(
 async def put_party(
     request: Request,
     partytype: str,
-    partyid: UUID,
+    partyid: str,
     data: dict = None,
     version: str = Query(""),
     redis_client: redis.StrictRedis = Depends(get_redis_client),
@@ -572,7 +572,7 @@ async def put_party(
     logger.debug("inside put_party")
     _require_ferroehr(session)
     partytype = get_party_type_enum_value(partytype)
-    partyid = str(partyid)
+    partyid = check_party_id(partyid)
     party = (data or {}).get("party", "")
     if not party:
         raise HTTPException(status_code=400, detail="party body is required")
@@ -608,7 +608,7 @@ async def put_party(
 async def delete_party(
     request: Request,
     partytype: str,
-    partyid: UUID,
+    partyid: str,
     redis_client: redis.StrictRedis = Depends(get_redis_client),
     session: dict = Depends(get_session_dep),
 ):
@@ -617,7 +617,7 @@ async def delete_party(
     logger.debug("inside delete_party")
     _require_ferroehr(session)
     partytype = get_party_type_enum_value(partytype)
-    partyid = str(partyid)
+    partyid = check_party_id(partyid)
 
     try:
         url_base = session["url_base"]
@@ -650,7 +650,7 @@ async def delete_party(
 async def get_party_tags(
     request: Request,
     partytype: str,
-    partyid: UUID,
+    partyid: str,
     redis_client: redis.StrictRedis = Depends(get_redis_client),
     session: dict = Depends(get_session_dep),
 ):
@@ -659,7 +659,7 @@ async def get_party_tags(
     logger.debug("inside get_party_tags")
     _require_ferroehr(session)
     partytype = get_party_type_enum_value(partytype)
-    partyid = str(partyid)
+    partyid = check_party_id(partyid)
 
     try:
         url_base = session["url_base"]
@@ -692,7 +692,7 @@ async def get_party_tags(
 async def put_party_tags(
     request: Request,
     partytype: str,
-    partyid: UUID,
+    partyid: str,
     data: dict = None,
     redis_client: redis.StrictRedis = Depends(get_redis_client),
     session: dict = Depends(get_session_dep),
@@ -702,7 +702,7 @@ async def put_party_tags(
     logger.debug("inside put_party_tags")
     _require_ferroehr(session)
     partytype = get_party_type_enum_value(partytype)
-    partyid = str(partyid)
+    partyid = check_party_id(partyid)
     tags = (data or {}).get("tags", "")
     if not tags:
         raise HTTPException(status_code=400, detail="tags body is required")
@@ -738,7 +738,7 @@ async def put_party_tags(
 async def delete_party_tag(
     request: Request,
     partytype: str,
-    partyid: UUID,
+    partyid: str,
     tagkey: str,
     redis_client: redis.StrictRedis = Depends(get_redis_client),
     session: dict = Depends(get_session_dep),
@@ -748,7 +748,7 @@ async def delete_party_tag(
     logger.debug("inside delete_party_tag")
     _require_ferroehr(session)
     partytype = get_party_type_enum_value(partytype)
-    partyid = str(partyid)
+    partyid = check_party_id(partyid)
 
     try:
         url_base = session["url_base"]
