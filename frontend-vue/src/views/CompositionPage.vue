@@ -125,7 +125,7 @@
                     <input type="file" ref="fileInput" @change="handleMultipleFileUpload" multiple />
                   </div>
                   <div v-else>
-                    <input type="file" ref="fileInput" @change="handleFileUpload" />
+                    <input type="file" ref="fileInput" @change="handleFileChosen" />
                   </div>
                 </div>
 
@@ -347,6 +347,11 @@ export default defineComponent({
         { file: false, label: '', multiple: false },
         { file: true, label: 'Choose Composition Files', multiple: true },
         { file: true, label: 'Choose Composition Files', multiple: true },
+        { file: false, label: '', multiple: false },//12
+        // The tags JSON can be typed or read from a file: 'into' says the file
+        // goes into the body textarea, so what is sent is what is shown.
+        { file: true, label: 'Choose Tags File', into: 'body' },//13
+        { file: false, label: '', multiple: false },//14
       ];
       return needFile[index] || { file: false, label: '' };
     },
@@ -1050,6 +1055,35 @@ export default defineComponent({
       this.selectedFile.forEach(file => {
         console.log('File selected:', file);
       });
+    },
+
+    // A file is either the payload itself (the composition methods read
+    // selectedFile when they submit) or the source of the body textarea, which
+    // is what the tags method wants: what is shown is what gets sent.
+    handleFileChosen(event) {
+      if (this.needFile && this.needFile.into === 'body') {
+        this.handleBodyFileUpload(event);
+      } else {
+        this.handleFileUpload(event);
+      }
+    },
+    handleBodyFileUpload(event) {
+      const file = event.target.files[0];
+      if (!file) {
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          JSON.parse(reader.result);
+          this.bodyText = reader.result;
+          this.results = null;
+        } catch (error) {
+          this.resultsOK = false;
+          this.results = `The tags file is not valid JSON: ${error.message}`;
+        }
+      };
+      reader.readAsText(file);
     },
 
     //for user info modal

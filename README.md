@@ -87,6 +87,18 @@ EHRStatus Tags*, *Replace EHRStatus Tags* (paste the tag map as JSON) and
 *Delete EHRStatus Tag*. All of them address an `ehr_status` by its full
 versioned id (`uuid::origin::checksum`).
 
+### Loading the payload from a file
+
+Three methods take their payload from a file instead of the keyboard, because
+that payload is usually something you already have on disk: *Store Archetype
+ADL1.4* on the Archetype page (an `.adl` source file), *Replace EHRStatus Tags*
+on the EHR page and *Replace Composition Tags* on the Composition page (a JSON
+tag map). The file is read into the same textarea you would type in, so what
+you see is what gets sent, and you can still edit it before submitting. A tag
+file that is not valid JSON is refused on the spot, naming the parse error,
+before any request leaves the browser; an ADL file is sent as it stands and the
+server has the last word on whether the archetype is valid.
+
 ### EHR subject namespaces (FerroEHR)
 
 FerroEHR deployments may declare pseudonymisation domains in

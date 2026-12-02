@@ -114,7 +114,7 @@
 
                 <div v-if="currentFile" class="file-input">
                   <label>{{ labelFile }}</label>
-                  <input type="file" ref="fileInput" @change="handleFileUpload" />
+                  <input type="file" ref="fileInput" @change="handleFileChosen" />
                 </div>
 
                 <div class="action-group">
@@ -337,7 +337,14 @@ export default defineComponent({
         { file: true, label: 'Choose Directory/Folder File' },
         { file: true, label: 'Choose Directory/Folder File' },
         { file: false, label: '' },
-        { file: false, label: '' }
+        { file: false, label: '' },
+        { file: false, label: '' },//17
+        { file: false, label: '' },//18
+        { file: false, label: '' },//19
+        // The tags JSON can be typed or read from a file: 'into' says the file
+        // goes into the body textarea, so what is sent is what is shown.
+        { file: true, label: 'Choose Tags File', into: 'body' },//20
+        { file: false, label: '' }//21
       ];
       return needFile[index] || { file: false, label: '' };
     },
@@ -1285,6 +1292,35 @@ export default defineComponent({
       const file = event.target.files[0];
       this.selectedFile = file;
       console.log('File selected:', file);
+    },
+
+    // A file is either the payload itself (the EHRStatus and directory methods
+    // read selectedFile when they submit) or the source of the body textarea,
+    // which is what the tags methods want: what is shown is what gets sent.
+    handleFileChosen(event) {
+      if (this.needFile && this.needFile.into === 'body') {
+        this.handleBodyFileUpload(event);
+      } else {
+        this.handleFileUpload(event);
+      }
+    },
+    handleBodyFileUpload(event) {
+      const file = event.target.files[0];
+      if (!file) {
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          JSON.parse(reader.result);
+          this.bodyText = reader.result;
+          this.results = null;
+        } catch (error) {
+          this.resultsOK = false;
+          this.results = `The tags file is not valid JSON: ${error.message}`;
+        }
+      };
+      reader.readAsText(file);
     },
 
     //for user info modal

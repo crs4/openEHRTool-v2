@@ -70,6 +70,13 @@
                     :placeholder="param.placeholder" />
                 </div>
 
+                <!-- Storing an archetype is a source text: the file fills the
+                     textarea below, so what is sent is what is shown. -->
+                <div v-if="currentFile" class="file-input">
+                  <label>{{ labelFile }}</label>
+                  <input type="file" ref="fileInput" @change="handleAdlFileUpload" />
+                </div>
+
                 <div v-if="currentBody" class="form-group">
                   <label>{{ labelBody }}:</label>
                   <textarea v-model="bodyText" rows="14" cols="70" class="big-textarea"
@@ -187,6 +194,8 @@ export default defineComponent({
       currentBody: false,
       labelBody: null,
       bodyText: '',
+      currentFile: false,
+      labelFile: null,
       results: null,
       isLoadingEHR: false,
       isLoadingTemplate: false,
@@ -253,6 +262,23 @@ export default defineComponent({
       ];
       return needBody[index] || { body: false, label: '' };
     },
+    // Only storing an archetype takes a file: the ADL source is a text file, and
+    // reading it fills the same textarea the source would be typed into.
+    getNeedFile(index) {
+      const needFile = [
+        { file: false, label: '' },//1
+        { file: true, label: 'Choose ADL 1.4 File' },//2
+        { file: false, label: '' },//3
+        { file: false, label: '' },//4
+        { file: false, label: '' },//5
+        { file: false, label: '' },//6
+        { file: false, label: '' },//7
+        { file: false, label: '' },//8
+        { file: false, label: '' },//9
+        { file: false, label: '' },//10
+      ];
+      return needFile[index] || { file: false, label: '' };
+    },
     selectMethod(index) {
       this.resultsOK = false;
       this.resultsName = 'results.json';
@@ -265,6 +291,9 @@ export default defineComponent({
       this.currentBody = needBody.body;
       this.labelBody = needBody.label;
       this.bodyText = '';
+      const needFile = this.getNeedFile(index2);
+      this.currentFile = needFile.file;
+      this.labelFile = needFile.label;
       this.results = null;
     },
     // Archetype storage is FerroEHR only; ADL1.4 vs ADL2 are separate methods,
@@ -348,12 +377,42 @@ export default defineComponent({
       return { offset, fetch };
     },
 
+    // An ADL file is a source text: it goes into the textarea, so the user sees
+    // exactly what is stored, and the server still has the last word on whether
+    // the archetype is valid.
+    handleAdlFileUpload(event) {
+      const file = event.target.files[0];
+      if (!file) {
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const text = String(reader.result);
+        if (!text.trim()) {
+          this.resultsOK = false;
+          this.results = `The file ${file.name} is empty`;
+          return;
+        }
+        this.bodyText = text;
+        this.results = null;
+      };
+      reader.onerror = () => {
+        this.resultsOK = false;
+        this.results = `Could not read ${file.name}`;
+      };
+      reader.readAsText(file);
+    },
+
     // Handle action button click
     async executeAction(action) {
       this.results = null;
       if (action === 'clear_all') {
         this.currentParams.forEach(param => { param.value = ''; });
         this.bodyText = '';
+        const fileInput = this.$refs.fileInput;
+        if (fileInput) {
+          fileInput.value = null;
+        }
         this.results = null;
         this.resultsOK = false;
         return;

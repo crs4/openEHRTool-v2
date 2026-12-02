@@ -45,3 +45,22 @@ export function httpError(status, data = {}) {
   error.response = { status, data };
   return error;
 }
+
+// A File as the browser file input would hand it over. jsdom has File and
+// FileReader, so a view that reads a chosen file can be tested by calling its
+// change handler with this; the read is async, so flush() afterwards.
+export function fileNamed(contents, name = 'payload.json', type = 'application/json') {
+  return new File([contents], name, { type });
+}
+
+// jsdom lands FileReader.onload on a later macrotask than one flush(), so a
+// test that waits for a view to react to a chosen file waits on a condition.
+export async function until(predicate, tries = 20) {
+  for (let i = 0; i < tries; i++) {
+    if (predicate()) {
+      return true;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  return predicate();
+}

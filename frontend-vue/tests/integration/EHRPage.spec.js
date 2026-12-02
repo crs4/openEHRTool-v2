@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { mount } from '@vue/test-utils';
 import axios from 'axios';
 import EHRPage from '@/views/EHRPage.vue';
-import { makeRouter, blankRoutes, resetStorage, flush } from '../support';
+import { makeRouter, blankRoutes, resetStorage, flush, fileNamed, until } from '../support';
 
 vi.mock('axios');
 
@@ -159,6 +159,68 @@ describe('EHRPage: tag EHR ed ehr_status (integrazione)', () => {
 
     expect(axios.put).not.toHaveBeenCalled();
     expect(wrapper.text()).toContain('Tags JSON is required');
+  });
+
+  it('Replace EHRStatus Tags legge i tags da un file e li manda cosi come sono', async () => {
+    localStorage.setItem('platform', 'ferroehr');
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'Replace EHRStatus Tags');
+    await fillParam(wrapper, 'EHRid', EHR_ID);
+    await fillParam(wrapper, 'EHRStatus Id', STATUS_ID);
+
+    const fileInput = wrapper.find('input[type="file"]');
+    expect(fileInput.exists()).toBe(true);
+    expect(wrapper.text()).toContain('Choose Tags File');
+
+    const tags = '{"ccv": [{"uid": "u1", "code": {"value": "x"}}]}';
+    wrapper.vm.handleFileChosen({ target: { files: [fileNamed(tags)] } });
+    expect(await until(() => wrapper.vm.bodyText === tags)).toBe(true);
+    await flush();
+
+    // The file fills the textarea: what the user sees is what gets sent.
+    expect(paramInput(wrapper, 'Tags JSON').element.value).toBe(tags);
+
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    expect(axios.put).toHaveBeenCalledTimes(1);
+    const [url, body] = axios.put.mock.calls[0];
+    expect(url).toContain(`/ehr/${EHR_ID}/ehrstatus/tags`);
+    expect(body).toEqual({ tags });
+  });
+
+  it('Replace EHRStatus Tags con un file che non e JSON si ferma prima di chiamare PUT', async () => {
+    localStorage.setItem('platform', 'ferroehr');
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'Replace EHRStatus Tags');
+    wrapper.vm.handleFileChosen({ target: { files: [fileNamed('{"ccv": [', 'tags.json')] } });
+    expect(await until(() => wrapper.text().includes('not valid JSON'))).toBe(true);
+    await flush();
+
+    expect(wrapper.text()).toContain('The tags file is not valid JSON');
+    expect(wrapper.vm.bodyText).toBe('');
+
+    await fillParam(wrapper, 'EHRid', EHR_ID);
+    await fillParam(wrapper, 'EHRStatus Id', STATUS_ID);
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    expect(axios.put).not.toHaveBeenCalled();
+  });
+
+  it('Retrieve EHRStatus Tags non offre un file: i tags si leggono e basta', async () => {
+    localStorage.setItem('platform', 'ferroehr');
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'Retrieve EHRStatus Tags');
+
+    expect(wrapper.find('input[type="file"]').exists()).toBe(false);
+    expect(wrapper.find('textarea').exists()).toBe(false);
   });
 
   it('Delete EHRStatus Tag chiama DELETE /ehr/{id}/ehrstatus/tags/{key}', async () => {

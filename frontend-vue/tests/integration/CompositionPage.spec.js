@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { mount } from '@vue/test-utils';
 import axios from 'axios';
 import CompositionPage from '@/views/CompositionPage.vue';
-import { makeRouter, blankRoutes, resetStorage, flush, httpError } from '../support';
+import { makeRouter, blankRoutes, resetStorage, flush, httpError, fileNamed, until } from '../support';
 
 vi.mock('axios');
 
@@ -126,6 +126,74 @@ describe('CompositionPage: item tags ed example ADL2 (FerroEHR)', () => {
       { tags: '{"ccv": "2"}' },
       expect.objectContaining({ params: { ehrid: EHR_ID } })
     );
+  });
+
+  it('Replace Composition Tags legge i tags da un file e li manda cosi come sono', async () => {
+    localStorage.setItem('platform', 'ferroehr');
+    const { wrapper } = makeWrapper();
+    await flush();
+    wrapper.vm.methodType = 'All';
+    await flush();
+
+    await selectMethod(wrapper, 'Replace Composition Tags');
+    await paramInput(wrapper, 'EHRid').setValue(EHR_ID);
+    await paramInput(wrapper, 'Composition id').setValue(COMP_ID);
+
+    const fileInput = wrapper.find('input[type="file"]');
+    expect(fileInput.exists()).toBe(true);
+    expect(wrapper.text()).toContain('Choose Tags File');
+
+    const tags = '{"ccv": [{"uid": "u1", "code": {"value": "x"}}]}';
+    wrapper.vm.handleFileChosen({ target: { files: [fileNamed(tags)] } });
+    expect(await until(() => wrapper.vm.bodyText === tags)).toBe(true);
+    await flush();
+
+    // The file fills the textarea: what the user sees is what gets sent.
+    expect(wrapper.find('textarea').element.value).toBe(tags);
+
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    expect(axios.put).toHaveBeenCalledWith(
+      `http://localhost:5000/composition/${COMP_ID}/tags`,
+      { tags },
+      expect.objectContaining({ params: { ehrid: EHR_ID } })
+    );
+  });
+
+  it('Replace Composition Tags con un file che non e JSON si ferma prima di chiamare PUT', async () => {
+    localStorage.setItem('platform', 'ferroehr');
+    const { wrapper } = makeWrapper();
+    await flush();
+    wrapper.vm.methodType = 'All';
+    await flush();
+
+    await selectMethod(wrapper, 'Replace Composition Tags');
+    wrapper.vm.handleFileChosen({ target: { files: [fileNamed('{"ccv": [', 'tags.json')] } });
+    expect(await until(() => wrapper.text().includes('not valid JSON'))).toBe(true);
+    await flush();
+
+    expect(wrapper.text()).toContain('The tags file is not valid JSON');
+    expect(wrapper.vm.bodyText).toBe('');
+
+    await paramInput(wrapper, 'EHRid').setValue(EHR_ID);
+    await paramInput(wrapper, 'Composition id').setValue(COMP_ID);
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    expect(axios.put).not.toHaveBeenCalled();
+  });
+
+  it('Delete Composition Tag non offre un file: la tag key si scrive e basta', async () => {
+    localStorage.setItem('platform', 'ferroehr');
+    const { wrapper } = makeWrapper();
+    await flush();
+    wrapper.vm.methodType = 'All';
+    await flush();
+
+    await selectMethod(wrapper, 'Delete Composition Tag');
+
+    expect(wrapper.find('input[type="file"]').exists()).toBe(false);
   });
 
   it('Delete Composition Tag chiama DELETE con la tag key', async () => {

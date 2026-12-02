@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { mount } from '@vue/test-utils';
 import axios from 'axios';
 import ArchetypePage from '@/views/ArchetypePage.vue';
-import { makeRouter, blankRoutes, resetStorage, flush } from '../support';
+import { makeRouter, blankRoutes, resetStorage, flush, fileNamed, until } from '../support';
 
 vi.mock('axios');
 
@@ -112,6 +112,65 @@ describe('ArchetypePage (integrazione)', () => {
       { archetype: 'archetype openEHR-EHR-CLUSTER.x.v1.0.0' },
       expect.anything()
     );
+  });
+
+  it('Store Archetype ADL1.4 legge il sorgente ADL da un file', async () => {
+    localStorage.setItem('platform', 'ferroehr');
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'Store Archetype ADL1.4');
+    const fileInput = wrapper.find('input[type="file"]');
+    expect(fileInput.exists()).toBe(true);
+    expect(wrapper.text()).toContain('Choose ADL 1.4 File');
+
+    const adl = 'archetype (adl_original_aql)\n(openEHR-EHR-CLUSTER.x.v1.0.0)';
+    wrapper.vm.handleAdlFileUpload({
+      target: { files: [fileNamed(adl, 'openEHR-EHR-CLUSTER.x.v1.0.0.adl', 'text/plain')] },
+    });
+    expect(await until(() => wrapper.vm.bodyText === adl)).toBe(true);
+    await flush();
+
+    // The file fills the textarea: what the user sees is what gets stored.
+    expect(wrapper.find('textarea').element.value).toBe(adl);
+
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    expect(axios.post).toHaveBeenCalledWith(
+      'http://localhost:5000/archetype/adl14',
+      { archetype: adl },
+      expect.anything()
+    );
+  });
+
+  it('Store Archetype ADL1.4 con un file vuoto lo dice e non chiama il backend', async () => {
+    localStorage.setItem('platform', 'ferroehr');
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'Store Archetype ADL1.4');
+    wrapper.vm.handleAdlFileUpload({ target: { files: [fileNamed('   ', 'empty.adl', 'text/plain')] } });
+    expect(await until(() => wrapper.text().includes('is empty'))).toBe(true);
+    await flush();
+
+    expect(wrapper.text()).toContain('The file empty.adl is empty');
+    expect(wrapper.vm.bodyText).toBe('');
+
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    expect(axios.post).not.toHaveBeenCalled();
+  });
+
+  it('List Archetypes ADL1.4 non offre un file', async () => {
+    localStorage.setItem('platform', 'ferroehr');
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'List Archetypes ADL1.4');
+
+    expect(wrapper.find('input[type="file"]').exists()).toBe(false);
   });
 
   it('Convert Archetype to ADL2 chiama GET /archetype/adl14/{id}/adl2', async () => {
