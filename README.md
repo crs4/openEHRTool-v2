@@ -103,6 +103,15 @@ query without an explicit version is stored as `1.0.0`, and named AQL
 parameters are bound one per query-string key on GET (instead of a packed
 `query_parameters` value) while POST keeps the JSON object.
 
+The **name** a stored query may have also differs. EHRbase has always wanted
+the three-part namespace, `org.ehrbase.local::myquery`, and openEHRTool
+enforces it on an EHRbase session. FerroEHR follows the released ITS-REST
+grammar instead, `[{namespace}::]{query-name}` over `a-z A-Z 0-9 _ . -`, where
+the namespace is optional: a plain `query2` is registrable and the server
+files it under its own `misc` namespace, so the tool accepts it there too.
+Both platforms still reject the name `aql`, which ITS-REST reserves for the
+ad-hoc query route, and say so instead of answering with a generic message.
+
 ### Archetype domain (FerroEHR)
 
 The **Archetype** page (sidebar icon, after Demographic) covers FerroEHR's

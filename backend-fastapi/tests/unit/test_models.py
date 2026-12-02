@@ -12,7 +12,12 @@ from app.models.composition.composition import get_composition_enum_value
 from app.models.contribution.contribution import get_contribution_enum_value
 from app.models.ehr.ehr import get_ehr_enum_value
 from app.models.demographic.demographic import get_party_type_enum_value
-from app.models.query.query import AQLName, AQLVersion
+from app.models.query.query import (
+    AQLName,
+    AQLVersion,
+    check_query_name,
+    check_query_name_ferroehr,
+)
 from app.models.template.template import get_adl_enum_value, get_template_enum_value
 
 VALID_UID = "123e4567-e89b-12d3-a456-426614174000::local.ehrbase.org::1"
@@ -145,6 +150,56 @@ def test_aql_name_invalido(value):
     with pytest.raises(HTTPException) as exc:
         AQLName(name=value)
     assert exc.value.status_code == 400
+
+
+# ---------------------------------------------------------------------------
+# nomi di stored query: FerroEHR segue la grammatica ITS-REST, EHRbase no
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    "value",
+    [
+        "query2",
+        "query",
+        "my_query",
+        "query-2",
+        "query.2",
+        "Query2",
+        "org.example::query2",
+        "org.ehrbase.local::myquery",
+    ],
+)
+def test_check_query_name_ferroehr_accetta(value):
+    """Un nome semplice è registrabile su FerroEHR: il tool non deve fermarlo."""
+    assert check_query_name_ferroehr(value) is None
+
+
+@pytest.mark.parametrize("value", ["", "query 2", "query#2", "qür", "a::b::c", "::q"])
+def test_check_query_name_ferroehr_rifiuta(value):
+    with pytest.raises(HTTPException) as exc:
+        check_query_name_ferroehr(value)
+    assert exc.value.status_code == 400
+    assert "characters" in exc.value.detail or "empty" in exc.value.detail
+
+
+@pytest.mark.parametrize("value", ["aql", "AQL", "org.x::aql"])
+def test_check_query_name_ferroehr_aql_riservata(value):
+    with pytest.raises(HTTPException) as exc:
+        check_query_name_ferroehr(value)
+    assert exc.value.status_code == 400
+    assert "reserved" in exc.value.detail
+
+
+def test_check_query_name_su_ferroehr_lascia_passare_query2():
+    """Il caso segnalato: 'query2' dava 400 dal tool, 200 dal server."""
+    assert check_query_name("query2", ferroehr=True) is None
+
+
+def test_check_query_name_su_ehrbase_vuole_ancora_il_namespace():
+    with pytest.raises(HTTPException) as exc:
+        check_query_name("query2", ferroehr=False)
+    assert exc.value.status_code == 400
+    assert "org.ehrbase.local::myquery" in exc.value.detail
+    assert check_query_name("org.ehrbase.local::myquery", ferroehr=False) is None
 
 
 # ---------------------------------------------------------------------------

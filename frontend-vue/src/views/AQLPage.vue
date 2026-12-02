@@ -694,7 +694,9 @@ export default defineComponent({
           }, { label: 'Version', value: '', optionsKey: 'versionOptions', type: 'select', placeholder: "Select Version" }
         ],
         [//4
-          { label: 'Qualified Query Name', value: '', type: 'text', placeholder: "org.ehrbase.local::query1" }, { label: 'Version (Optional)', value: '', type: 'text', placeholder: "1.0.0" }],
+          // FerroEHR also takes a plain name (it files it under its own 'misc'
+          // namespace); EHRbase insists on the three-part namespace
+          { label: 'Qualified Query Name', value: '', type: 'text', placeholder: getPlatform() === 'ferroehr' ? "query1 or org.example::query1" : "org.ehrbase.local::query1" }, { label: 'Version (Optional)', value: '', type: 'text', placeholder: "1.0.0" }],
         [//5      
           {
             label: "Qualified Query Name",

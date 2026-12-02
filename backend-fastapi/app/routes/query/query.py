@@ -31,7 +31,7 @@ from app.dependencies.redis_dependency import get_redis_client
 from app.dependencies.session_dependency import require_session as get_session_dep
 from typing import Optional
 import json
-from app.models.query.query import AQLVersion, AQLName
+from app.models.query.query import AQLVersion, check_query_name
 
 from datetime import datetime
 from lxml import etree
@@ -86,13 +86,10 @@ async def get_query(
             status_code=400, detail="Invalid version format. Must be like 1.0.0 "
         )
     try:
-        AQLName(name=queryname)
-    except Exception as e:
-        logger.error(f"An exception occurred during checkqueryname: {e}")
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid query name format. Must be like org.ehrbase.local::myquery",
-        )
+        check_query_name(queryname, is_ferroehr(session))
+    except HTTPException as e:
+        logger.error(f"An exception occurred during checkqueryname: {e.detail}")
+        raise
 
     try:
         url_base = session["url_base"]
@@ -153,13 +150,10 @@ async def put_query(
             status_code=400, detail="Invalid version format. Must be like 1.0.0 "
         )
     try:
-        AQLName(name=queryname)
-    except Exception as e:
-        logger.error(f"An exception occurred during checkqueryname: {e}")
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid query name format. Must be like org.ehrbase.local::myquery",
-        )
+        check_query_name(queryname, is_ferroehr(session))
+    except HTTPException as e:
+        logger.error(f"An exception occurred during checkqueryname: {e.detail}")
+        raise
 
     try:
         url_base = session["url_base"]

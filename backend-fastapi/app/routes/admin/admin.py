@@ -62,7 +62,7 @@ from app.models.contribution.contribution import (
 )
 from datetime import datetime
 from lxml import etree
-from app.models.query.query import AQLVersion, AQLName
+from app.models.query.query import AQLVersion, check_query_name
 from app.backend_redis.myredis import remove_item_from_redis_list
 from app.models.ehr.ehr import (
     VersionedObjectId,
@@ -326,13 +326,10 @@ async def delete_admin_query(
             status_code=400, detail="Invalid version format. Must be like 1.0.0 "
         )
     try:
-        AQLName(name=queryname)
-    except Exception as e:
-        logger.error(f"An exception occurred during checkqueryname: {e}")
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid query name format. Must be like org.ehrbase.local::myquery",
-        )
+        check_query_name(queryname, is_ferroehr(session))
+    except HTTPException as e:
+        logger.error(f"An exception occurred during checkqueryname: {e.detail}")
+        raise
     try:
         if is_ferroehr(session):
             response = await delete_query_admin_ferroehr(

@@ -1234,6 +1234,78 @@ def test_runstored_query_route_chiama_la_routine_ferroehr(
     assert response.json() == {"query": {"result": [[1]]}}
 
 
+def test_put_query_nome_semplice_passa_su_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    """'query2' is registrable on FerroEHR: the route must not reject it.
+
+    The tool used to insist on the EHRbase three-part namespace and answered
+    400 'Invalid query name format' before the server was ever called.
+    """
+    assert_ehrbase_never_called(monkeypatch, query_route, ["put_query_ehrbase"])
+    seen = {}
+
+    async def fake(request, auth, url_base, q, queryname, version, qtype):
+        seen["queryname"] = queryname
+        return {
+            "status_code": 200,
+            "status": "success",
+            "query": {
+                "name": queryname,
+                "version": version,
+                "saved": "Wed, 02 Dec 2026 11:57:19 GMT",
+            },
+        }
+
+    monkeypatch.setattr(query_route, "put_query_ferroehr", fake)
+
+    response = client.put(
+        "/query/?q=SELECT%20e%20FROM%20EHR%20e&queryname=query2&version=1.0.0&qtype=AQL",
+        headers=ferroehr_auth_headers,
+    )
+
+    assert response.status_code == 200
+    assert seen["queryname"] == "query2"
+
+
+def test_put_query_nome_illegale_su_ferroehr_spiega_la_regola(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    assert_ehrbase_never_called(monkeypatch, query_route, ["put_query_ehrbase"])
+    install(monkeypatch, query_route, "put_query_ferroehr", result={"query": {}})
+
+    response = client.put(
+        "/query/?q=SELECT%20e%20FROM%20EHR%20e"
+        "&queryname=query%202&version=1.0.0&qtype=AQL",
+        headers=ferroehr_auth_headers,
+    )
+
+    assert response.status_code == 400
+    assert "characters" in response.json()["detail"]
+
+
+def test_delete_admin_query_nome_semplice_passa_su_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    assert_ehrbase_never_called(monkeypatch, admin_route, ["delete_query_admin_ehrbase"])
+
+    async def fake(request, auth, url_base, queryname, version):
+        return {
+            "status_code": 204,
+            "status": "success",
+            "query": {"name": queryname, "version": version},
+        }
+
+    monkeypatch.setattr(admin_route, "delete_query_admin_ferroehr", fake)
+
+    response = client.delete(
+        "/admin/query?queryname=query2&version=1.0.0", headers=ferroehr_auth_headers
+    )
+
+    assert response.status_code == 200
+    assert response.json()["query"]["name"] == "query2"
+
+
 # ---------------------------------------------------------------------------
 # Demographic contributions e party relationships (FerroEHR)
 # ---------------------------------------------------------------------------
