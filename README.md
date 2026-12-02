@@ -112,6 +112,15 @@ files it under its own `misc` namespace, so the tool accepts it there too.
 Both platforms still reject the name `aql`, which ITS-REST reserves for the
 ad-hoc query route, and say so instead of answering with a generic message.
 
+*Insert Query* offers the names already stored in a dropdown (fed by the same
+sidebar cache the other query methods use) while still accepting a new one.
+Picking a name that exists matters more on FerroEHR than on EHRbase: there a
+name and version already stored answers 409 `a stored query 'x' at version
+'1.0.0' already exists`, so updating a query means storing **another version**
+of it. The page says which versions the name holds and fills the version field
+with the next one (`1.0.0` → `1.0.1`), and refreshes the dropdown after a
+successful store.
+
 ### Archetype domain (FerroEHR)
 
 The **Archetype** page (sidebar icon, after Demographic) covers FerroEHR's

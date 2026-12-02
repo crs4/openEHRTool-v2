@@ -112,6 +112,60 @@ describe('AQLPage: query memorizzate (integrazione)', () => {
     expect(config.params.q).toBe('SELECT e FROM EHR e');
   });
 
+  it('Insert Query propone i nomi già memorizzati in un menu a tendina', async () => {
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'Insert Query');
+    await flush();
+
+    const input = paramInput(wrapper, 'Qualified Query Name');
+    expect(input).toBeTruthy();
+    const listId = input.attributes('list');
+    expect(listId).toBeTruthy();
+
+    const datalist = wrapper.find(`datalist#${listId}`);
+    expect(datalist.exists()).toBe(true);
+    const options = datalist.findAll('option').map((o) => o.attributes('value'));
+    expect(options).toContain(QUERY_NAME);
+  });
+
+  it('Insert Query: il campo nome resta liberamente scrivibile', async () => {
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'Insert Query');
+    await fillParam(wrapper, 'Qualified Query Name', 'query2');
+    await wrapper.setData({ aql: 'SELECT e FROM EHR e' });
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    expect(axios.put.mock.calls[0][2].params.queryname).toBe('query2');
+  });
+
+  it('Insert Query su ferroehr: nome esistente propone la versione successiva', async () => {
+    localStorage.setItem('platform', 'ferroehr');
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'Insert Query');
+    await fillParam(wrapper, 'Qualified Query Name', QUERY_NAME);
+    await flush();
+
+    expect(wrapper.vm.storedQueryVersions).toEqual(['1.0.0']);
+    const version = paramInput(wrapper, 'Version (Optional)');
+    expect(version.element.value).toBe('1.0.1');
+  });
+
+  it('nextQueryVersion calcola la versione da memorizzare', async () => {
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    expect(wrapper.vm.nextQueryVersion(['1.0.0'])).toBe('1.0.1');
+    expect(wrapper.vm.nextQueryVersion(['1.0.0', '1.10.0', '1.2.0'])).toBe('1.10.1');
+    expect(wrapper.vm.nextQueryVersion([])).toBe('');
+  });
+
   it('Run Stored Query (Get) chiama GET /query/runstored con nome e versione', async () => {
     const { wrapper } = makeWrapper();
     await flush();

@@ -272,8 +272,11 @@
                   <div v-for="(param, index) in currentParams" :key="index" class="form-group">
                     <label>{{ param.label }}:</label>
 
+                    <!-- Editable field with a dropdown of what is already stored -->
+                    <input v-if="param.type === 'combobox'" v-model="param.value" type="text"
+                      :list="datalistId(param)" :placeholder="param.placeholder" />
                     <!-- Existing Input for text, etc. -->
-                    <input v-if="param.type !== 'select'" v-model="param.value" :type="param.type"
+                    <input v-else-if="param.type !== 'select'" v-model="param.value" :type="param.type"
                       :placeholder="param.placeholder" />
                     <!-- New Select Dropdown -->
                     <select v-else-if="param.type === 'select'" v-model="param.value" class="form-select">
@@ -284,10 +287,22 @@
                         {{ optionValue }}
                       </option>
                     </select>
+                    <datalist v-if="param.type === 'combobox'" :id="datalistId(param)">
+                      <option v-for="optionValue in this[param.optionsKey]" :key="optionValue" :value="optionValue">
+                      </option>
+                    </datalist>
                     <!-- Add a message if options failed to load -->
                     <p
                       v-if="param.label === 'Qualified Query Name' && param.type === 'select' && !isLoadingQueryNames && (!queryNames || queryNames.length === 0)">
                       Could not load query list.
+                    </p>
+                    <p v-if="param.type === 'combobox' && !isLoadingQueryNames && (!queryNames || queryNames.length === 0)">
+                      No query is stored yet: type a new name.
+                    </p>
+                    <p v-if="param.label === 'Version (Optional)' && param.type === 'text' && storedQueryVersions.length">
+                      {{ insertQueryName }} is already stored at {{ storedQueryVersions.join(', ') }}.
+                      <span v-if="isFerroEHR">FerroEHR keeps every version: this stores
+                        {{ suggestedQueryVersion }}.</span>
                     </p>
                     <p v-if="param.type === 'select' && (param.label === 'Version' || param.label === 'Version (Optional)') &&
                       currentParams.find(p => p.label === 'Qualified Query Name' && p.type === 'select')?.value &&
@@ -479,6 +494,23 @@ export default defineComponent({
         (p.label === 'Version' || p.label === 'Version (Optional)') && p.type === 'select'
       );
       return versionParam ? versionParam.value : null;
+    },
+    isFerroEHR() {
+      return getPlatform() === 'ferroehr';
+    },
+    // Name typed (or picked) in the Insert Query field: it is a combobox, so
+    // unlike the selects of the other methods it can also hold a new name.
+    insertQueryName() {
+      const nameParam = this.currentParams.find(p =>
+        p.label === 'Qualified Query Name' && p.type === 'combobox'
+      );
+      return nameParam ? nameParam.value : '';
+    },
+    storedQueryVersions() {
+      return (this.nametoversions && this.nametoversions[this.insertQueryName]) || [];
+    },
+    suggestedQueryVersion() {
+      return this.nextQueryVersion(this.storedQueryVersions);
     }
 
   },
@@ -530,6 +562,9 @@ export default defineComponent({
       if (newVersion !== oldVersion) {
         this.fetchQuery(this.selectedQueryNameValue, newVersion);
       }
+    },
+    insertQueryName() {
+      this.suggestQueryVersion();
     }
   },
   methods: {
@@ -555,6 +590,38 @@ export default defineComponent({
       }
       else {
         return "No data available";
+      }
+    },
+    // id of the <datalist> feeding a combobox parameter
+    datalistId(param) {
+      return 'dl-' + param.label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    },
+    // next patch version after the highest one already stored (1.0.0 -> 1.0.1)
+    nextQueryVersion(versions) {
+      const parsed = (versions || [])
+        .map(v => String(v).split('.').map(n => parseInt(n, 10)))
+        .filter(parts => parts.length === 3 && parts.every(n => !Number.isNaN(n)));
+      if (!parsed.length) {
+        return '';
+      }
+      const highest = parsed.reduce((a, b) =>
+        a[0] !== b[0] ? (a[0] > b[0] ? a : b)
+          : a[1] !== b[1] ? (a[1] > b[1] ? a : b)
+            : (a[2] >= b[2] ? a : b));
+      return `${highest[0]}.${highest[1]}.${highest[2] + 1}`;
+    },
+    // Picking a name that is already stored means storing another version of
+    // it: on FerroEHR the same name and version answers 409 'already exists',
+    // so offer the next version instead of letting the submit fail on it.
+    suggestQueryVersion() {
+      if (!this.isFerroEHR) {
+        return;
+      }
+      const versionParam = this.currentParams.find(p => p.label === 'Version (Optional)');
+      const stored = this.storedQueryVersions;
+      if (versionParam && stored.length &&
+        (!versionParam.value || stored.includes(versionParam.value))) {
+        versionParam.value = this.nextQueryVersion(stored);
       }
     },
     getMethodStyle(index) {
@@ -606,7 +673,7 @@ export default defineComponent({
       console.log('currentfile', this.currentFile);
       console.log('labelFile', this.labelFile);
       this.results = null; // Reset results
-      if ((this.index2 === 1 || index === 2 || (this.index2 >= 4 && this.index2 <= 5))) {
+      if ((this.index2 === 1 || index === 2 || (this.index2 >= 3 && this.index2 <= 5))) {
         this.fetchQueryNames().catch(() => {});
       }
       if (this.index2 === 3 || this.index2 === 5) {
@@ -694,9 +761,12 @@ export default defineComponent({
           }, { label: 'Version', value: '', optionsKey: 'versionOptions', type: 'select', placeholder: "Select Version" }
         ],
         [//4
-          // FerroEHR also takes a plain name (it files it under its own 'misc'
-          // namespace); EHRbase insists on the three-part namespace
-          { label: 'Qualified Query Name', value: '', type: 'text', placeholder: getPlatform() === 'ferroehr' ? "query1 or org.example::query1" : "org.ehrbase.local::query1" }, { label: 'Version (Optional)', value: '', type: 'text', placeholder: "1.0.0" }],
+          // The name is picked from the stored queries (that is how an update
+          // finds the query it replaces) but the field stays editable, so a
+          // brand new name can be typed too. FerroEHR also takes a plain name
+          // (it files it under its own 'misc' namespace); EHRbase insists on
+          // the three-part namespace.
+          { label: 'Qualified Query Name', value: '', type: 'combobox', optionsKey: 'queryNames', placeholder: getPlatform() === 'ferroehr' ? "query1 or org.example::query1" : "org.ehrbase.local::query1" }, { label: 'Version (Optional)', value: '', type: 'text', placeholder: "1.0.0" }],
         [//5      
           {
             label: "Qualified Query Name",
@@ -833,6 +903,9 @@ export default defineComponent({
           this.resultsOK = true;
           this.resultsName = 'results.json';
           this.results = JSON.stringify(queryResults, null, 2);
+          // the query is stored now: feed the name dropdown with the new list
+          // and move the version on, so a second submit does not hit 409
+          await this.fetchQueryNames().then(() => this.suggestQueryVersion()).catch(() => {});
         }
         catch (error) {
           console.error("Error in executeAction:", error);
