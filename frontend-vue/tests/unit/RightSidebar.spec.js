@@ -35,7 +35,7 @@ describe('RightSidebar (lista dei party)', () => {
     const { wrapper } = makeWrapper();
 
     const icons = wrapper.findAll('.rsidebar li');
-    expect(icons).toHaveLength(5);
+    expect(icons.length).toBeGreaterThanOrEqual(5);
     // l'icona nuova è l'ultima: non sposta quelle già presenti
     expect(icons[4].find('img').attributes('src')).toBeTruthy();
   });
@@ -68,7 +68,7 @@ describe('RightSidebar (lista dei party)', () => {
     expect(rows[0].find('.party-type').text()).toBe('person');
     expect(rows[1].find('.party-type').text()).toBe('role');
     // le icone della sidebar restano al loro posto sotto l'elenco
-    expect(wrapper.findAll('.rsidebar li')).toHaveLength(5);
+    expect(wrapper.findAll('.rsidebar li')).toHaveLength(8);
   });
 
   it('mostra il motivo del rifiuto invece di un elenco vuoto', async () => {
@@ -94,6 +94,135 @@ describe('RightSidebar (lista dei party)', () => {
     const { wrapper, router } = makeWrapper();
 
     await wrapper.findAll('li')[4].trigger('click');
+    await flush();
+
+    expect(localStorage.getItem('authToken')).toBeNull();
+    expect(router.currentRoute.value.path).toBe('/login');
+  });
+});
+
+describe('RightSidebar (definizioni conservate: template ADL2 e archetypes)', () => {
+  beforeEach(() => {
+    resetStorage();
+    localStorage.setItem('authToken', 'tok-1');
+    localStorage.setItem('platform', 'ferroehr');
+    axios.get = vi.fn(async () => ({ status: 200, data: {} }));
+  });
+
+  it("le tre liste compaiono solo su una sessione ferroehr", () => {
+    localStorage.setItem('platform', 'ehrbase');
+    const { wrapper } = makeWrapper();
+    expect(wrapper.findAll('.rsidebar li')).toHaveLength(4);
+
+    localStorage.setItem('platform', 'ferroehr');
+    const ferroehr = makeWrapper();
+    const icons = ferroehr.wrapper.findAll('.rsidebar li');
+    expect(icons).toHaveLength(8);
+    // le tre icone nuove chiudono la colonna: party e le liste gia' presenti
+    // restano dove sono
+    [5, 6, 7].forEach((index) => {
+      expect(icons[index].find('img').attributes('src')).toBeTruthy();
+    });
+  });
+
+  it('il popup dei template ADL2 mostra id e concept', async () => {
+    axios.get = vi.fn(async () => ({
+      status: 200,
+      data: {
+        templates: [
+          'openEHR-EHR-COMPOSITION.t_e_prescription.v1.0.0 # t_e_prescription',
+          'openEHR-EHR-COMPOSITION.t_other.v1.0.0 # t_other',
+        ],
+      },
+    }));
+    const { wrapper } = makeWrapper();
+
+    await wrapper.findAll('.rsidebar li')[5].trigger('click');
+    await flush();
+
+    expect(axios.get).toHaveBeenCalledWith(
+      expect.stringContaining('/rsidebar/templates-adl2'),
+      expect.objectContaining({ headers: { Authorization: 'Bearer tok-1' } })
+    );
+    const rows = wrapper.findAll('.modal-content li');
+    expect(rows).toHaveLength(2);
+    expect(rows[0].find('.entry-id').text()).toBe(
+      'openEHR-EHR-COMPOSITION.t_e_prescription.v1.0.0'
+    );
+    expect(rows[0].find('.entry-note').text()).toBe('t_e_prescription');
+  });
+
+  it('il popup degli archetypes ADL1.4 mostra il solo id', async () => {
+    axios.get = vi.fn(async () => ({
+      status: 200,
+      data: { archetypes: ['openEHR-EHR-CLUSTER.medication_substance.v1.0.0'] },
+    }));
+    const { wrapper } = makeWrapper();
+
+    await wrapper.findAll('.rsidebar li')[6].trigger('click');
+    await flush();
+
+    expect(axios.get).toHaveBeenCalledWith(
+      expect.stringContaining('/rsidebar/archetypes-adl14'),
+      expect.anything()
+    );
+    const rows = wrapper.findAll('.modal-content li');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].find('.entry-id').text()).toBe(
+      'openEHR-EHR-CLUSTER.medication_substance.v1.0.0'
+    );
+    expect(rows[0].find('.entry-note').exists()).toBe(false);
+  });
+
+  it('il popup degli archetypes ADL2 legge la sua rotta', async () => {
+    axios.get = vi.fn(async () => ({
+      status: 200,
+      data: { archetypes: ['openEHR-DEMOGRAPHIC-PERSON.healthcare_professional.v1.0.0'] },
+    }));
+    const { wrapper } = makeWrapper();
+
+    await wrapper.findAll('.rsidebar li')[7].trigger('click');
+    await flush();
+
+    expect(axios.get).toHaveBeenCalledWith(
+      expect.stringContaining('/rsidebar/archetypes-adl2'),
+      expect.anything()
+    );
+    expect(wrapper.text()).toContain('openEHR-DEMOGRAPHIC-PERSON.healthcare_professional.v1.0.0');
+  });
+
+  it('un elenco vuoto dice che il server non conserva nulla', async () => {
+    axios.get = vi.fn(async () => ({ status: 200, data: { archetypes: [] } }));
+    const { wrapper } = makeWrapper();
+
+    await wrapper.findAll('.rsidebar li')[6].trigger('click');
+    await flush();
+
+    expect(wrapper.find('.empty').text()).toContain('Nothing stored on this server');
+    expect(wrapper.findAll('.modal-content li')).toHaveLength(0);
+  });
+
+  it('mostra il motivo del rifiuto invece di un elenco vuoto', async () => {
+    axios.get = vi.fn(async () => {
+      throw httpError(400, { detail: 'The ADL 2 archetype list is only supported on FerroEHR' });
+    });
+    const { wrapper } = makeWrapper();
+
+    await wrapper.findAll('.rsidebar li')[7].trigger('click');
+    await flush();
+
+    expect(wrapper.find('.error').text()).toContain('only supported on FerroEHR');
+    expect(wrapper.findAll('.modal-content li')).toHaveLength(0);
+  });
+
+  it('un 401 riporta al login', async () => {
+    axios.get = vi.fn(async () => {
+      throw httpError(401, { detail: 'Session expired' });
+    });
+    axios.post = vi.fn(async () => ({ status: 200, data: {} }));
+    const { wrapper, router } = makeWrapper();
+
+    await wrapper.findAll('.rsidebar li')[5].trigger('click');
     await flush();
 
     expect(localStorage.getItem('authToken')).toBeNull();

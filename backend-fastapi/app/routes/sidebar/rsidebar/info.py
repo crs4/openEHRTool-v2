@@ -1,11 +1,25 @@
 from fastapi import APIRouter, HTTPException, Request, Depends
 from app.dependencies.session_dependency import require_session as get_session_dep
 from app.backend_ehrbase.sidebar.rsidebar.rsidebar import get_sidebar_ehrs_ehrbase, get_sidebar_templates_ehrbase, get_sidebar_compositions_ehrbase, get_sidebar_queries_ehrbase
-from app.backend_ferroehr.sidebar.rsidebar.rsidebar import get_sidebar_ehrs_ferroehr, get_sidebar_templates_ferroehr, get_sidebar_compositions_ferroehr, get_sidebar_queries_ferroehr, get_sidebar_parties_ferroehr
+from app.backend_ferroehr.sidebar.rsidebar.rsidebar import get_sidebar_ehrs_ferroehr, get_sidebar_templates_ferroehr, get_sidebar_compositions_ferroehr, get_sidebar_queries_ferroehr, get_sidebar_parties_ferroehr, get_sidebar_templates_adl2_ferroehr, get_sidebar_archetypes_adl14_ferroehr, get_sidebar_archetypes_adl2_ferroehr
 from app.utils import get_logger, select_backend, is_ferroehr
 from fastapi.responses import JSONResponse
 
 router = APIRouter()
+
+
+def _require_ferroehr(session: dict, what: str) -> None:
+    """Refuse a FerroEHR-only list on an EHRbase session.
+
+    EHRbase has no archetype storage and keeps no ADL 2 template source, so
+    there is nothing to list: saying so is better than an empty popup.
+    """
+    if not is_ferroehr(session):
+        raise HTTPException(
+            status_code=400,
+            detail=f"{what} is only supported on FerroEHR",
+        )
+
 
 @router.get("/ehrs")
 async def get_sidebar_ehrs(request: Request, session: dict = Depends(get_session_dep)):
@@ -75,11 +89,7 @@ async def get_sidebar_queries(request: Request, session: dict = Depends(get_sess
 async def get_sidebar_parties(request: Request, session: dict = Depends(get_session_dep)):
     # the demographic domain is FerroEHR only: EHRbase exposes no party API
     # and no demographic AQL, so there is nothing to list on an EHRbase session
-    if not is_ferroehr(session):
-        raise HTTPException(
-            status_code=400,
-            detail="The demographic domain is only supported on FerroEHR",
-        )
+    _require_ferroehr(session, "The demographic domain")
     auth = session["auth"]
     logger = get_logger(request)
     logger.debug('inside get_sidebar_parties')
@@ -95,3 +105,80 @@ async def get_sidebar_parties(request: Request, session: dict = Depends(get_sess
     except Exception as e:
         print(f"An exception occurred during get_sidebar_parties: {e}")
         raise HTTPException(status_code=500, detail="Server error during get_sidebar_parties")
+
+
+@router.get("/templates-adl2")
+async def get_sidebar_templates_adl2(
+    request: Request, session: dict = Depends(get_session_dep)
+):
+    # an ADL 2 template source is stored only on FerroEHR: EHRbase takes OPT
+    # XML compiled from ADL 1.4, so it has no ADL 2 templates to list
+    _require_ferroehr(session, "The ADL 2 template list")
+    auth = session["auth"]
+    logger = get_logger(request)
+    logger.debug("inside get_sidebar_templates_adl2")
+    try:
+        url_base = session["url_base"]
+        redis_client = getattr(request.app.state, "redis_client", None)
+        templates = await get_sidebar_templates_adl2_ferroehr(
+            request, auth, url_base, redis_client
+        )
+        return JSONResponse(content={"templates": templates}, status_code=200)
+    except HTTPException:
+        # what FerroEHR answered is what the popup shows
+        raise
+    except Exception as e:
+        print(f"An exception occurred during get_sidebar_templates_adl2: {e}")
+        raise HTTPException(
+            status_code=500, detail="Server error during get_sidebar_templates_adl2"
+        )
+
+
+@router.get("/archetypes-adl14")
+async def get_sidebar_archetypes_adl14(
+    request: Request, session: dict = Depends(get_session_dep)
+):
+    # raw archetype storage is a FerroEHR extension: EHRbase only knows the
+    # archetypes an uploaded OPT happens to embed
+    _require_ferroehr(session, "The ADL 1.4 archetype list")
+    auth = session["auth"]
+    logger = get_logger(request)
+    logger.debug("inside get_sidebar_archetypes_adl14")
+    try:
+        url_base_ext = session["url_base_ext"]
+        redis_client = getattr(request.app.state, "redis_client", None)
+        archetypes = await get_sidebar_archetypes_adl14_ferroehr(
+            request, auth, url_base_ext, redis_client
+        )
+        return JSONResponse(content={"archetypes": archetypes}, status_code=200)
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"An exception occurred during get_sidebar_archetypes_adl14: {e}")
+        raise HTTPException(
+            status_code=500, detail="Server error during get_sidebar_archetypes_adl14"
+        )
+
+
+@router.get("/archetypes-adl2")
+async def get_sidebar_archetypes_adl2(
+    request: Request, session: dict = Depends(get_session_dep)
+):
+    _require_ferroehr(session, "The ADL 2 archetype list")
+    auth = session["auth"]
+    logger = get_logger(request)
+    logger.debug("inside get_sidebar_archetypes_adl2")
+    try:
+        url_base_ext = session["url_base_ext"]
+        redis_client = getattr(request.app.state, "redis_client", None)
+        archetypes = await get_sidebar_archetypes_adl2_ferroehr(
+            request, auth, url_base_ext, redis_client
+        )
+        return JSONResponse(content={"archetypes": archetypes}, status_code=200)
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"An exception occurred during get_sidebar_archetypes_adl2: {e}")
+        raise HTTPException(
+            status_code=500, detail="Server error during get_sidebar_archetypes_adl2"
+        )

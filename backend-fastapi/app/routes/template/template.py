@@ -20,6 +20,11 @@ from app.backend_ferroehr.template.template import (
     post_template_adl2_ferroehr,
     convert_template_adl2_ferroehr,
 )
+from app.backend_ferroehr.sidebar.rsidebar.rsidebar import (
+    KEY_ARCHETYPES_ADL2,
+    KEY_TEMPLATES_ADL2,
+)
+from app.backend_redis.myredis import forget_redis_list
 import redis
 from app.dependencies.redis_dependency import get_redis_client
 from app.dependencies.session_dependency import require_session as get_session_dep
@@ -247,10 +252,15 @@ async def post_template(
         url_base = session["url_base"]
         if adl == "adl2":
             response = await post_template_adl2_ferroehr(request, auth, url_base, template)
+            # the ADL 2 upload takes any artefact - a template, an archetype or
+            # an OPT - so both ADL 2 sidebar lists are dropped
+            forget_redis_list(redis_client, KEY_TEMPLATES_ADL2, KEY_ARCHETYPES_ADL2)
         else:
             response = await select_backend(
                 session, post_template_ehrbase, post_template_ferroehr
             )(request, auth, url_base, template)
+            # the sidebar template list is a copy of what the server holds
+            forget_redis_list(redis_client, "key_templates")
         insertlogline(
             redis_client,
             f"Post template: template {templateid} posted successfully",

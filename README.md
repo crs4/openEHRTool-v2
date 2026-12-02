@@ -201,6 +201,34 @@ under *List ADL2 Artefacts* on the Archetype page) but it never appears in
 `use_archetype` bindings. Re-uploading an id that is already stored answers
 409 with the id in the message.
 
+### Stored definitions on the right sidebar (FerroEHR)
+
+With a FerroEHR session the right sidebar gains three icons after the party
+one, each labelled with what it lists: **ADL2** templates, **1.4** archetypes
+and **2.0** archetypes. They answer the three definition lists FerroEHR keeps
+on file — `GET /rsidebar/templates-adl2` (`definition/template/adl2`),
+`GET /rsidebar/archetypes-adl14` (`definition/archetype/adl1.4`) and
+`GET /rsidebar/archetypes-adl2` (`definition/archetype/adl2`) — cached in
+Redis under `key_templates_adl2`, `key_archetypes_adl14` and
+`key_archetypes_adl2`. The list endpoints are paged, so the tool asks for the
+whole list at once rather than showing the first page and calling it
+everything. A template row carries its concept
+(`openEHR-EHR-COMPOSITION.t_e_prescription.v1.0.0 # t_e_prescription`), an
+archetype row is just its id.
+
+The cache is dropped, not patched, whenever the tool changes a definition:
+*Insert Template* (either ADL flavour), *Store* / *Delete Archetype ADL1.4* and
+*Delete Artefact ADL2*. An ADL 2 artefact can be a template, an archetype or an
+OPT and its id does not say which, so both ADL 2 lists are dropped together.
+That costs one request on the next popup open, and is the only way a deleted
+definition cannot be offered again.
+
+An empty list is shown as *Nothing stored on this server*, and a refusal shows
+the reason FerroEHR gave: an empty popup cannot be told apart from one that
+never loaded. EHRbase stores no archetype and keeps no ADL 2 template source —
+only the OPT XML an upload carried — so the icons are not offered there and the
+three routes answer 400.
+
 ### Terminology domain (FerroEHR)
 
 The **Terminology** page (sidebar icon, after Archetype) covers FerroEHR's
@@ -354,8 +382,10 @@ A few notes:
   FerroEHR admin API switched on (`FERROEHR__API__ADMIN=true`), otherwise the
   delete answers 405.
 - The sidebar lists come from a Redis cache (`key_ehrs`, `key_templates`,
-  `key_compositions`, `key_queries`, `key_parties`) that the tool keeps in step as it inserts
-  and deletes. Artefacts removed **outside** the tool (or by resetting the EHR
+  `key_compositions`, `key_queries`, `key_parties`, and on FerroEHR
+  `key_templates_adl2`, `key_archetypes_adl14`, `key_archetypes_adl2`) that the
+  tool keeps in step as it inserts and deletes. Artefacts removed **outside**
+  the tool (or by resetting the EHR
   server) leave stale entries: retrieving one now answers `404: COMPOSITION
   <id>` and drops that entry, and `docker exec <redis> redis-cli del
   key_compositions` clears a whole list so the next page load re-reads the
@@ -710,7 +740,7 @@ After logging in, the left sidebar gives access to the sections, each organized 
 - **Log** – browse the activity log recorded in Redis, filterable by user/outcome/order.
 - **Form** – a simple form-based composition insertion helper.
 
-The right sidebar caches the ids of the artefacts (EHRs, templates, compositions, queries, and on a FerroEHR session the demographic parties, each shown with its kind) seen in the current session, and the info modals (the "i" buttons) list them. Results are shown in a window where you can copy or download them as a file.
+The right sidebar caches the ids of the artefacts (EHRs, templates, compositions, queries, and on a FerroEHR session the demographic parties, each shown with its kind, plus the definitions the server stores: ADL 2 templates and ADL 1.4 / ADL 2 archetypes) seen in the current session, and the info modals (the "i" buttons) list them. Results are shown in a window where you can copy or download them as a file.
 
 # Running the tests
 

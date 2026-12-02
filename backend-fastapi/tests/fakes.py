@@ -46,8 +46,9 @@ class FakeRedis:
     def set(self, key: str, value: str, ex: int | None = None) -> None:
         self._data[key] = value
 
-    def delete(self, key: str) -> int:
-        return 1 if self._data.pop(key, None) is not None else 0
+    def delete(self, *keys: str) -> int:
+        # redis-py takes any number of keys and answers how many were removed
+        return sum(1 for key in keys if self._data.pop(key, None) is not None)
 
     # -- liste -------------------------------------------------------------
     def llen(self, key: str) -> int:

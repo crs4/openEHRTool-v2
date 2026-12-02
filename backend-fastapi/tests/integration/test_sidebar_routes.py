@@ -11,6 +11,7 @@ import json
 import pytest
 
 from app.backend_ehrbase.sidebar.rsidebar import rsidebar
+from app.backend_ferroehr.sidebar.rsidebar import rsidebar as ferroehr_rsidebar
 from tests.fakes import json_response
 
 
@@ -111,3 +112,97 @@ def test_sidebar_parties_su_sessione_ehrbase_restituisce_400(client, auth_header
 
 def test_sidebar_senza_token_restituisce_401(client):
     assert client.get("/rsidebar/templates").status_code == 401
+
+
+# ---------------------------------------------------------------------------
+# liste di definizioni (solo FerroEHR): template ADL 2 e archetypes
+# ---------------------------------------------------------------------------
+def _ferroehr_backend_non_atteso(*args, **kwargs):
+    raise AssertionError("FerroEHR non deve essere chiamato quando la cache e' piena")
+
+
+def test_sidebar_templates_adl2_usa_la_cache(
+    client, ferroehr_auth_headers, fake_redis, monkeypatch
+):
+    fake_redis.seed_list(
+        "key_templates_adl2", ["openEHR-EHR-COMPOSITION.t_x.v1.0.0 # t_x"]
+    )
+    monkeypatch.setattr(ferroehr_rsidebar, "fetch_get_data", _ferroehr_backend_non_atteso)
+
+    response = client.get("/rsidebar/templates-adl2", headers=ferroehr_auth_headers)
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "templates": ["openEHR-EHR-COMPOSITION.t_x.v1.0.0 # t_x"]
+    }
+
+
+def test_sidebar_templates_adl2_cache_miss_aggiorna_redis(
+    client, ferroehr_auth_headers, fake_redis, monkeypatch
+):
+    async def fake_get(*args, **kwargs):
+        assert kwargs["url"].endswith("definition/template/adl2")
+        return json_response(
+            200, [{"template_id": "t1", "concept": "c1"}, {"template_id": "t2"}]
+        )
+
+    monkeypatch.setattr(ferroehr_rsidebar, "fetch_get_data", fake_get)
+
+    response = client.get("/rsidebar/templates-adl2", headers=ferroehr_auth_headers)
+
+    assert response.status_code == 200
+    assert response.json() == {"templates": ["t1 # c1", "t2"]}
+    assert fake_redis.get_list("key_templates_adl2") == ["t1 # c1", "t2"]
+
+
+def test_sidebar_archetypes_adl2_aggiorna_la_cache(
+    client, ferroehr_auth_headers, fake_redis, monkeypatch
+):
+    async def fake_get(*args, **kwargs):
+        assert kwargs["url"].endswith("definition/archetype/adl2")
+        return json_response(200, ["openEHR-EHR-CLUSTER.x.v1.0.0"])
+
+    monkeypatch.setattr(ferroehr_rsidebar, "fetch_get_data", fake_get)
+
+    response = client.get("/rsidebar/archetypes-adl2", headers=ferroehr_auth_headers)
+
+    assert response.status_code == 200
+    assert response.json() == {"archetypes": ["openEHR-EHR-CLUSTER.x.v1.0.0"]}
+    assert fake_redis.get_list("key_archetypes_adl2") == ["openEHR-EHR-CLUSTER.x.v1.0.0"]
+
+
+def test_sidebar_archetypes_adl14_usa_la_cache(
+    client, ferroehr_auth_headers, fake_redis, monkeypatch
+):
+    fake_redis.seed_list("key_archetypes_adl14", ["openEHR-EHR-CLUSTER.x.v1.0.0"])
+    monkeypatch.setattr(ferroehr_rsidebar, "fetch_get_data", _ferroehr_backend_non_atteso)
+
+    response = client.get("/rsidebar/archetypes-adl14", headers=ferroehr_auth_headers)
+
+    assert response.status_code == 200
+    assert response.json() == {"archetypes": ["openEHR-EHR-CLUSTER.x.v1.0.0"]}
+
+
+@pytest.mark.parametrize(
+    "path", ["/rsidebar/templates-adl2", "/rsidebar/archetypes-adl14", "/rsidebar/archetypes-adl2"]
+)
+def test_sidebar_definizioni_su_sessione_ehrbase_restituiscono_400(client, auth_headers, path):
+    """EHRbase non conserva archetypes e non ha template ADL 2: niente elenco."""
+    response = client.get(path, headers=auth_headers)
+
+    assert response.status_code == 400
+    assert "FerroEHR" in response.json()["detail"]
+
+
+def test_sidebar_archetypes_adl2_un_errore_del_server_arriva_al_popup(
+    client, ferroehr_auth_headers, fake_redis, monkeypatch
+):
+    async def fake_get(*args, **kwargs):
+        return json_response(404, {"detail": "definition surface not enabled"})
+
+    monkeypatch.setattr(ferroehr_rsidebar, "fetch_get_data", fake_get)
+
+    response = client.get("/rsidebar/archetypes-adl2", headers=ferroehr_auth_headers)
+
+    assert response.status_code == 404
+    assert "definition surface not enabled" in response.json()["detail"]

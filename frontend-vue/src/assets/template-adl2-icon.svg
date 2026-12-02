@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Stored ADL 2 templates: a page carrying the ADL 2 label, so the icon says
+     on its own which template flavour the popup lists. Drawn in white like the
+     other right-sidebar icons so it reads on the dark sidebar field. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="32pt" height="36pt" viewBox="0 0 48 54">
+<path d="M8 4 H32 L41 13 V50 H8 Z" fill="none" stroke="#FFFFFF" stroke-width="3"/>
+<path d="M32 4 V13 H41" fill="none" stroke="#FFFFFF" stroke-width="3"/>
+<text x="24" y="38" fill="#FFFFFF" font-family="Helvetica, Arial, sans-serif"
+  font-size="13" font-weight="bold" text-anchor="middle">ADL2</text>
+</svg>

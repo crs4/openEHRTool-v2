@@ -2058,3 +2058,123 @@ def test_get_directory_204_restituisce_folder_nullo(
 
     assert response.status_code == 200
     assert response.json() == {"folder": None}
+
+
+# ---------------------------------------------------------------------------
+# cache Redis dei popup: una definizione conservata o cancellata rende la
+# lista in Redis falsa, quindi la rotta la elimina invece di correggerla
+# ---------------------------------------------------------------------------
+def test_template_adl2_post_cancella_le_cache_dei_popup(
+    client, ferroehr_auth_headers, fake_redis, monkeypatch
+):
+    fake_redis.seed_list("key_templates_adl2", ["t1 # c1"])
+    fake_redis.seed_list("key_archetypes_adl2", ["openEHR-EHR-CLUSTER.x.v1.0.0"])
+    install(
+        monkeypatch,
+        template_route,
+        "post_template_adl2_ferroehr",
+        result={"status_code": 201, "status": "success"},
+    )
+
+    response = client.post(
+        "/template/?adl=adl2",
+        headers=ferroehr_auth_headers,
+        json={"template": "template openEHR-EHR-TEMPLATE.t_x.v1\n"},
+    )
+
+    assert response.status_code == 200
+    # l'upload adl2 accetta qualsiasi artefatto: entrambe le liste ADL 2
+    assert fake_redis.get_list("key_templates_adl2") == []
+    assert fake_redis.get_list("key_archetypes_adl2") == []
+
+
+def test_template_adl14_post_cancella_la_cache_dei_template(
+    client, ferroehr_auth_headers, fake_redis, monkeypatch
+):
+    fake_redis.seed_list("key_templates", ['{"template_id": "t1"}'])
+    install(
+        monkeypatch,
+        template_route,
+        "post_template_ferroehr",
+        result={"status_code": 201, "status": "success"},
+    )
+
+    response = client.post(
+        "/template/?adl=adl1.4",
+        headers=ferroehr_auth_headers,
+        json={
+            "template": (
+                '<template xmlns="http://schemas.openehr.org/v1">'
+                "<template_id><value>t1</value></template_id>"
+                "</template>"
+            )
+        },
+    )
+
+    assert response.status_code == 200
+    assert fake_redis.get_list("key_templates") == []
+
+
+def test_archetype_adl14_post_cancella_la_cache_degli_archetypes(
+    client, ferroehr_auth_headers, fake_redis, monkeypatch
+):
+    fake_redis.seed_list("key_archetypes_adl14", ["openEHR-EHR-CLUSTER.old.v1.0.0"])
+    install(
+        monkeypatch,
+        archetype_route,
+        "post_archetype_adl14_ferroehr",
+        result={
+            "status_code": 201,
+            "status": "success",
+            "archetype": {"status": "success"},
+            "archetypeid": "openEHR-EHR-CLUSTER.x.v1.0.0",
+        },
+    )
+
+    response = client.post(
+        "/archetype/adl14", headers=ferroehr_auth_headers, json={"archetype": "archetype foo"}
+    )
+
+    assert response.status_code == 200
+    assert fake_redis.get_list("key_archetypes_adl14") == []
+
+
+def test_archetype_adl14_delete_cancella_la_cache_degli_archetypes(
+    client, ferroehr_auth_headers, fake_redis, monkeypatch
+):
+    fake_redis.seed_list("key_archetypes_adl14", ["openEHR-EHR-CLUSTER.x.v1.0.0"])
+    install(
+        monkeypatch,
+        archetype_route,
+        "delete_archetype_adl14_ferroehr",
+        result={"status_code": 204, "status": "success", "archetype": {"status": "success"}},
+    )
+
+    response = client.delete(
+        "/archetype/adl14/openEHR-EHR-CLUSTER.x.v1.0.0", headers=ferroehr_auth_headers
+    )
+
+    assert response.status_code == 200
+    assert fake_redis.get_list("key_archetypes_adl14") == []
+
+
+def test_artefact_adl2_delete_cancella_entrambe_le_liste_adl2(
+    client, ferroehr_auth_headers, fake_redis, monkeypatch
+):
+    fake_redis.seed_list("key_archetypes_adl2", ["openEHR-EHR-CLUSTER.x.v1.0.0"])
+    fake_redis.seed_list("key_templates_adl2", ["t1 # c1"])
+    install(
+        monkeypatch,
+        archetype_route,
+        "delete_artefact_adl2_ferroehr",
+        result={"status_code": 204, "status": "success", "artefact": {"status": "success"}},
+    )
+
+    response = client.delete(
+        "/archetype/artefact/adl2/openEHR-EHR-CLUSTER.x.v1.0.0",
+        headers=ferroehr_auth_headers,
+    )
+
+    assert response.status_code == 200
+    assert fake_redis.get_list("key_archetypes_adl2") == []
+    assert fake_redis.get_list("key_templates_adl2") == []

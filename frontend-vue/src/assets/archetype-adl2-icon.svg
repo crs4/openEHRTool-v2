@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Stored ADL 2 archetypes: the same archetype glyph as the ADL 1.4 popup,
+     labelled with the ADL version it stores. White, like the other
+     right-sidebar icons, so it reads on the dark sidebar field. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="32pt" height="36pt" viewBox="0 0 48 54">
+<rect x="10" y="3" width="28" height="26" rx="3" fill="none" stroke="#FFFFFF" stroke-width="3"/>
+<circle cx="24" cy="10" r="2.5" fill="#FFFFFF"/>
+<circle cx="17" cy="21" r="2.5" fill="#FFFFFF"/>
+<circle cx="31" cy="21" r="2.5" fill="#FFFFFF"/>
+<path d="M24 12.5 L17 18.5 M24 12.5 L31 18.5" fill="none" stroke="#FFFFFF" stroke-width="2"/>
+<text x="24" y="47" fill="#FFFFFF" font-family="Helvetica, Arial, sans-serif"
+  font-size="14" font-weight="bold" text-anchor="middle">2.0</text>
+</svg>

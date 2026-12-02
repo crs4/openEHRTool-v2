@@ -16,6 +16,13 @@
          rather than by every page: the popup behaves the same everywhere -->
     <PartyInfoModal v-if="isPartyInfoVisible" :isVisible="isPartyInfoVisible" :partyData="partyData"
       @close-party-modal="closePartyInfo" :isLoading="isLoadingParty" :error="partyError" />
+
+    <!-- The three stored-definition popups (ADL 2 templates, ADL 1.4 and ADL 2
+         archetypes) all show one list of ids, so they share one component -->
+    <DefinitionListModal v-for="(list, name) in definitionLists" :key="name"
+      :isVisible="list.visible" :title="list.title" :items="list.items"
+      :isLoading="list.loading" :error="list.error"
+      @close-list-modal="closeDefinitionList(name)" />
   </div>
 </template>
 
@@ -26,7 +33,11 @@ import templateicon from "@/assets/template-icon.svg";
 import compositionicon from "@/assets/composition-icon.svg";
 import aqlicon from "@/assets/aql-icon.svg";
 import partyicon from "@/assets/party-icon.svg";
+import templateadl2icon from "@/assets/template-adl2-icon.svg";
+import archetypeadl14icon from "@/assets/archetype-adl14-icon.svg";
+import archetypeadl2icon from "@/assets/archetype-adl2-icon.svg";
 import PartyInfoModal from "@/components/PartyInfoModal.vue";
+import DefinitionListModal from "@/components/DefinitionListModal.vue";
 import { BACKEND_HOST } from '@/config';
 import { clearAuth, getPlatform, getToken } from '@/auth';
 
@@ -36,26 +47,64 @@ export default {
     return {
       // Icons on the Right Sidebar
       menuItems: [
-        { label: 'EHR', iconType: "svg", icon: ehricon },
-        { label: 'Template', iconType: "svg", icon: templateicon },
-        { label: 'Composition', iconType: "svg", icon: compositionicon },
-        { label: 'AQL', iconType: "svg", icon: aqlicon },
+        { label: 'EHR', name: 'ehr', iconType: "svg", icon: ehricon },
+        { label: 'Template', name: 'template', iconType: "svg", icon: templateicon },
+        { label: 'Composition', name: 'composition', iconType: "svg", icon: compositionicon },
+        { label: 'AQL', name: 'aql', iconType: "svg", icon: aqlicon },
       ],
       // Party list (FerroEHR only)
       isPartyInfoVisible: false,
       partyData: [],
       partyError: null,
       isLoadingParty: false,
+      // Stored definitions (FerroEHR only). The three lists have the same shape
+      // - one id per row - so they share one state object, one fetch routine
+      // and one modal component: `listKey` is the field the route answers with.
+      definitionLists: {
+        templatesAdl2: {
+          title: 'Stored ADL 2 templates:',
+          url: '/rsidebar/templates-adl2',
+          listKey: 'templates',
+          visible: false,
+          loading: false,
+          error: null,
+          items: [],
+        },
+        archetypesAdl14: {
+          title: 'Stored ADL 1.4 archetypes:',
+          url: '/rsidebar/archetypes-adl14',
+          listKey: 'archetypes',
+          visible: false,
+          loading: false,
+          error: null,
+          items: [],
+        },
+        archetypesAdl2: {
+          title: 'Stored ADL 2 archetypes:',
+          url: '/rsidebar/archetypes-adl2',
+          listKey: 'archetypes',
+          visible: false,
+          loading: false,
+          error: null,
+          items: [],
+        },
+      },
     };
   },
   components: {
     PartyInfoModal,
+    DefinitionListModal,
   },
   created() {
     // EHRbase exposes no demographic domain, so there is no party list to ask
-    // for: the icon is only offered on a FerroEHR session.
+    // for: the icon is only offered on a FerroEHR session. The same goes for
+    // the three definition lists - EHRbase stores no archetype and keeps no
+    // ADL 2 template source, only the OPT XML an upload carried.
     if (getPlatform() === 'ferroehr') {
-      this.menuItems.push({ label: 'Party', iconType: "svg", icon: partyicon });
+      this.menuItems.push({ label: 'Party', name: 'party', iconType: "svg", icon: partyicon });
+      this.menuItems.push({ label: 'Templates ADL2', name: 'templatesAdl2', iconType: "svg", icon: templateadl2icon });
+      this.menuItems.push({ label: 'Archetypes ADL1.4', name: 'archetypesAdl14', iconType: "svg", icon: archetypeadl14icon });
+      this.menuItems.push({ label: 'Archetypes ADL2', name: 'archetypesAdl2', iconType: "svg", icon: archetypeadl2icon });
     }
   },
   methods: {
@@ -71,22 +120,32 @@ export default {
     openAQLInfo() {
       this.$emit("open-aql-info");
     },
-    // Select the icon from the right sidebar
+    // Select the icon from the right sidebar. The icon decides by name, not by
+    // position: the FerroEHR-only icons are appended in created(), so a
+    // position would mean a different icon per platform.
     selectIcon(index) {
-      switch (index) {
-        case 0:
+      const item = this.menuItems[index];
+      if (!item) {
+        return;
+      }
+      if (this.definitionLists[item.name]) {
+        this.openDefinitionList(item.name);
+        return;
+      }
+      switch (item.name) {
+        case 'ehr':
           this.openEHRInfo();
           break;
-        case 1:
+        case 'template':
           this.openTemplateInfo();
           break;
-        case 2:
+        case 'composition':
           this.openCompositionInfo();
           break;
-        case 3:
+        case 'aql':
           this.openAQLInfo();
           break;
-        case 4:
+        case 'party':
           this.openPartyInfo();
           break;
         default:
@@ -145,6 +204,59 @@ export default {
     },
     closePartyInfo() {
       this.isPartyInfoVisible = false;
+    },
+    //for the stored-definition popups (ADL 2 templates, both archetype lists)
+    toggleDefinitionList(name) {
+      this.definitionLists[name].visible = !this.definitionLists[name].visible;
+    },
+    async fetchDefinitionList(name) {
+      const list = this.definitionLists[name];
+      if (!getToken()) {
+        return;
+      }
+      try {
+        list.loading = true;
+        list.error = null;
+        const response = await axios.get(`http://${BACKEND_HOST}${list.url}`,
+          { method: 'GET', headers: { 'Authorization': `Bearer ${getToken()}` }, timeout: 2000000 });
+        if (response.status != 200) {
+          throw { response: { status: response.status, data: response.data } };
+        }
+        list.items = response.data[list.listKey] || [];
+      } catch (error) {
+        console.error(`Error fetching ${name}:`, error);
+        if (error?.response?.status) {
+          if (error.response.status === 401) {
+            console.error("Unauthorized access. Please login again.");
+            this.logout();
+            return
+          }
+          // what the server actually said, so the popup is never left blank
+          list.error = error.response.data?.[list.listKey]?.detail
+            ?? error.response.data?.detail
+            ?? `HTTP ${error.response.status}`;
+        } else {
+          list.error = 'The openEHRTool server could not be reached';
+        }
+        list.items = [];
+      }
+      finally {
+        list.loading = false;
+      }
+      return list.items;
+    },
+    async openDefinitionList(name) {
+      this.toggleDefinitionList(name);
+      if (this.definitionLists[name].visible) {
+        try {
+          await this.fetchDefinitionList(name);
+        } catch (error) {
+          console.error(`Error loading ${name}:`, error);
+        }
+      }
+    },
+    closeDefinitionList(name) {
+      this.definitionLists[name].visible = false;
     },
     logout() {
       // Invalidate the backend session (fire and forget)

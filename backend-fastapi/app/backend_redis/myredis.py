@@ -69,3 +69,19 @@ def remove_item_from_redis_list(redis_client, listname, value, version=""):
             redis_client.lrem(listname, 1, item)
             return 1
     return 0
+
+
+def forget_redis_list(redis_client, *listnames):
+    """Drop sidebar caches so the next read asks the openEHR server again.
+
+    Used after a definition (template, archetype) is stored or deleted: the
+    cached list is a copy of what the server holds, and patching a copy from a
+    response that may name the artefact differently than the list endpoint does
+    is how a stale entry survives. Dropping it costs one request on the next
+    popup open.
+    """
+    if not redis_client:
+        return 0
+    if get_redis_status(redis_client) != "ok":
+        return 0
+    return redis_client.delete(*listnames)

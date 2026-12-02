@@ -316,3 +316,148 @@ async def test_sidebar_parties_una_radice_negata_rendero_indisponibile(
     )
 
     assert result == ["Unavailable"]
+
+
+# ---------------------------------------------------------------------------
+# definizioni conservate: template ADL 2 e archetypes (solo FerroEHR)
+# ---------------------------------------------------------------------------
+URL_BASE_EXT = "http://ferroehr.test/rest/extensions/v1/"
+
+
+def patch_ferroehr_get(monkeypatch, response=None):
+    """Risponde alla GET di una lista di definizioni e registra l'URL.
+
+    ``response=None`` rende la chiamata un errore: la cache piena non deve
+    mai arrivare al server.
+    """
+    calls = []
+
+    class FakeClient:
+        pass
+
+    @asynccontextmanager
+    async def fake_shared_client(request):
+        yield FakeClient()
+
+    async def fake_get(*args, **kwargs):
+        calls.append({"url": kwargs["url"], "params": kwargs.get("params")})
+        if response is None:
+            raise AssertionError("fetch_get_data non atteso")
+        return response()
+
+    monkeypatch.setattr(ferroehr_rsidebar, "shared_http_client", fake_shared_client)
+    monkeypatch.setattr(ferroehr_rsidebar, "fetch_get_data", fake_get)
+    return calls
+
+
+async def test_sidebar_templates_adl2_usa_la_cache(monkeypatch, fake_request, fake_redis):
+    patch_ferroehr_get(monkeypatch)
+    fake_redis.seed_list("key_templates_adl2", ["openEHR-EHR-COMPOSITION.t_x.v1.0.0 # t_x"])
+
+    result = await ferroehr_rsidebar.get_sidebar_templates_adl2_ferroehr(
+        fake_request, "Basic x", URL_BASE, fake_redis
+    )
+
+    assert result == ["openEHR-EHR-COMPOSITION.t_x.v1.0.0 # t_x"]
+
+
+async def test_sidebar_templates_adl2_uniscono_id_e_concept(
+    monkeypatch, fake_request, fake_redis
+):
+    calls = patch_ferroehr_get(
+        monkeypatch,
+        lambda: json_response(
+            200,
+            [
+                {"template_id": "t1", "concept": "c1", "created_timestamp": "2026"},
+                {"template_id": "t2", "concept": "c2"},
+            ],
+        ),
+    )
+
+    result = await ferroehr_rsidebar.get_sidebar_templates_adl2_ferroehr(
+        fake_request, "Basic x", URL_BASE, fake_redis
+    )
+
+    assert result == ["t1 # c1", "t2 # c2"]
+    assert calls[0]["url"] == URL_BASE + "definition/template/adl2"
+    # la lista e' paginata: senza fetch il server ne restituisce solo un pezzo
+    assert calls[0]["params"] == {"offset": 0, "fetch": 1000}
+    # rpush: il popup rilegge con lrange e deve vedere l'ordine del server
+    assert fake_redis.get_list("key_templates_adl2") == ["t1 # c1", "t2 # c2"]
+
+
+async def test_sidebar_templates_adl2_senza_concept_mostra_solo_il_id(
+    monkeypatch, fake_request, fake_redis
+):
+    patch_ferroehr_get(
+        monkeypatch, lambda: json_response(200, [{"template_id": "t1"}])
+    )
+
+    result = await ferroehr_rsidebar.get_sidebar_templates_adl2_ferroehr(
+        fake_request, "Basic x", URL_BASE, fake_redis
+    )
+
+    assert result == ["t1"]
+
+
+async def test_sidebar_archetypes_adl14_chiedono_le_estensioni(
+    monkeypatch, fake_request, fake_redis
+):
+    calls = patch_ferroehr_get(
+        monkeypatch, lambda: json_response(200, ["openEHR-EHR-CLUSTER.x.v1.0.0"])
+    )
+
+    result = await ferroehr_rsidebar.get_sidebar_archetypes_adl14_ferroehr(
+        fake_request, "Basic x", URL_BASE_EXT, fake_redis
+    )
+
+    assert result == ["openEHR-EHR-CLUSTER.x.v1.0.0"]
+    assert calls[0]["url"] == URL_BASE_EXT + "definition/archetype/adl1.4"
+    assert fake_redis.get_list("key_archetypes_adl14") == ["openEHR-EHR-CLUSTER.x.v1.0.0"]
+
+
+async def test_sidebar_archetypes_adl2_usa_la_cache(monkeypatch, fake_request, fake_redis):
+    patch_ferroehr_get(monkeypatch)
+    fake_redis.seed_list("key_archetypes_adl2", ["openEHR-EHR-CLUSTER.x.v1.0.0"])
+
+    result = await ferroehr_rsidebar.get_sidebar_archetypes_adl2_ferroehr(
+        fake_request, "Basic x", URL_BASE_EXT, fake_redis
+    )
+
+    assert result == ["openEHR-EHR-CLUSTER.x.v1.0.0"]
+
+
+async def test_sidebar_definizioni_lista_vuota_lascia_la_cache_vuota(
+    monkeypatch, fake_request, fake_redis
+):
+    """Niente definizioni conservate e' una risposta, non un errore.
+
+    La cache resta vuota cosi la prossima apertura del popup chiede di nuovo:
+    una cache vuota non puo' essere scambiata per 'nessuna definizione'.
+    """
+    patch_ferroehr_get(monkeypatch, lambda: json_response(200, []))
+
+    result = await ferroehr_rsidebar.get_sidebar_archetypes_adl14_ferroehr(
+        fake_request, "Basic x", URL_BASE_EXT, fake_redis
+    )
+
+    assert result == []
+    assert fake_redis.get_list("key_archetypes_adl14") == []
+
+
+async def test_sidebar_definizioni_un_4xx_porta_il_motivo_del_server(
+    monkeypatch, fake_request, fake_redis
+):
+    patch_ferroehr_get(
+        monkeypatch,
+        lambda: json_response(404, {"detail": "no such definition surface"}),
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        await ferroehr_rsidebar.get_sidebar_archetypes_adl2_ferroehr(
+            fake_request, "Basic x", URL_BASE_EXT, fake_redis
+        )
+
+    assert exc.value.status_code == 404
+    assert "no such definition surface" in exc.value.detail

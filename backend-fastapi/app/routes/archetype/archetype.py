@@ -4,6 +4,12 @@ import redis
 from app.dependencies.redis_dependency import get_redis_client
 from app.dependencies.session_dependency import require_session as get_session_dep
 from app.utils import get_logger, insertlogline, get_exception_status_code, is_ferroehr
+from app.backend_redis.myredis import forget_redis_list
+from app.backend_ferroehr.sidebar.rsidebar.rsidebar import (
+    KEY_ARCHETYPES_ADL14,
+    KEY_ARCHETYPES_ADL2,
+    KEY_TEMPLATES_ADL2,
+)
 from app.backend_ferroehr.archetype.archetype import (
     get_archetypes_adl14_ferroehr,
     post_archetype_adl14_ferroehr,
@@ -91,6 +97,9 @@ async def post_archetype_adl14(
         response = await post_archetype_adl14_ferroehr(
             request, auth, url_base_ext, archetype
         )
+        # the sidebar archetype list is a copy of what FerroEHR holds: drop it
+        # so the popup asks again and shows the new archetype
+        forget_redis_list(redis_client, KEY_ARCHETYPES_ADL14)
         insertlogline(
             redis_client,
             f"Store archetype ADL1.4: archetype {response.get('archetypeid', '')} stored successfully",
@@ -299,6 +308,9 @@ async def delete_artefact_adl2(
         response = await delete_artefact_adl2_ferroehr(
             request, auth, url_base_ext, artefactid
         )
+        # an ADL 2 artefact is a template, an archetype or an OPT: the id does
+        # not say which, so both ADL 2 lists are dropped
+        forget_redis_list(redis_client, KEY_ARCHETYPES_ADL2, KEY_TEMPLATES_ADL2)
         insertlogline(
             redis_client,
             f"Delete artefact ADL2: artefact {artefactid} deleted successfully",
@@ -419,6 +431,7 @@ async def delete_archetype_adl14(
         response = await delete_archetype_adl14_ferroehr(
             request, auth, url_base_ext, archetypeid
         )
+        forget_redis_list(redis_client, KEY_ARCHETYPES_ADL14)
         insertlogline(
             redis_client,
             f"Delete archetype ADL1.4: archetype {archetypeid} deleted successfully",
