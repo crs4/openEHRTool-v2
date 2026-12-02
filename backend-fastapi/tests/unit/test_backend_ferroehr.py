@@ -1375,17 +1375,39 @@ async def test_import_message_ehr_url_e_azione(fake_request, monkeypatch):
 
 
 async def test_post_cohort_url_e_body(fake_request, monkeypatch):
+    """Il cohort è un'estensione: vive sotto rest/extensions/v1, non sotto
+    rest/openehr/v1 (lì query/cohort si legge come una stored query "cohort"
+    e il server risponde 404 prima ancora di guardare il body)."""
     http = install_http(monkeypatch, query_module)
-    http.add("post", json_response(200, {"result": []}))
+    http.add("post", json_response(200, {"meta": {"_type": "RESULTSET"}, "rows": []}))
 
     myresp = await query_module.post_cohort_ferroehr(
-        fake_request, AUTH, URL_BASE, '{"q": "SELECT c FROM EHR e"}'
+        fake_request, AUTH, URL_BASE_EXT, '{"q": "SELECT c FROM EHR e"}'
     )
 
     call = http.calls[0]
-    assert call["url"].endswith("/query/cohort")
+    assert call["url"] == URL_BASE_EXT + "query/cohort"
     assert call["data"] == '{"q": "SELECT c FROM EHR e"}'
-    assert myresp["query"] == {"result": []}
+    assert myresp["query"]["meta"]["_type"] == "RESULTSET"
+
+
+async def test_post_cohort_un_surface_chiuso_porta_il_motivo(fake_request, monkeypatch):
+    """FerroEHR tiene la superficie spenta finché non lega dei predicati: il
+    suo 404 deve arrivare al route, non trasformarsi in un errore generico."""
+    http = install_http(monkeypatch, query_module)
+    http.fail(
+        "post",
+        404,
+        "HTTP Error: cohort queries are not configured on this server",
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        await query_module.post_cohort_ferroehr(
+            fake_request, AUTH, URL_BASE_EXT, '{"q": "SELECT c FROM EHR e"}'
+        )
+
+    assert exc.value.status_code == 404
+    assert "cohort queries are not configured" in exc.value.detail
 
 
 # ---------------------------------------------------------------------------

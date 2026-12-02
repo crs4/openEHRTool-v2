@@ -31,7 +31,7 @@ from app.dependencies.redis_dependency import get_redis_client
 from app.dependencies.session_dependency import require_session as get_session_dep
 from typing import Optional
 import json
-from app.models.query.query import AQLVersion, check_query_name
+from app.models.query.query import AQLVersion, check_cohort_body, check_query_name
 
 from datetime import datetime
 from lxml import etree
@@ -379,7 +379,7 @@ async def run_query_post(
 
 
 # ---------------------------------------------------------------------------
-# Cohort AQL: FerroEHR-only (query/cohort), EHRbase has no equivalent
+# Cohort AQL: FerroEHR-only (extensions query/cohort), EHRbase has no equivalent
 # ---------------------------------------------------------------------------
 @router.post("/cohort")
 async def post_cohort(
@@ -399,10 +399,13 @@ async def post_cohort(
     cohort = (data or {}).get("cohort", "")
     if not cohort:
         raise HTTPException(status_code=400, detail="cohort body is required")
+    cohort = check_cohort_body(cohort)
 
     try:
-        url_base = session["url_base"]
-        response = await post_cohort_ferroehr(request, auth, url_base, cohort)
+        # The cohort surface is a FerroEHR extension, not part of the openEHR
+        # API group: it lives under the extensions base.
+        url_base_ext = session["url_base_ext"]
+        response = await post_cohort_ferroehr(request, auth, url_base_ext, cohort)
         insertlogline(
             redis_client,
             "Run cohort query: cohort query ran successfully",

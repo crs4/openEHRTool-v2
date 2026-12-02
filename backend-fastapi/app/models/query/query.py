@@ -1,5 +1,6 @@
 from fastapi import HTTPException
 
+import json
 import re
 
 from pydantic import BaseModel, field_validator, RootModel
@@ -8,6 +9,11 @@ from pydantic import BaseModel, field_validator, RootModel
 # [{namespace}::]{query-name} over a-z, A-Z, 0-9, '_', '.' and '-', with both
 # parts non-empty and at most one '::'.
 FERROEHR_QUERY_NAME = re.compile(r"^[A-Za-z0-9_.-]+(?:::[A-Za-z0-9_.-]+)?$")
+
+# The cohort predicates a FerroEHR deployment may bind under
+# [privacy.cohort.predicates]. The server refuses any other name at boot, so a
+# request naming something else can never match a cohort.
+COHORT_PREDICATE_NAMES = ("city", "postcode_area", "sex", "age_band", "organisation")
 
 
 class AQLVersion(RootModel[str]):
@@ -94,3 +100,103 @@ def check_query_name(queryname: str, ferroehr: bool = False) -> None:
             status_code=400,
             detail="Invalid query name format. Must be like org.ehrbase.local::myquery",
         ) from exc
+
+
+def check_cohort_body(cohort: str) -> str:
+    """Validate the cohort request body and return it as JSON text.
+
+    FerroEHR's cohort surface (``POST rest/extensions/v1/query/cohort``) is not
+    an AQL body with a name attached: it is the ad-hoc AQL body (``q``,
+    ``offset``, ``fetch``, ``query_parameters``) plus the cohort itself, given
+    either as ``cohort`` predicates or as ``subjects`` named by identifier.
+    Checking the shape here turns the two mistakes that are easy to make —
+    pasting a plain AQL body, or scoping the request by ``ehr_id`` — into a
+    message that says what to add, instead of a server answer about a resource
+    the request never described.
+    """
+    try:
+        body = json.loads(cohort)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400, detail=f"Cohort Query JSON is not valid JSON: {exc}"
+        ) from exc
+
+    if not isinstance(body, dict):
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Cohort Query JSON must be an object, like "
+                '{"q": "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c", '
+                '"cohort": [{"name": "city", "value": "Groningen"}]}'
+            ),
+        )
+
+    if not isinstance(body.get("q"), str) or not body["q"].strip():
+        raise HTTPException(
+            status_code=400,
+            detail="The cohort body needs the AQL statement in 'q'",
+        )
+
+    # The cohort is the scope of the query; FerroEHR answers 400 for an ehr_id.
+    if "ehr_id" in body:
+        raise HTTPException(
+            status_code=400,
+            detail="A cohort query is scoped by its cohort, not by 'ehr_id'",
+        )
+
+    predicates = body.get("cohort")
+    subjects = body.get("subjects")
+    has_predicates = isinstance(predicates, list) and len(predicates) > 0
+    has_subjects = isinstance(subjects, list) and len(subjects) > 0
+    if not has_predicates and not has_subjects:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "The cohort body needs a cohort: add 'cohort' predicates such as "
+                '[{"name": "city", "value": "Groningen"}] or "subjects" such as '
+                '[{"id": "1793131381", "namespace": "benchmark"}]. AQL alone is '
+                "not a cohort query — run it with 'Run Query'."
+            ),
+        )
+
+    if has_predicates:
+        for predicate in predicates:
+            if (
+                not isinstance(predicate, dict)
+                or not str(predicate.get("name", "")).strip()
+                or "value" not in predicate
+            ):
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        "Each cohort predicate is an object with 'name' and "
+                        f"'value' ({json.dumps(predicate)})"
+                    ),
+                )
+            name = str(predicate["name"])
+            if name not in COHORT_PREDICATE_NAMES:
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        f"Unknown cohort predicate '{name}': FerroEHR binds only "
+                        f"{', '.join(COHORT_PREDICATE_NAMES)} under "
+                        "[privacy.cohort.predicates]"
+                    ),
+                )
+
+    if has_subjects:
+        for subject in subjects:
+            if (
+                not isinstance(subject, dict)
+                or not str(subject.get("id", "")).strip()
+                or not str(subject.get("namespace", "")).strip()
+            ):
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        "Each cohort subject is an object with 'id' and "
+                        f"'namespace' ({json.dumps(subject)})"
+                    ),
+                )
+
+    return json.dumps(body)

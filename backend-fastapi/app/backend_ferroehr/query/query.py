@@ -329,16 +329,24 @@ async def run_query_post_ferroehr(
         return myresp
 
 
-async def post_cohort_ferroehr(request: Request, auth: str, url_base: str, cohort: str):
-    """Cohort AQL under query/cohort (FerroEHR-only): the body is the
-    cohort definition JSON, the reply is the cohort result set."""
+async def post_cohort_ferroehr(
+    request: Request, auth: str, url_base_ext: str, cohort: str
+):
+    """Cohort AQL (FerroEHR-only), served under the extensions root.
+
+    The body is the cohort request JSON: the ad-hoc AQL fields plus the
+    ``cohort`` predicates or the ``subjects`` that scope it. The route lives on
+    ``rest/extensions/v1/query/cohort``, not on the openEHR base — under
+    ``rest/openehr/v1`` the same path reads as a stored query called "cohort"
+    and answers 404 before the real surface is ever reached.
+    """
     logger = get_logger(request)
     logger.debug("inside post_cohort_ferroehr")
     async with shared_http_client(request) as client:
         myresp = {}
         response = await fetch_post_data(
             client=client,
-            url=url_normalize(url_base + "query/cohort"),
+            url=url_normalize(url_base_ext + "query/cohort"),
             headers={
                 "Authorization": auth,
                 "Content-Type": "application/json",

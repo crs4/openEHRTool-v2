@@ -190,9 +190,37 @@ one via the `ehr_id` query parameter) and *Import Message into EHR* (the
 target EHR id travels in the path). With an EHRbase session the page
 explains that the domain is FerroEHR-only.
 
-FerroEHR also accepts **cohort AQL** under `query/cohort`: the AQL page
-gains a *Run Cohort Query* method (FerroEHR sessions only) that posts a
-cohort definition JSON and shows the cohort result set.
+FerroEHR also accepts **cohort AQL**, as its own extension under
+`rest/extensions/v1/query/cohort` — not under the openEHR base, where the
+same path reads as a stored query called `cohort` and answers 404. The AQL
+page gains a *Run Cohort Query* method (FerroEHR sessions only). Its body
+is the ad-hoc AQL body plus the cohort the AQL is scoped to:
+
+```json
+{
+  "q": "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c",
+  "cohort": [{ "name": "city", "value": "Groningen" }],
+  "purpose": "secondary-use",
+  "fetch": 100
+}
+```
+
+`cohort` names predicates the deployment has bound (`city`,
+`postcode_area`, `sex`, `age_band`, `organisation`); `subjects` instead
+names parties as `{"id": …, "namespace": …}`. A body with neither is
+refused by the tool with a message saying what is missing, and anything
+the server refuses arrives in the results panel with the server's reason.
+
+That surface is **off by default**: FerroEHR answers 404 *cohort queries
+are not configured on this server* until its configuration binds at least
+one predicate under `[privacy.cohort.predicates]` or sets
+`[privacy.cohort] subjects = true`. Under an IHE patient identity source
+(`[record] subject_index = "pixm"`, which the FerroEHR stacks here run)
+only `subjects` works, because the identity source holds no party-to-EHR
+map. The response is an ordinary result set whose `meta.cohort` block adds
+`size`, `served_ehrs`, `suppressed` and the digest of the cohort
+definition; below `privacy.cohort.small_cell_threshold` served EHRs the
+rows are withheld and `suppressed` says so.
 
 ### Admin extensions (FerroEHR)
 

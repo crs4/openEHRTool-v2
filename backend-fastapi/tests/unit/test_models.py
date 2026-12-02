@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from fastapi import HTTPException
 from pydantic import ValidationError
@@ -15,6 +17,7 @@ from app.models.demographic.demographic import get_party_type_enum_value
 from app.models.query.query import (
     AQLName,
     AQLVersion,
+    check_cohort_body,
     check_query_name,
     check_query_name_ferroehr,
 )
@@ -200,6 +203,68 @@ def test_check_query_name_su_ehrbase_vuole_ancora_il_namespace():
     assert exc.value.status_code == 400
     assert "org.ehrbase.local::myquery" in exc.value.detail
     assert check_query_name("org.ehrbase.local::myquery", ferroehr=False) is None
+
+
+# ---------------------------------------------------------------------------
+# corpo della cohort query FerroEHR: AQL + cohort, non una AQL e basta
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    "body",
+    [
+        '{"q": "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c",'
+        ' "cohort": [{"name": "city", "value": "Groningen"}]}',
+        '{"q": "SELECT c FROM EHR e CONTAINS CLUSTER c","cohort":['
+        '{"name":"age_band","value":"40-49"},{"name":"sex","value":"female"}],'
+        '"purpose":"secondary-use","fetch":100,"offset":10}',
+        '{"q": "SELECT c FROM EHR e CONTAINS COMPOSITION c",'
+        ' "subjects": [{"id": "1793131381", "namespace": "benchmark"}]}',
+    ],
+)
+def test_check_cohort_body_accetta(body):
+    """Un body che FerroEHR eseguirebbe non deve essere fermato dal tool."""
+    assert json.loads(check_cohort_body(body))["q"]
+
+
+@pytest.mark.parametrize(
+    "body,reason",
+    [
+        # il caso segnalato: una AQL senza cohort non è una cohort query
+        ('{"q": "SELECT c from EHR e CONTAINS COMPOSITION c"}', "needs a cohort"),
+        ("{not json", "not valid JSON"),
+        ('[]', "must be an object"),
+        ('{"cohort": [{"name": "city", "value": "x"}]}', "'q'"),
+        ('{"q": "   ", "cohort": [{"name": "city", "value": "x"}]}', "'q'"),
+        (
+            '{"q": "SELECT c FROM EHR e", "ehr_id": '
+            '"123e4567-e89b-12d3-a456-426614174000",'
+            ' "cohort": [{"name": "city", "value": "x"}]}',
+            "ehr_id",
+        ),
+        (
+            '{"q": "SELECT c FROM EHR e","cohort":[{"name":"eye_color","value":"blue"}]}',
+            "Unknown cohort predicate",
+        ),
+        ('{"q": "SELECT c FROM EHR e","cohort":[{"name":"city"}]}', "'name' and"),
+        ('{"q": "SELECT c FROM EHR e","cohort":"city=Groningen"}', "needs a cohort"),
+        ('{"q": "SELECT c FROM EHR e","subjects":[{"id":"1"}]}', "'id' and"),
+    ],
+)
+def test_check_cohort_body_spiega_cosa_manca(body, reason):
+    with pytest.raises(HTTPException) as exc:
+        check_cohort_body(body)
+    assert exc.value.status_code == 400
+    assert reason in exc.value.detail
+
+
+def test_check_cohort_body_riserializza_il_body():
+    """Il body viaggia normalizzato: il server riceve JSON valido."""
+    sent = check_cohort_body(
+        '{"q":"SELECT c FROM EHR e","cohort":[{"name":"city","value":"Groningen"}]}'
+    )
+    assert json.loads(sent) == {
+        "q": "SELECT c FROM EHR e",
+        "cohort": [{"name": "city", "value": "Groningen"}],
+    }
 
 
 # ---------------------------------------------------------------------------

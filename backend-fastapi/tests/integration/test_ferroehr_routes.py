@@ -7,6 +7,8 @@ FerroEHR non supporta devono chiudersi con un 400 leggibile.
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from fastapi import HTTPException
 
@@ -1650,22 +1652,95 @@ def test_message_su_ehrbase_restituisce_400(client, auth_headers, method, url):
     assert response.status_code == 400
 
 
-def test_cohort_usa_la_routine_ferroehr(client, ferroehr_auth_headers, monkeypatch):
+COHORT_BODY = (
+    '{"q": "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c",'
+    ' "cohort": [{"name": "city", "value": "Groningen"}],'
+    ' "purpose": "secondary-use"}'
+)
+
+
+def test_cohort_usa_la_routine_ferroehr_sotto_la_base_extensions(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    calls = []
+
+    async def fake(request, auth, url_base_ext, cohort):
+        calls.append((url_base_ext, cohort))
+        return {"status_code": 200, "status": "success", "query": {"result": []}}
+
+    monkeypatch.setattr(query_route, "post_cohort_ferroehr", fake)
+
+    response = client.post(
+        "/query/cohort",
+        headers=ferroehr_auth_headers,
+        json={"cohort": COHORT_BODY},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"query": {"result": []}}
+    # il cohort è un'estensione FerroEHR: sotto la base openEHR lo stesso
+    # path verrebbe letto come una stored query chiamata "cohort"
+    assert calls[0][0].endswith("/rest/extensions/v1/")
+    assert json.loads(calls[0][1]) == json.loads(COHORT_BODY)
+
+
+def test_cohort_un_body_solo_aql_spiega_che_il_cohort_manca(
+    client, ferroehr_auth_headers, monkeypatch
+):
     install(
         monkeypatch,
         query_route,
         "post_cohort_ferroehr",
-        result={"status_code": 200, "status": "success", "query": {"result": []}},
+        error=AssertionError("un body senza cohort non deve raggiungere il server"),
     )
 
     response = client.post(
         "/query/cohort",
         headers=ferroehr_auth_headers,
-        json={"cohort": '{"q": "SELECT c FROM EHR e"}'},
+        json={"cohort": '{"q": "SELECT c from EHR e CONTAINS COMPOSITION c"}'},
     )
 
-    assert response.status_code == 200
-    assert response.json() == {"query": {"result": []}}
+    assert response.status_code == 400
+    assert "needs a cohort" in response.json()["detail"]
+
+
+def test_cohort_un_body_non_json_e_un_400_con_la_causa(
+    client, ferroehr_auth_headers
+):
+    response = client.post(
+        "/query/cohort", headers=ferroehr_auth_headers, json={"cohort": "{oops"}
+    )
+
+    assert response.status_code == 400
+    assert "not valid JSON" in response.json()["detail"]
+
+
+def test_cohort_il_404_del_server_porta_il_motivo(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    """La superficie cohort è spenta finché il server non lega dei predicati:
+    l'utente deve leggere quello, non un errore generico del tool."""
+    install(
+        monkeypatch,
+        query_route,
+        "post_cohort_ferroehr",
+        error=HTTPException(
+            status_code=404,
+            detail="HTTP Error: cohort queries are not configured on this server",
+        ),
+    )
+
+    response = client.post(
+        "/query/cohort",
+        headers=ferroehr_auth_headers,
+        json={"cohort": COHORT_BODY},
+    )
+
+    assert response.status_code == 404
+    assert (
+        response.json()["query"]["detail"]
+        == "HTTP Error: cohort queries are not configured on this server"
+    )
 
 
 def test_cohort_senza_body_restituisce_400(client, ferroehr_auth_headers):
