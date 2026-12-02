@@ -567,7 +567,7 @@ export default defineComponent({
           if (error.response.status === 401) {
             console.error("Unauthorized access. Please login again.");
             this.logout();
-          } else if (error.response.status >= 402 && error.response.status <= 500) {
+          } else if (error.response.status >= 400 && error.response.status <= 500) {
             this.results = error.response.data;
           } else {
             this.results = { status: 500, message: `An unexpected error occurred ${error.response.status}` };
@@ -608,7 +608,7 @@ export default defineComponent({
           if (error.response.status === 401) {
             console.error("Unauthorized access. Please login again.");
             this.logout();
-          } else if (error.response.status >= 402 && error.response.status <= 500) {
+          } else if (error.response.status >= 400 && error.response.status <= 500) {
             this.results = error.response.data;
           } else {
             this.results = { status: 500, message: `An unexpected error occurred ${error.response.status}` };

@@ -103,6 +103,59 @@ def test_post_composition_errore_generico_restituisce_500(client, auth_headers, 
     assert response.json()["detail"] == "Server error during post_composition"
 
 
+def test_get_composition_passa_il_templateid_al_layer_di_backend(
+    client, auth_headers, monkeypatch
+):
+    """Il FLAT di FerroEHR richiede il template id: la route deve inoltrarlo."""
+    seen = {}
+
+    async def fake(
+        request, auth, url_base, url_base_ecis, compositionid, ehrid,
+        format, ehrbase_version, templateid,
+    ):
+        seen.update(
+            {"compositionid": compositionid, "format": format, "templateid": templateid}
+        )
+        return {"composition": {"uid": COMPOSITION_VID}}
+
+    monkeypatch.setattr(composition_route, "get_composition_ehrbase", fake)
+
+    response = client.get(
+        f"/composition/{COMPOSITION_VID}",
+        params={
+            "ehrid": EHR_ID,
+            "format": "flat",
+            "templateid": "openEHR-EHR-COMPOSITION.t_x.v1.0.0",
+        },
+        headers=auth_headers,
+    )
+
+    assert response.status_code == 200
+    assert seen["templateid"] == "openEHR-EHR-COMPOSITION.t_x.v1.0.0"
+    assert seen["format"] == "flat"
+
+
+def test_get_composition_senza_templateid_arriva_il_400_del_layer(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    """Nessun HTTP verso il server: il 400 nasce dal controllo locale."""
+    install(
+        monkeypatch,
+        composition_route,
+        "get_composition_ehrbase",
+        error=AssertionError("get_composition_ehrbase non deve essere chiamata"),
+    )
+
+    response = client.get(
+        f"/composition/{EHR_ID}",
+        params={"ehrid": EHR_ID, "format": "flat"},
+        headers=ferroehr_auth_headers,
+    )
+
+    assert response.status_code == 400
+    assert "templateid is required for flat" in response.json()["composition"]["detail"]
+
+
 def test_get_composition_success(client, auth_headers, fake_redis, monkeypatch):
     install(
         monkeypatch,
@@ -120,6 +173,28 @@ def test_get_composition_success(client, auth_headers, fake_redis, monkeypatch):
     assert response.status_code == 200
     assert response.json() == {"composition": {"uid": COMPOSITION_VID}}
     assert any("retrieved successfully" in line for line in log_lines(fake_redis))
+
+
+def test_get_composition_404_cancella_la_voce_stantia_della_sidebar(
+    client, auth_headers, fake_redis, monkeypatch
+):
+    """Un id che il server non conosce non deve restare proponibile in sidebar."""
+    install(
+        monkeypatch,
+        composition_route,
+        "get_composition_ehrbase",
+        error=HTTPException(status_code=404, detail="COMPOSITION not found"),
+    )
+    fake_redis.rpush("key_compositions", f"{COMPOSITION_VID} # {EHR_ID}")
+
+    response = client.get(
+        f"/composition/{COMPOSITION_VID}",
+        params={"ehrid": EHR_ID, "format": "json"},
+        headers=auth_headers,
+    )
+
+    assert response.status_code == 404
+    assert fake_redis.get_list("key_compositions") == []
 
 
 def test_get_composition_id_non_valido_restituisce_400(client, auth_headers):
@@ -234,6 +309,26 @@ def test_delete_composition_success(client, auth_headers, fake_redis, monkeypatc
     assert response.status_code == 200
     assert response.json() == {"composition": "deleted"}
     assert any("deleted successfully" in line for line in log_lines(fake_redis))
+
+
+def test_delete_composition_cancella_la_voce_dalla_sidebar(client, auth_headers, fake_redis, monkeypatch):
+    """La barra laterale legge key_compositions: una voce cancellata deve sparire."""
+    install(
+        monkeypatch,
+        composition_route,
+        "delete_composition_ehrbase",
+        result={"composition": "deleted"},
+    )
+    fake_redis.rpush("key_compositions", f"{COMPOSITION_VID} # {EHR_ID}")
+
+    response = client.delete(
+        f"/composition/{COMPOSITION_VID}",
+        params={"ehrid": EHR_ID},
+        headers=auth_headers,
+    )
+
+    assert response.status_code == 200
+    assert fake_redis.get_list("key_compositions") == []
 
 
 def test_composition_senza_token_restituisce_401(client):

@@ -728,6 +728,54 @@ async def test_example_composition_adl2_punta_ad_adl2(fake_request, monkeypatch)
     assert myresp["status"] == "success"
 
 
+async def test_get_composition_flat_passa_openehr_template_id(fake_request, monkeypatch):
+    """FLAT/STRUCTURED hanno bisogno del template id nell'header dedicato."""
+    http = install_http(monkeypatch, composition_module)
+    http.add("get", json_response(200, {"composition": {"a": 1}}))
+
+    myresp = await composition_module.get_composition_ferroehr(
+        fake_request,
+        AUTH,
+        URL_BASE,
+        "",
+        EHR_ID,
+        EHR_ID,
+        "flat",
+        "",
+        "openEHR-EHR-COMPOSITION.t_e_prescription.v1.0.0",
+    )
+
+    assert http.calls[0]["headers"]["openehr-template-id"] == (
+        "openEHR-EHR-COMPOSITION.t_e_prescription.v1.0.0"
+    )
+    assert myresp["composition"] == {"composition": {"a": 1}}
+
+
+async def test_get_composition_flat_senza_template_id_restituisce_400(
+    fake_request, monkeypatch
+):
+    install_http(monkeypatch, composition_module)
+
+    with pytest.raises(HTTPException) as exc:
+        await composition_module.get_composition_ferroehr(
+            fake_request, AUTH, URL_BASE, "", EHR_ID, EHR_ID, "flat", "", ""
+        )
+
+    assert exc.value.status_code == 400
+    assert "templateid is required for flat" in exc.value.detail
+
+
+async def test_get_composition_json_non_richiede_il_template_id(fake_request, monkeypatch):
+    http = install_http(monkeypatch, composition_module)
+    http.add("get", json_response(200, {"composition": {}}))
+
+    await composition_module.get_composition_ferroehr(
+        fake_request, AUTH, URL_BASE, "", EHR_ID, EHR_ID, "json", "", ""
+    )
+
+    assert "openehr-template-id" not in http.calls[0]["headers"]
+
+
 async def test_composition_tags_get_put_delete(fake_request, monkeypatch):
     http = install_http(monkeypatch, composition_module)
     http.add("get", json_response(200, {"tags": {"ccv": "1"}}))

@@ -218,12 +218,20 @@ async def get_composition_ferroehr(
     ehrid: str,
     format: str,
     ehrbase_version: str,
+    templateid: str = "",
 ):
+    """Retrieve one composition.
+
+    A FLAT or STRUCTURED answer is a web-template rendering, and FerroEHR
+    cannot tell which template to render it with, so the template id has to
+    travel in the ``openehr-template-id`` header: without it the server (and
+    ``_composition_headers``) refuses the request.
+    """
     logger = get_logger(request)
     logger.debug("inside get_composition_ferroehr")
     async with shared_http_client(request) as client:
         myresp = {}
-        headers = _composition_headers(auth, format)
+        headers = _composition_headers(auth, format, templateid)
         # GET accepts a full version uid or a bare object uuid
         myurl = url_normalize(
             url_base + "ehr/" + ehrid + "/composition/" + compositionid

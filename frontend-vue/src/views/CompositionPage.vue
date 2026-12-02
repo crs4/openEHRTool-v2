@@ -375,7 +375,7 @@ export default defineComponent({
       this.labelBody = needBody.label;
       this.bodyText = '';
       this.results = null; // Reset results
-      if (index2 < 2 || index2 > 7) {
+      if (this.currentParams.some(p => p.optionsKey === 'templateNames')) {
         this.fetchTemplateNames().catch(() => {});
       }
     },
@@ -538,6 +538,22 @@ export default defineComponent({
 
 
       ];
+      // A FLAT/STRUCTURED retrieval on FerroEHR is a web-template rendering, so
+      // it needs the template id; EHRbase names the format in the query string
+      // and needs no template, so the dropdown is only offered on FerroEHR.
+      if (index === 2 && getPlatform() === 'ferroehr') {
+        params[2] = params[2].concat(
+          [
+            {
+              label: "Template Name",
+              value: "",
+              type: "select",
+              optionsKey: 'templateNames',
+              placeholder: "Select Template Name",
+            }
+          ]
+        );
+      }
       return params[index] || [];
     },
 
@@ -623,14 +639,22 @@ export default defineComponent({
           const compid = this.currentParams.find(p => p.label === 'Composition id/Composition versioned id');
           if (compid.value) {
             this.format = this.currentRadioParams.find(p => p.label === 'Output Format')?.selected || "FLAT";
-            const compResults = await this.getcomposition(ehrid.value, compid.value, this.format);
-            console.log('results', compResults);
-            if (this.format == 'XML') {
-              this.resultsName = 'composition.xml';
-              this.results = this.formatXml(compResults);
-            } else {
-              this.resultsName = 'composition.json';
-              this.results = JSON.stringify(compResults, null, 2);
+            // FerroEHR renders FLAT/STRUCTURED through a web template, so it
+            // needs the template id; EHRbase ignores it.
+            const tid = this.currentParams.find(p => p.label === 'Template Name');
+            try {
+              const compResults = await this.getcomposition(ehrid.value, compid.value, this.format, tid?.value || '');
+              console.log('results', compResults);
+              if (this.format == 'XML') {
+                this.resultsName = 'composition.xml';
+                this.results = this.formatXml(compResults);
+              } else {
+                this.resultsName = 'composition.json';
+                this.results = JSON.stringify(compResults, null, 2);
+              }
+            } catch (error) {
+              console.error("Error in submit_comp_get:", error);
+              this.results = `Error: ${error?.message ?? error}`;
             }
 
           } else {
@@ -1361,7 +1385,7 @@ export default defineComponent({
             this.logout();
             return
           }
-          if (error.response.status >= 402 && error.response.status <= 500) {
+          if (error.response.status >= 400 && error.response.status <= 500) {
             return error.response.data;
           }
           throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
@@ -1409,7 +1433,7 @@ export default defineComponent({
             this.logout();
             return
           }
-          if (error.response.status >= 402 && error.response.status <= 500) {
+          if (error.response.status >= 400 && error.response.status <= 500) {
             return error.response.data;
           }
           throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
@@ -1418,7 +1442,7 @@ export default defineComponent({
         this.isLoading = false;
       }
     },
-    async getcomposition(ehrid, compid, format) {
+    async getcomposition(ehrid, compid, format, templateid) {
       console.log('inside getcomposition')
       this.isLoading = true;
       this.resultsOK = false;
@@ -1430,7 +1454,8 @@ export default defineComponent({
             },
             params: {
               ehrid: ehrid,
-              format: format
+              format: format,
+              templateid: templateid || undefined
             },
             timeout: 2000000,
           });
@@ -1446,11 +1471,22 @@ export default defineComponent({
             this.logout();
             return
           }
-          if (error.response.status >= 402 && error.response.status <= 500) {
-            return error.response.data;
-          }
-          throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
+          // The reason comes back in the body (our own validation message or
+          // the server's problem document). Returning it instead of throwing
+          // left the results panel empty for a 400, which looked like the
+          // button doing nothing.
+          const detail =
+            error.response.data?.composition?.detail ??
+            error.response.data?.detail ??
+            error.response.data;
+          throw {
+            status: error.response.status,
+            message: `${error.response.status}: ${
+              typeof detail === "string" ? detail : JSON.stringify(detail)
+            }`,
+          };
         }
+        throw { status: 500, message: `An unexpected error occurred ${error?.message ?? error}` };
       } finally {
         this.isLoading = false;
       }
@@ -1483,7 +1519,7 @@ export default defineComponent({
             this.logout();
             return
           }
-          if (error.response.status >= 402 && error.response.status <= 500) {
+          if (error.response.status >= 400 && error.response.status <= 500) {
             return error.response.data;
           }
           throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
@@ -1520,7 +1556,7 @@ export default defineComponent({
             this.logout();
             return
           }
-          if (error.response.status >= 402 && error.response.status <= 500) {
+          if (error.response.status >= 400 && error.response.status <= 500) {
             return error.response.data;
           }
           throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
@@ -1557,7 +1593,7 @@ export default defineComponent({
             this.logout();
             return
           }
-          if (error.response.status >= 402 && error.response.status <= 500) {
+          if (error.response.status >= 400 && error.response.status <= 500) {
             return error.response.data;
           }
           throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
@@ -1594,7 +1630,7 @@ export default defineComponent({
             this.logout();
             return
           }
-          if (error.response.status >= 402 && error.response.status <= 500) {
+          if (error.response.status >= 400 && error.response.status <= 500) {
             return error.response.data;
           }
           throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
@@ -1630,7 +1666,7 @@ export default defineComponent({
             this.logout();
             return
           }
-          if (error.response.status >= 402 && error.response.status <= 500) {
+          if (error.response.status >= 400 && error.response.status <= 500) {
             return error.response.data;
           }
           throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
@@ -1668,7 +1704,7 @@ export default defineComponent({
             this.logout();
             return
           }
-          if (error.response.status >= 402 && error.response.status <= 500) {
+          if (error.response.status >= 400 && error.response.status <= 500) {
             return error.response.data;
           }
           throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
@@ -1704,7 +1740,7 @@ export default defineComponent({
             this.logout();
             return
           }
-          if (error.response.status >= 402 && error.response.status <= 500) {
+          if (error.response.status >= 400 && error.response.status <= 500) {
             return error.response.data;
           }
           throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
@@ -1741,7 +1777,7 @@ export default defineComponent({
             this.logout();
             return
           }
-          if (error.response.status >= 402 && error.response.status <= 500) {
+          if (error.response.status >= 400 && error.response.status <= 500) {
             return error.response.data;
           }
           throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
@@ -1777,7 +1813,7 @@ export default defineComponent({
             this.logout();
             return
           }
-          if (error.response.status >= 402 && error.response.status <= 500) {
+          if (error.response.status >= 400 && error.response.status <= 500) {
             return error.response.data;
           }
           throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
@@ -1828,7 +1864,7 @@ export default defineComponent({
             this.logout();
             return
           }
-          if (error.response.status >= 402 && error.response.status <= 500) {
+          if (error.response.status >= 400 && error.response.status <= 500) {
             return error.response.data;
           }
           throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
@@ -1876,7 +1912,7 @@ export default defineComponent({
             this.logout();
             return
           }
-          if (error.response.status >= 402 && error.response.status <= 500) {
+          if (error.response.status >= 400 && error.response.status <= 500) {
             return error.response.data;
           }
           throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };

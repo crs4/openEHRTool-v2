@@ -249,6 +249,20 @@ A few notes:
 - If the page loads but the login reports *"Cannot reach the openEHRTool server"*, you are probably on an origin missing from `CORS_ORIGINS` (see [Optional environment variables](#optional-environment-variables)): the origin includes the port, so `http://frontend.localhost:8088` and `http://frontend.localhost` are different entries.
 - If the login instead reports *"Cannot reach the EHR server at '…'"*, the backend could not open a connection to the address you typed: the host is misspelled (a common one is `locahost`), or the EHR server is not running / not on the network the backend container can see. The message names the host it tried to resolve.
 - The Traefik dashboard, if useful for debugging the routing, is at `http://localhost:9090`.
+- **Retrieve Composition** on FerroEHR needs a template when the output format is
+  *FLAT* or *STRUCTURED*: those answers are web-template renderings, and FerroEHR
+  takes the template in the `openehr-template-id` header, so the method shows a
+  *Template Name* dropdown next to the ids. Without it the request is refused
+  with `templateid is required for flat compositions on FerroEHR`; *JSON* and
+  *XML* need no template. EHRbase names the generation in `?format=` and ignores
+  the template.
+- The sidebar lists come from a Redis cache (`key_ehrs`, `key_templates`,
+  `key_compositions`, `key_queries`) that the tool keeps in step as it inserts
+  and deletes. Artefacts removed **outside** the tool (or by resetting the EHR
+  server) leave stale entries: retrieving one now answers `404: COMPOSITION
+  <id>` and drops that entry, and `docker exec <redis> redis-cli del
+  key_compositions` clears a whole list so the next page load re-reads the
+  server.
 
 ### If the browser shows *404 page not found*
 

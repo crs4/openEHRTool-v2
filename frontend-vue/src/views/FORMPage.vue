@@ -1250,7 +1250,7 @@ export default defineComponent({
             this.logout();
             return
           }
-          if (error.response.status >= 402 && error.response.status <= 500) {
+          if (error.response.status >= 400 && error.response.status <= 500) {
             return error.response.data;
           }
 
@@ -1288,7 +1288,7 @@ export default defineComponent({
             this.logout();
             return
           }
-          if (error.response.status >= 402 && error.response.status <= 500) {
+          if (error.response.status >= 400 && error.response.status <= 500) {
             return error.response.data;
           }
           throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
@@ -1324,7 +1324,7 @@ export default defineComponent({
             this.logout();
             return
           }
-          if (error.response.status >= 402 && error.response.status <= 500) {
+          if (error.response.status >= 400 && error.response.status <= 500) {
             return error.response.data;
           }
           throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
@@ -1372,7 +1372,7 @@ export default defineComponent({
             this.logout();
             return
           }
-          if (error.response.status >= 402 && error.response.status < 500) {
+          if (error.response.status >= 400 && error.response.status < 500) {
             return error.response.data;
           }
 
@@ -1414,7 +1414,7 @@ export default defineComponent({
             this.logout();
             return
           }
-          if (error.response.status >= 402 && error.response.status <= 500) {
+          if (error.response.status >= 400 && error.response.status <= 500) {
             return error.response.data;
           }
 
@@ -1454,7 +1454,7 @@ export default defineComponent({
             this.logout();
             return
           }
-          if (error.response.status >= 402 && error.response.status <= 500) {
+          if (error.response.status >= 400 && error.response.status <= 500) {
             return error.response.data;
           }
 
@@ -1494,7 +1494,7 @@ export default defineComponent({
             this.logout();
             return
           }
-          if (error.response.status >= 402 && error.response.status <= 500) {
+          if (error.response.status >= 400 && error.response.status <= 500) {
             return error.response.data;
           }
 
@@ -1534,7 +1534,7 @@ export default defineComponent({
             this.logout();
             return
           }
-          if (error.response.status >= 402 && error.response.status <= 500) {
+          if (error.response.status >= 400 && error.response.status <= 500) {
             return error.response.data;
           }
 
@@ -1574,7 +1574,7 @@ export default defineComponent({
             this.logout();
             return
           }
-          if (error.response.status >= 402 && error.response.status <= 500) {
+          if (error.response.status >= 400 && error.response.status <= 500) {
             return error.response.data;
           }
 
@@ -1614,7 +1614,7 @@ export default defineComponent({
             this.logout();
             return
           }
-          if (error.response.status >= 402 && error.response.status <= 500) {
+          if (error.response.status >= 400 && error.response.status <= 500) {
             return error.response.data;
           }
 
@@ -1654,7 +1654,7 @@ export default defineComponent({
             this.logout();
             return
           }
-          if (error.response.status >= 402 && error.response.status <= 500) {
+          if (error.response.status >= 400 && error.response.status <= 500) {
             return error.response.data;
           }
 
@@ -1694,7 +1694,7 @@ export default defineComponent({
             this.logout();
             return
           }
-          if (error.response.status >= 402 && error.response.status <= 500) {
+          if (error.response.status >= 400 && error.response.status <= 500) {
             return error.response.data;
           }
 
@@ -1732,7 +1732,7 @@ export default defineComponent({
             this.logout();
             return
           }
-          if (error.response.status >= 402 && error.response.status <= 500) {
+          if (error.response.status >= 400 && error.response.status <= 500) {
             return error.response.data;
           }
 
@@ -1769,7 +1769,7 @@ export default defineComponent({
             this.logout();
             return
           }
-          if (error.response.status >= 402 && error.response.status <= 500) {
+          if (error.response.status >= 400 && error.response.status <= 500) {
             return error.response.data;
           }
 
@@ -1811,7 +1811,7 @@ export default defineComponent({
             this.logout();
             return
           }
-          if (error.response.status >= 402 && error.response.status <= 500) {
+          if (error.response.status >= 400 && error.response.status <= 500) {
             return error.response.data;
           }
 
@@ -1853,7 +1853,7 @@ export default defineComponent({
             this.logout();
             return
           }
-          if (error.response.status >= 402 && error.response.status <= 500) {
+          if (error.response.status >= 400 && error.response.status <= 500) {
             return error.response.data;
           }
 
@@ -1893,7 +1893,7 @@ export default defineComponent({
             this.logout();
             return
           }
-          if (error.response.status >= 402 && error.response.status <= 500) {
+          if (error.response.status >= 400 && error.response.status <= 500) {
             return error.response.data;
           }
 

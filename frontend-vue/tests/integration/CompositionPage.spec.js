@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { mount } from '@vue/test-utils';
 import axios from 'axios';
 import CompositionPage from '@/views/CompositionPage.vue';
-import { makeRouter, blankRoutes, resetStorage, flush } from '../support';
+import { makeRouter, blankRoutes, resetStorage, flush, httpError } from '../support';
 
 vi.mock('axios');
 
@@ -177,5 +177,74 @@ describe('CompositionPage: item tags ed example ADL2 (FerroEHR)', () => {
 
     const call = axios.get.mock.calls.find(([url]) => url.includes('/composition/example'));
     expect(call[1].params.adl).toBe('adl1.4');
+  });
+
+  it('Retrieve Composition su ferroehr offre il menu dei template e passa templateid', async () => {
+    localStorage.setItem('platform', 'ferroehr');
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'Retrieve Composition');
+    // la lista dei template deve arrivare da sola, col cambio metodo
+    expect(wrapper.vm.templateNames).toEqual(['cardio']);
+
+    await paramInput(wrapper, 'EHRid').setValue(EHR_ID);
+    await paramInput(wrapper, 'Composition id/Composition versioned id').setValue(COMP_ID);
+    await paramInput(wrapper, 'Template Name').setValue('cardio');
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    const call = axios.get.mock.calls.find(
+      ([url]) => url === `http://localhost:5000/composition/${COMP_ID}`
+    );
+    expect(call[1].params).toEqual({
+      ehrid: EHR_ID,
+      format: 'FLAT',
+      templateid: 'cardio',
+    });
+  });
+
+  it('Retrieve Composition su ehrbase non chiede il template', async () => {
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'Retrieve Composition');
+    expect(wrapper.vm.currentParams.some((p) => p.label === 'Template Name')).toBe(false);
+
+    await paramInput(wrapper, 'EHRid').setValue(EHR_ID);
+    await paramInput(wrapper, 'Composition id/Composition versioned id').setValue(COMP_ID);
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    const call = axios.get.mock.calls.find(
+      ([url]) => url === `http://localhost:5000/composition/${COMP_ID}`
+    );
+    expect(call[1].params.templateid).toBeUndefined();
+  });
+
+  it('Retrieve Composition: un 400 mostra il motivo, non una schermata vuota', async () => {
+    localStorage.setItem('platform', 'ferroehr');
+    axios.get = vi.fn(async (url) => {
+      if (url.includes(`/composition/${COMP_ID}`)) {
+        throw httpError(400, {
+          composition: {
+            status_code: 400,
+            detail: 'templateid is required for flat compositions on FerroEHR',
+          },
+        });
+      }
+      return responseFor(url);
+    });
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'Retrieve Composition');
+    await paramInput(wrapper, 'EHRid').setValue(EHR_ID);
+    await paramInput(wrapper, 'Composition id/Composition versioned id').setValue(COMP_ID);
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    expect(wrapper.vm.results).toContain('templateid is required for flat compositions');
+    expect(wrapper.find('pre').text()).toContain('templateid is required');
   });
 });

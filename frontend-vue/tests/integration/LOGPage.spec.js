@@ -133,7 +133,7 @@ describe('LOGPage (integration)', () => {
     expect(router.currentRoute.value.path).toBe('/login');
   });
 
-  it('un 400 sul log non finisce nel ramo 402-500 (regressione confronto a catena)', async () => {
+  it('un 400 sul log mostra il detail del backend, non un errore generico', async () => {
     axios.get = vi.fn(async (url) => {
       if (url.endsWith('/log')) throw httpError(400, { detail: 'Bad request' });
       return sidebarResponse(url);
@@ -141,12 +141,9 @@ describe('LOGPage (integration)', () => {
     const { wrapper } = makeWrapper();
     await flush();
 
-    // Status fuori dall'intervallo 402-500 deve cadere nel ramo di fallback,
-    // non assegnare direttamente error.response.data a results.
-    expect(wrapper.vm.results).toEqual({
-      status: 500,
-      message: 'An unexpected error occurred 400',
-    });
+    // Il confronto parte da 400: un 400 deve finire nel ramo che mostra il
+    // payload, non in quello di fallback.
+    expect(wrapper.vm.results).toEqual({ detail: 'Bad request' });
   });
 
   it('un 500 sul log mostra il payload d’errore', async () => {

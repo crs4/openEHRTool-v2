@@ -255,7 +255,15 @@ async def get_composition_ehrbase(
     ehrid: str,
     format: str,
     ehrbase_version: str,
+    templateid: str = "",
 ):
+    """Retrieve one composition.
+
+    ``templateid`` is part of the shared signature: EHRbase names the
+    generation in the ``?format=`` parameter and needs no template to render
+    FLAT/STRUCTURED, so the value is ignored here (FerroEHR requires it in the
+    ``openehr-template-id`` header instead).
+    """
     logger = get_logger(request)
     logger.debug("inside get_composition_ehrbase")
     async with shared_http_client(request) as client:

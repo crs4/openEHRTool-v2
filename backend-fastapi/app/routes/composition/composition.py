@@ -5,6 +5,7 @@ from app.utils import insertlogline
 from app.utils import get_exception_status_code
 from app.utils import select_backend
 from app.utils import is_ferroehr
+from app.backend_redis.myredis import remove_item_from_redis_list
 from fastapi.responses import JSONResponse
 
 from app.backend_ehrbase.composition.composition import (
@@ -429,6 +430,7 @@ async def get_composition(
     compositionid: str,
     ehrid: UUID = Query(None),
     format: str = Query(None),
+    templateid: str = Query(None),
     redis_client: redis.StrictRedis = Depends(get_redis_client),
     session: dict = Depends(get_session_dep),
 ):
@@ -462,6 +464,7 @@ async def get_composition(
             ehrid,
             format,
             ehrbase_version,
+            templateid or "",
         )
         insertlogline(
             redis_client,
@@ -477,6 +480,13 @@ async def get_composition(
                 redis_client,
                 f"Get composition: composition compid={compositionid} ehrid={ehrid} and format={format} could not be retrieved",
             )
+            # A 404 means the sidebar entry is stale (the composition was
+            # removed outside the tool, e.g. the server was reset): dropping it
+            # keeps the sidebar from offering an id that can never be read.
+            if get_exception_status_code(e) == 404 and redis_client:
+                remove_item_from_redis_list(
+                    redis_client, "key_compositions", ehrid, compositionid
+                )
             return JSONResponse(
                 content={"composition": e.__dict__}, status_code=get_exception_status_code(e)
             )
@@ -640,6 +650,16 @@ async def delete_composition(
             redis_client,
             f"Delete composition: composition compvid={compositionvid} ehrid={ehrid} deleted successfully",
         )
+        # The sidebar list is a Redis cache: without this the deleted
+        # composition keeps being offered (and then 404s on retrieval).
+        if redis_client:
+            removed = remove_item_from_redis_list(
+                redis_client, "key_compositions", ehrid, compositionvid
+            )
+            if removed:
+                logger.debug(
+                    f"Removed composition {compositionvid} from ehr {ehrid} from Redis"
+                )
         return JSONResponse(
             content={"composition": response["composition"]}, status_code=200
         )
