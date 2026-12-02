@@ -242,9 +242,14 @@
 
                 <div v-else-if="filteredMethods[selectedMethod].label === 'Run Cohort Query'" class="form-group">
                   <div class="form-textarea">
-                    <label for="cohort">Cohort Definition JSON:</label>
-                    <textarea id="cohort" v-model="cohortbody" rows="6" cols="80" class="big-textarea"
-                      style="font-size: 18px;" placeholder='{"q": "SELECT c FROM EHR e CONTAINS COMPOSITION c"}'></textarea>
+                    <label for="cohort">Cohort Query JSON:</label>
+                    <textarea id="cohort" v-model="cohortbody" rows="8" cols="80" class="big-textarea"
+                      style="font-size: 18px;"
+                      placeholder='{"q": "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c", "cohort": [{"name": "city", "value": "Groningen"}], "purpose": "secondary-use", "fetch": 100}'></textarea>
+                    <p class="form-hint">FerroEHR runs the AQL in <b>q</b> over a cohort only: name the cohort with
+                      <b>cohort</b> predicates (city, postcode_area, sex, age_band, organisation) or with <b>subjects</b>
+                      by identifier. The server keeps this surface closed until it binds predicates or allows subjects,
+                      and then reports why a request was refused.</p>
                   </div>
 
                   <div class="action-group">
@@ -430,6 +435,12 @@ export default defineComponent({
       aqltextarea2: false,
       cohorttextarea: false,
       cohortbody: '',
+      // FerroEHR's cohort request is the AQL body plus the cohort itself;
+      // starting from this shape is what makes the two parts visible.
+      cohortExample: '{"q": "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c",\n'
+        + ' "cohort": [{"name": "city", "value": "Groningen"}],\n'
+        + ' "purpose": "secondary-use",\n'
+        + ' "fetch": 100}',
       aql: '',
       queries: [],
       resultsName: 'results.json',
@@ -688,7 +699,7 @@ export default defineComponent({
         this.aqltextarea = false;
         this.aqltextarea2 = false;
         this.cohorttextarea = true;
-        this.cohortbody = '';
+        this.cohortbody = this.cohortExample;
       } else {
         this.aqltextarea = false;
         this.aqltextarea2 = false;
@@ -976,7 +987,16 @@ export default defineComponent({
       {
         this.resultsOK = false;
         if (!this.cohortbody) {
-          this.results = 'A Cohort Definition JSON is required';
+          this.results = 'A Cohort Query JSON is required';
+          return;
+        }
+        // Checked here so a typo in the body is reported as the typo it is,
+        // not as an answer from the server about a request it never saw.
+        try {
+          JSON.parse(this.cohortbody);
+        }
+        catch (parseError) {
+          this.results = `Cohort Query JSON is not valid JSON: ${parseError.message}`;
           return;
         }
         try {
@@ -1285,6 +1305,34 @@ export default defineComponent({
       URL.revokeObjectURL(url);
       // const blob = new Blob([content], { type: format === 'json' ? "application/json" : "application/xml" });
     },
+
+    // A refused request carries its reason in the body: our own validation
+    // message, or the server's problem document (why FerroEHR rejected the
+    // AQL, why its cohort surface is closed). Both say more than the status
+    // line axios writes, and far more than an empty results panel.
+    // Returns null when the session is gone and the user has been logged out.
+    requestError(error, key = 'query') {
+      if (!error?.response?.status) {
+        return {
+          status: 500,
+          message: `An unexpected error occurred ${error?.message ?? error}`,
+        };
+      }
+      if (error.response.status === 401) {
+        console.error("Unauthorized access. Please login again.");
+        this.logout();
+        return null;
+      }
+      const payload = error.response.data || {};
+      const detail = payload[key]?.detail ?? payload.detail ?? payload;
+      return {
+        status: error.response.status,
+        message: `${error.response.status}: ${
+          typeof detail === "string" ? detail : JSON.stringify(detail)
+        }`,
+      };
+    },
+
     async getqueryversions(queryname) {
       try {
         console.log('getqueryversions called');
@@ -1307,7 +1355,9 @@ export default defineComponent({
 
       } catch (error) {
         console.error("Error in getqueryversions:", error);
-      throw error;
+        const mapped = this.requestError(error);
+        if (!mapped) return;
+        throw mapped;
       }
       finally {
         this.isLoading = false;
@@ -1336,7 +1386,9 @@ export default defineComponent({
 
       } catch (error) {
         console.error("Error in getquerybynameandversion:", error);
-      throw error;
+        const mapped = this.requestError(error);
+        if (!mapped) return;
+        throw mapped;
       }
       finally {
         this.isLoading = false;
@@ -1411,10 +1463,9 @@ export default defineComponent({
       }
       catch (error) {
         console.error("Error in putquery:", error);
-        if (error?.response?.status) {
-          throw error;
-        }
-        throw error;
+        const mapped = this.requestError(error);
+        if (!mapped) return;
+        throw mapped;
       } finally {
         this.isLoading = false;
       }
@@ -1472,10 +1523,9 @@ export default defineComponent({
       }
       catch (error) {
         console.error("Error in runstoredquery:", error);
-        if (error?.response?.status) {
-          throw error;
-        }
-        throw error;
+        const mapped = this.requestError(error);
+        if (!mapped) return;
+        throw mapped;
       } finally {
         this.isLoading = false;
       }
@@ -1531,10 +1581,9 @@ export default defineComponent({
       }
       catch (error) {
         console.error("Error in runquery:", error);
-        if (error?.response?.status) {
-          throw error;
-        }
-        throw error;
+        const mapped = this.requestError(error);
+        if (!mapped) return;
+        throw mapped;
       } finally {
         this.isLoading = false;
       }
@@ -1555,7 +1604,9 @@ export default defineComponent({
       }
       catch (error) {
         console.error("Error in runcohortquery:", error);
-        throw error;
+        const mapped = this.requestError(error);
+        if (!mapped) return;
+        throw mapped;
       } finally {
         this.isLoading = false;
       }
@@ -1902,6 +1953,12 @@ h1 {
 .form-textarea2 {
   margin-top: 10px;
   margin-bottom: 20px;
+}
+
+.form-hint {
+  margin-top: 6px;
+  font-size: 13px;
+  opacity: 0.8;
 }
 
 /* 

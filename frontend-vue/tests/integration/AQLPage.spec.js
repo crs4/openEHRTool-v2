@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { mount } from '@vue/test-utils';
 import axios from 'axios';
 import AQLPage from '@/views/AQLPage.vue';
-import { makeRouter, blankRoutes, resetStorage, flush } from '../support';
+import { makeRouter, blankRoutes, resetStorage, flush, httpError } from '../support';
 
 vi.mock('axios');
 
@@ -249,8 +249,61 @@ describe('AQLPage: query memorizzate (integrazione)', () => {
     expect(data).toEqual({ cohort: '{"q": "SELECT c FROM EHR e"}' });
   });
 
+  it('Run Cohort Query precompila il body con il cohort, non solo la AQL', async () => {
+    localStorage.setItem('platform', 'ferroehr');
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'Run Cohort Query');
+    await flush();
+
+    // A plain AQL body is what the "Run Query" method is for: the cohort
+    // request only makes sense with the cohort it is scoped to.
+    const body = JSON.parse(wrapper.get('#cohort').element.value);
+    expect(body.q).toContain('SELECT');
+    expect(body.cohort).toEqual([{ name: 'city', value: 'Groningen' }]);
+  });
+
   it('Run Cohort Query senza body mostra un errore e non chiama il backend', async () => {
     localStorage.setItem('platform', 'ferroehr');
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'Run Cohort Query');
+    await wrapper.setData({ cohortbody: '' });
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    const called = axios.post.mock.calls.some(([url]) => url.includes('/query/cohort'));
+    expect(called).toBe(false);
+    expect(wrapper.text()).toContain('A Cohort Query JSON is required');
+  });
+
+  it('Run Cohort Query con JSON malformato lo dice senza chiamare il backend', async () => {
+    localStorage.setItem('platform', 'ferroehr');
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'Run Cohort Query');
+    await wrapper.setData({ cohortbody: '{"q": "SELECT c FROM EHR e"' });
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    const called = axios.post.mock.calls.some(([url]) => url.includes('/query/cohort'));
+    expect(called).toBe(false);
+    expect(wrapper.text()).toContain('is not valid JSON');
+  });
+
+  it('Run Cohort Query: il 404 di FerroEHR arriva nel pannello dei risultati', async () => {
+    localStorage.setItem('platform', 'ferroehr');
+    axios.post = vi.fn(async () => {
+      throw httpError(404, {
+        query: {
+          status_code: 404,
+          detail: 'HTTP Error: cohort queries are not configured on this server',
+        },
+      });
+    });
     const { wrapper } = makeWrapper();
     await flush();
 
@@ -258,8 +311,29 @@ describe('AQLPage: query memorizzate (integrazione)', () => {
     await buttonByText(wrapper, 'Submit').trigger('click');
     await flush();
 
-    const called = axios.post.mock.calls.some(([url]) => url.includes('/query/cohort'));
-    expect(called).toBe(false);
-    expect(wrapper.text()).toContain('A Cohort Definition JSON is required');
+    expect(wrapper.text()).toContain('cohort queries are not configured on this server');
+    expect(wrapper.text()).not.toContain('Request failed with status code');
+  });
+
+  it('Run Query: il motivo del 400 di FerroEHR arriva nel pannello dei risultati', async () => {
+    localStorage.setItem('platform', 'ferroehr');
+    axios.get = vi.fn(async (url) => {
+      if (url.includes('/query/run')) {
+        throw httpError(400, {
+          query: { status_code: 400, detail: 'HTTP Error: unknown containment: COMPOSITION' },
+        });
+      }
+      return responseFor(url);
+    });
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'Run Query');
+    await wrapper.setData({ aql: 'SELECT c FROM EHR e CONTAINS COMPOSITION c' });
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    expect(wrapper.text()).toContain('unknown containment: COMPOSITION');
+    expect(wrapper.text()).not.toContain('Request failed with status code');
   });
 });
