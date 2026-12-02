@@ -140,7 +140,12 @@ async def put_admin_template(
     try:
         if is_ferroehr(session):
             response = await put_template_admin_ferroehr(
-                request, auth, session["url_base_management"], templateid, template
+                request,
+                auth,
+                session["url_base"],
+                session["url_base_management"],
+                templateid,
+                template,
             )
         else:
             url_base_admin = session["url_base_admin"]
@@ -152,6 +157,9 @@ async def put_admin_template(
             f"Put admin template: template {templateid} updated successfully",
         )
         templatetext = {"template_id": templateid, "status": response["status"]}
+        if response.get("note"):
+            # FerroEHR replaces a template by delete + upload: worth showing
+            templatetext["note"] = response["note"]
         return JSONResponse(content={"template": templatetext}, status_code=200)
     except Exception as e:
         logger.error(f"An exception occurred during put_admin_template: {e}")

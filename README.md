@@ -256,6 +256,17 @@ A few notes:
   with `templateid is required for flat compositions on FerroEHR`; *JSON* and
   *XML* need no template. EHRbase names the generation in `?format=` and ignores
   the template.
+- **Update Template** on FerroEHR replaces the template, it does not edit it in
+  place: the server serves no update route (a `PUT` on the template answers 405
+  and re-uploading the same id answers 409 *already exists*), so the tool reads
+  the OPT it holds, removes it with
+  `DELETE /rest/extensions/v1/admin/template/{id}` and uploads the new source.
+  A file the server rejects puts the previous version back, so a bad upload
+  cannot lose the template. The replace is refused with 409 while committed
+  compositions still reference it (`template 'x' is still referenced by N
+  committed version(s)`): delete those compositions first. It also needs the
+  FerroEHR admin API switched on (`FERROEHR__API__ADMIN=true`), otherwise the
+  delete answers 405.
 - The sidebar lists come from a Redis cache (`key_ehrs`, `key_templates`,
   `key_compositions`, `key_queries`) that the tool keeps in step as it inserts
   and deletes. Artefacts removed **outside** the tool (or by resetting the EHR

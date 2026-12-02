@@ -532,12 +532,112 @@ async def test_delete_directory_admin_non_supportato(fake_request):
     assert exc.value.status_code == 400
 
 
-async def test_put_template_admin_non_supportato(fake_request):
+# ---------------------------------------------------------------------------
+# sostituzione di un template: FerroEHR non ha una PUT, solo delete + upload
+# ---------------------------------------------------------------------------
+async def test_put_template_admin_sostituisce_con_delete_piu_upload(
+    fake_request, monkeypatch
+):
+    """Il template in vigore viene rimosso dall'admin API e ricaricato."""
+    http = install_http(monkeypatch, admin_template)
+    http.add("get", text_response(200, "<template>vecchio</template>"))
+    http.add("delete", json_response(204))
+    http.add("post", text_response(201, ""))
+
+    myresp = await admin_template.put_template_admin_ferroehr(
+        fake_request,
+        AUTH,
+        URL_BASE,
+        URL_BASE_EXT + "admin/",
+        "tpl1",
+        "<template>nuovo</template>",
+    )
+
+    assert myresp["status"] == "success"
+    assert [call["method"] for call in http.calls] == ["get", "delete", "post"]
+    assert http.calls[0]["url"] == f"{URL_BASE}definition/template/adl1.4/tpl1"
+    assert http.calls[0]["headers"]["Accept"] == "application/xml"
+    assert http.calls[1]["url"] == f"{URL_BASE_EXT}admin/template/tpl1"
+    assert http.calls[2]["url"] == f"{URL_BASE}definition/template/adl1.4"
+    assert http.calls[2]["data"] == "<template>nuovo</template>"
+    assert "immutable" in myresp["note"]
+
+
+async def test_put_template_admin_409_non_cancella_niente(fake_request, monkeypatch):
+    """Con composizioni ancora legate al template la delete è 409 e nulla viene rimosso."""
+    http = install_http(monkeypatch, admin_template)
+    http.add("get", text_response(200, "<template>vecchio</template>"))
+    http.fail("delete", 409, "HTTP Error: a committed version still references it")
+
     with pytest.raises(HTTPException) as exc:
         await admin_template.put_template_admin_ferroehr(
-            fake_request, AUTH, "", "t1", "<opt/>"
+            fake_request,
+            AUTH,
+            URL_BASE,
+            URL_BASE_EXT + "admin/",
+            "tpl1",
+            "<template>nuovo</template>",
         )
+
+    assert exc.value.status_code == 409
+    assert "a committed version still references it" in exc.value.detail
+    assert "compositions committed against 'tpl1'" in exc.value.detail
+    assert [call["method"] for call in http.calls] == ["get", "delete"]
+
+
+async def test_put_template_admin_ripristina_la_versione_precedente_se_il_nuovo_viene_rifiutato(
+    fake_request, monkeypatch
+):
+    """La delete è irreversibile: un upload rifiutato deve rimettere la sorgente vecchia."""
+    http = install_http(monkeypatch, admin_template)
+    http.add("get", text_response(200, "<template>vecchio</template>"))
+    http.add("delete", json_response(204))
+    http.fail("post", 400, "HTTP Error: invalid template: no archetype found")
+    http.add("post", text_response(201, ""))
+
+    with pytest.raises(HTTPException) as exc:
+        await admin_template.put_template_admin_ferroehr(
+            fake_request,
+            AUTH,
+            URL_BASE,
+            URL_BASE_EXT + "admin/",
+            "tpl1",
+            "<template>nuovo</template>",
+        )
+
     assert exc.value.status_code == 400
+    assert "The new template was rejected" in exc.value.detail
+    assert "left on its previous version" in exc.value.detail
+    assert http.calls[-1]["data"] == "<template>vecchio</template>"
+
+
+async def test_put_template_admin_404_se_il_template_non_esiste(fake_request, monkeypatch):
+    http = install_http(monkeypatch, admin_template)
+    http.fail("get", 404, "HTTP Error: template tpl1")
+
+    with pytest.raises(HTTPException) as exc:
+        await admin_template.put_template_admin_ferroehr(
+            fake_request, AUTH, URL_BASE, URL_BASE_EXT + "admin/", "tpl1", "<opt/>"
+        )
+
+    assert exc.value.status_code == 404
+    assert "upload it instead of updating it" in exc.value.detail
+    assert [call["method"] for call in http.calls] == ["get"]
+
+
+async def test_put_template_admin_405_con_admin_api_spenta(fake_request, monkeypatch):
+    """FerroEHR risponde 405 a ogni rotta admin quando api.admin è false."""
+    http = install_http(monkeypatch, admin_template)
+    http.add("get", text_response(200, "<template>vecchio</template>"))
+    http.fail("delete", 405, "HTTP Error: the request method is not allowed on this resource")
+
+    with pytest.raises(HTTPException) as exc:
+        await admin_template.put_template_admin_ferroehr(
+            fake_request, AUTH, URL_BASE, URL_BASE_EXT + "admin/", "tpl1", "<opt/>"
+        )
+
+    assert exc.value.status_code == 405
+    assert "FERROEHR__API__ADMIN" in exc.value.detail
 
 
 async def test_delete_templates_admin_non_supportato(fake_request):

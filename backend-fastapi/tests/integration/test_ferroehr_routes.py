@@ -344,6 +344,84 @@ def test_admin_delete_directory_ferroehr_restituisce_400(
     assert response.status_code == 400
 
 
+ADMIN_TEMPLATE_XML = (
+    '<template xmlns="http://schemas.openehr.org/v1">'
+    "<template_id><value>tpl1</value></template_id>"
+    "</template>"
+)
+
+
+def test_admin_put_template_ferroehr_passa_entrambe_le_basi(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    # la sostituzione di un template su FerroEHR è delete (extensions admin) +
+    # upload (openehr/v1): la route deve passare entrambe le basi della sessione
+    calls: list[tuple[str, str, str]] = []
+
+    async def fake(request, auth, url_base, url_base_management, templateid, template):
+        calls.append((url_base, url_base_management, templateid))
+        return {
+            "status_code": 201,
+            "status": "success",
+            "note": "FerroEHR templates are immutable",
+        }
+
+    assert_ehrbase_never_called(monkeypatch, admin_route, ["put_template_admin_ehrbase"])
+    monkeypatch.setattr(admin_route, "put_template_admin_ferroehr", fake)
+
+    response = client.put(
+        "/admin/template",
+        json={"template": ADMIN_TEMPLATE_XML},
+        headers=ferroehr_auth_headers,
+    )
+
+    assert response.status_code == 200
+    assert calls == [
+        (
+            "http://ferroehr.test/rest/openehr/v1/",
+            "http://ferroehr.test/rest/extensions/v1/admin/",
+            "tpl1",
+        )
+    ]
+    assert response.json()["template"] == {
+        "template_id": "tpl1",
+        "status": "success",
+        "note": "FerroEHR templates are immutable",
+    }
+
+
+def test_admin_put_template_ferroehr_409_arriva_al_pannello(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    # il 409 di FerroEHR (composizioni ancora legate al template) non deve
+    # diventare un 500 generico: è l'unico modo per capire cosa cancellare
+    assert_ehrbase_never_called(monkeypatch, admin_route, ["put_template_admin_ehrbase"])
+    install(
+        monkeypatch,
+        admin_route,
+        "put_template_admin_ferroehr",
+        error=HTTPException(
+            status_code=409,
+            detail=(
+                "HTTP Error: a committed version still references it - "
+                "compositions committed against 'tpl1' still reference it"
+            ),
+        ),
+    )
+
+    response = client.put(
+        "/admin/template",
+        json={"template": ADMIN_TEMPLATE_XML},
+        headers=ferroehr_auth_headers,
+    )
+
+    assert response.status_code == 409
+    assert (
+        "compositions committed against 'tpl1'"
+        in response.json()["template"]["detail"]
+    )
+
+
 # ---------------------------------------------------------------------------
 # demographic: dominio FerroEHR-only, su ehrbase deve dare 400
 # ---------------------------------------------------------------------------

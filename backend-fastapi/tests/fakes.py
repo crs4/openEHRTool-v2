@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import httpx
+from fastapi import HTTPException
 
 
 class FakeRedis:
@@ -124,9 +125,21 @@ class FakeHTTP:
     def __init__(self) -> None:
         self.calls: list[dict] = []
         self.queues = {"get": [], "post": [], "put": [], "delete": []}
+        self.failures = {"get": [], "post": [], "put": [], "delete": []}
 
     def add(self, method: str, response: httpx.Response) -> "FakeHTTP":
         self.queues[method].append(response)
+        return self
+
+    def fail(self, method: str, status_code: int, detail: str) -> "FakeHTTP":
+        """La prossima chiamata di ``method`` solleva come fa l'helper vero.
+
+        Gli helper ``fetch_*`` convertono ogni 4xx del server in una
+        ``HTTPException`` che porta il detail del server: un test che vuole
+        verificare la gestione dell'errore ha bisogno di questo comportamento,
+        non della risposta cruda (che il codice reale non vede mai).
+        """
+        self.failures[method].append((status_code, detail))
         return self
 
     async def _call(self, method, client, url, headers, data=None, params=None, timeout=None):
@@ -139,6 +152,9 @@ class FakeHTTP:
                 "params": params,
             }
         )
+        if self.failures[method]:
+            status_code, detail = self.failures[method].pop(0)
+            raise HTTPException(status_code=status_code, detail=detail)
         if not self.queues[method]:
             raise AssertionError(f"chiamata {method} non prevista: {url}")
         return self.queues[method].pop(0)
