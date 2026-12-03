@@ -3,3 +3,6 @@
 .coverage
 .coverage.*
 htmlcov/
+
+# Form salvati dallo strumento a runtime (uno per template)
+forms/

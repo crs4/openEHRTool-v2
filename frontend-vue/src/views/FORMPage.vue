@@ -18,10 +18,6 @@
         </div>
         <div class="radio-group">
           <label>
-            <input type="radio" v-model="methodType" value="Get" />
-            Get
-          </label>
-          <label>
             <input type="radio" v-model="methodType" value="Post" />
             Post
           </label>
@@ -30,57 +26,34 @@
             Put
           </label>
           <label>
+            <input type="radio" v-model="methodType" value="Run" />
+            Run
+          </label>
+          <label>
             <input type="radio" v-model="methodType" value="Del" />
             Del
           </label>
         </div>
       </div>
-      <div class="radio-group-container">
-        <div class="radio-group">
-          <label>
-            <input type="radio" v-model="onwhat" value="All" />
-            All
-          </label>
-        </div>
-        <div class="radio-group">
-          <label>
-            <input type="radio" v-model="onwhat" value="ehr" />
-            EHR
-          </label>
-          <label>
-            <input type="radio" v-model="onwhat" value="ehrstatus" />
-            EHRStatus
-          </label>
-          <label>
-            <input type="radio" v-model="onwhat" value="folder" />
-            Directory
-          </label>
-        </div>
-      </div>
-
 
       <div v-for="(method, index) in filteredMethods" :key="index" class="method-item" :style="getMethodStyle(index)">
         <button @click="selectMethod(index)">{{ method.label }}</button>
       </div>
-
-      <!-- class="method-item" :style="getMethodStyle(index)">
-          <button @click="selectMethod(index)" :class="{ selected: selectedMethodIndex === index }" >{{ method.label }}</button>
-        </div> -->
-
-
-      <!-- </div> -->
     </div>
 
-
     <div class="main-content">
-      <!-- Your main content goes here -->
-
-      <!-- Method Actions Section -->
-      <div v-if="selectedMethod !== null" class="actions">
+      <!-- A form is generated from the template's WebTemplate and posted in the
+           flat representation: the EHRbase backend of the tool does not serve
+           that combination yet, so the page says so instead of offering
+           methods that would only answer 400. -->
+      <div v-if="!isFerroEHR" class="no-method">
+        <p>FORMS ARE ONLY AVAILABLE ON A FERROEHR SESSION</p>
+        <p class="no-method-note">Log in with platform FerroEHR to create, update and run forms.</p>
+      </div>
+      <div v-else-if="selectedMethod !== null" class="actions">
         <div class="method-title">
           <h2>{{ filteredMethods[selectedMethod].label }}</h2>
         </div>
-
 
         <!-- Parameter Form Zone -->
         <div class="input-section">
@@ -89,36 +62,94 @@
           </div>
           <div class="parameter-container">
             <div class="parameter-form">
-              <form @submit.prevent="submitForm">
+              <div class="form-group" v-if="mode === 'create'">
+                <label>Template:</label>
+                <select v-model="selectedTemplate">
+                  <option value="">-</option>
+                  <option v-for="template in templates" :key="template" :value="template">{{ template }}</option>
+                </select>
+                <button @click="generateForm" :disabled="!selectedTemplate || isLoading">Generate form</button>
+              </div>
 
-                <div v-for="(param, index) in currentParams" :key="index" class="form-group">
-                  <label>{{ param.label }}:</label>
-                  <input v-model="param.value" :type="param.type" :placeholder="param.placeholder" />
-                </div>
+              <div class="form-group" v-else-if="mode === 'update'">
+                <label>Saved form:</label>
+                <select v-model="selectedForm">
+                  <option value="">-</option>
+                  <option v-for="saved in savedForms" :key="saved.template_id" :value="saved.template_id">
+                    {{ saved.template_id }}
+                  </option>
+                </select>
+                <button @click="regenerateForm" :disabled="!selectedForm || isLoading">Regenerate form</button>
+              </div>
 
-                <div v-for="(radioparam, radioIndex) in currentRadioParams" :key="radioIndex" class="form-check-group">
-                  <label>{{ radioparam.label }}:</label>
-                  <div v-for="(option, optionIndex) in radioparam.options" :key="optionIndex" class="form-check">
-                    <input :id="`param-${radioIndex}-option-${optionIndex}`" type="radio" :name="`param-${radioIndex}`"
-                      :value="option" v-model="radioparam.selected" class="form-check-input" />
-                    <label :for="`param-${radioIndex}-option-${optionIndex}`" class="form-check-label">{{ option
-                      }}</label>
-                  </div>
-                </div>
+              <div class="form-group" v-else-if="mode === 'run'">
+                <label>Saved form:</label>
+                <select v-model="selectedForm">
+                  <option value="">-</option>
+                  <option v-for="saved in savedForms" :key="saved.template_id" :value="saved.template_id">
+                    {{ saved.template_id }}
+                  </option>
+                </select>
+                <button @click="loadForm" :disabled="!selectedForm || isLoading">Load form</button>
+              </div>
 
-                <div v-if="currentFile" class="file-input">
-                  <label>{{ labelFile }}</label>
-                  <input type="file" ref="fileInput" @change="handleFileUpload" />
-                </div>
+              <div class="form-group" v-else-if="mode === 'delete'">
+                <label>Saved form:</label>
+                <select v-model="selectedForm">
+                  <option value="">-</option>
+                  <option v-for="saved in savedForms" :key="saved.template_id" :value="saved.template_id">
+                    {{ saved.template_id }}
+                  </option>
+                </select>
+                <button @click="deleteForm" :disabled="!selectedForm || isLoading">Delete form</button>
+              </div>
 
-                <div class="action-group">
-                  <div v-for="(action, index) in methodActions" :key="index" class="action-button">
-                    <!-- <button type="submit">{{ action.label }}</button> -->
-                    <button @click="executeAction(action.action)">{{ action.label }}</button>
-                  </div>
-                </div>
-              </form>
+              <div class="form-group" v-if="form">
+                <label>EHRid:</label>
+                <input v-model="ehrid" placeholder="01a237f2-c14f-75a3-b0ee-927a2bca995a" />
+              </div>
+
+              <p class="form-note" v-if="form">
+                One form per template: {{ form.template_id }}.json holds this field tree and its values
+                under <code>forms/</code>.
+              </p>
             </div>
+          </div>
+        </div>
+
+        <!-- The generated form: one field per template element, with a "+" for
+             every repeatable element or group, and the flat composition the
+             fields currently describe. -->
+        <div class="form-editor" v-if="form">
+          <div class="form-editor-header">
+            <h3>
+              {{ form.template_id }}
+              <span class="form-version">template version {{ form.template_version || 'unknown' }}</span>
+            </h3>
+            <div class="action-group">
+              <div class="action-button">
+                <button @click="saveForm" :disabled="isLoading">save form</button>
+              </div>
+              <div class="action-button">
+                <button @click="insertComposition" :disabled="isLoading">insert composition</button>
+              </div>
+            </div>
+          </div>
+
+          <p class="form-warning" v-if="missing.length">
+            Required elements still empty: {{ missing.join(', ') }}
+          </p>
+          <p class="form-warning" v-if="conflicts.length">
+            A code and its free text &quot;other&quot; cannot be sent together:
+            {{ conflicts.join(', ') }}
+          </p>
+
+          <FormNode :node="form.root" :path="form.root.path" :parent-path="null" :values="values"
+            :counts="counts" />
+
+          <div class="form-payload">
+            <h4>Flat composition</h4>
+            <pre>{{ payloadText }}</pre>
           </div>
         </div>
 
@@ -138,21 +169,13 @@
             <div v-if="isLoading" class="flex justify-center items-center ehr-spinner">
               <Circle4Spinner :size="'50px'" :background="'#48f791'"></Circle4Spinner>
             </div>
-
-
           </div>
         </div>
       </div>
       <div v-else class="no-method">
-        <!-- <svg width="40" height="40" viewBox="0 0 50 50" xmlns="http://www.w3.org/2000/svg" transform="translate(0, 5)">
-          <path d="M40 25H10m0 0l7-7m-7 7l7 7" stroke="black" stroke-width="3" fill="none" /> -->
-        <!-- </svg> -->
-        <!-- <p>Please select a method from the left methods menu.</p> -->
-        <p>CURRENTLY NO METHODS AVAILABLE</p>
-
+        <p>Please select a method from the left methods menu.</p>
       </div>
     </div>
-
 
     <EHRInfoModal v-if="isEHRInfoVisible" :isVisible="isEHRInfoVisible" :ehrData="ehrData"
       @close-ehr-modal="closeEHRInfo" :isLoading="isLoadingEHR" />
@@ -166,7 +189,6 @@
   </div>
 </template>
 
-
 <script>
 import Sidebar from '@/components/LeftSidebar.vue';
 import UserInfoModal from '@/components/UserInfoModal.vue';
@@ -175,16 +197,16 @@ import EHRInfoModal from '@/components/EHRInfoModal.vue';
 import TemplateInfoModal from '@/components/TemplateInfoModal.vue';
 import CompositionInfoModal from '@/components/CompositionInfoModal.vue';
 import AQLInfoModal from '@/components/AQLInfoModal.vue';
+import FormNode from '@/components/FormNode.vue';
 import { defineComponent } from "vue";
-import axios from 'axios';  // Import axios for making HTTP requests
+import axios from 'axios';
 import Circle4Spinner from '@/components/ui/Circle4Spinner.vue';
 import { BACKEND_HOST } from '@/config';
-import { clearAuth } from '@/auth';
-
-
+import { clearAuth, getPlatform, authHeaders } from '@/auth';
+import { buildFlatPayload, missingRequired, conflictingFields } from '@/formspec';
 
 export default defineComponent({
-  name: 'EHRPage',
+  name: 'FORMPage',
   components: {
     Sidebar,
     UserInfoModal,
@@ -193,15 +215,14 @@ export default defineComponent({
     TemplateInfoModal,
     CompositionInfoModal,
     AQLInfoModal,
+    FormNode,
     Circle4Spinner,
   },
   data() {
     return {
-      resultsName: 'results.json',
-      methodType: "Get",
-      onwhat: "ehr",
+      resultsName: 'form.json',
+      methodType: "All",
       resultsOK: false,
-      resultsFile: {},
       isLoading: false,
       isUserInfoVisible: false,
       user: {
@@ -219,759 +240,329 @@ export default defineComponent({
       //for aql info modal
       isAQLInfoVisible: false,
       aqlData: [],
-      selectedMethod: null,
-      methodActions: [],
-      currentMethods: [],
-      currentParams: [],
-      currentRadioParams: [],
-      currentFile: false,
-      labelFile: null,
-      results: null,
       isLoadingEHR: false,
       isLoadingTemplate: false,
       isLoadingComposition: false,
       isLoadingAQL: false,
+      selectedMethod: null,
+      currentMethods: [],
+      results: null,
+      // the form being edited: the field tree from the backend, the values
+      // typed into it, and how many occurrences each repeatable node has
+      mode: null,
+      templates: [],
+      savedForms: [],
+      selectedTemplate: '',
+      selectedForm: '',
+      form: null,
+      values: {},
+      counts: {},
       ehrid: '',
-      subjectid: '',
-      subjectnamespace: '',
-      selectedFile: null,
-      path: '',
-      selectedMethodIndex: null,
     };
   },
   computed: {
+    isFerroEHR() {
+      return getPlatform() === 'ferroehr';
+    },
     filteredMethods() {
       if (this.methodType === 'All') {
-        if (this.onwhat === 'All') {
-          return this.currentMethods;
-        }
-        else {
-          return this.currentMethods.filter(method => method.what.includes(this.onwhat));
-        }
-      } else {
-        if (this.onwhat === 'All') {
-          return this.currentMethods.filter(method => method.type.includes(this.methodType));
-        }
-        else {
-          return this.currentMethods.filter(method => method.type.includes(this.methodType) && method.what.includes(this.onwhat));
-        }
+        return this.currentMethods;
       }
+      return this.currentMethods.filter(method => method.type.includes(this.methodType));
+    },
+    // The composition the fields currently describe, in the flat format the
+    // server is posted: the preview and the POST body are the same object.
+    flatPayload() {
+      if (!this.form) {
+        return {};
+      }
+      return buildFlatPayload(this.form.root, this.values, this.counts);
+    },
+    payloadText() {
+      return JSON.stringify(this.flatPayload, null, 2);
+    },
+    missing() {
+      if (!this.form) {
+        return [];
+      }
+      return missingRequired(this.form.root, this.values, this.counts);
+    },
+    conflicts() {
+      if (!this.form) {
+        return [];
+      }
+      return conflictingFields(this.form.root, this.values, this.counts);
     },
   },
+  provide() {
+    // The values and the occurrence counters the form nodes write into. They
+    // are provided once, when the page is created, so the page only ever
+    // changes their contents and never replaces them: that is what keeps the
+    // fields, the payload preview and the posted composition the same object.
+    return { formValues: this.values, formCounts: this.counts };
+  },
   mounted() {
-    // Fetch data when the component is first mounted
-    this.fetchEHRdata();
+    this.fetchEHRdata().catch(() => {});
     this.fetchTemplateData().catch(() => {});
-    this.fetchCompositionData();
-    this.fetchAQLData();
-    this.currentMethods = this.getMethodsForEHR();
+    this.fetchCompositionData().catch(() => {});
+    this.fetchAQLData().catch(() => {});
+    this.currentMethods = this.getMethodsForForm();
   },
   watch: {
     methodType() {
-      this.selectedMethodIndex = null;
       this.selectedMethod = null;
     },
-    onwhat() {
-      this.selectedMethod = null;
-    }
-
   },
   methods: {
     getMethodStyle(index) {
       return index === this.selectedMethod
         ? { backgroundColor: '#bad489', color: 'white' } : {};
     },
-    getIndexByTypeWhat(arr, targetIndex, type, what) {
-      let count = -1;
-      for (let i = 0; i < arr.length; i++) {
-        const method = arr[i];
-        const typeMatch = type === 'All' || method.type.includes(type);
-        const whatMatch = what === 'All' || method.what.includes(what);
-
-        if (typeMatch && whatMatch) {
-          count++;
-          if (count === targetIndex) {
-            return i;
-          }
-        }
-      }
-      return -1; // Should not be reached if targetIndex is valid
-    },
-
-    getNeedFile(index) {
-      const needFile = [
-        // { file: false, label: '' },
-        // { file: false, label: '' },
-        // { file: false, label: '' },
-        // { file: false, label: '' },
-        // { file: true, label: 'Choose EHRStatus File' },
-        // { file: true, label: 'Choose EHRStatus File' },
-        // { file: false, label: '' },
-        // { file: false, label: '' },
-        // { file: false, label: '' },
-        // { file: false, label: '' },
-        // { file: false, label: '' },
-        // { file: false, label: '' },
-        // { file: true, label: 'Choose Directory/Folder File' },
-        // { file: true, label: 'Choose Directory/Folder File' },
-        // { file: false, label: '' },
-        // { file: false, label: '' }
+    getMethodsForForm() {
+      // Create generates the field tree from the template, Update regenerates
+      // a saved form and keeps the values that still exist, Run loads a saved
+      // form to fill and post. The user picks which one: the tool never
+      // decides on its own whether a form is created or replaced.
+      return [
+        { label: 'Create Form', type: ['Post'], what: ['form'] },
+        { label: 'Update Form', type: ['Put'], what: ['form'] },
+        { label: 'Run Form', type: ['Run'], what: ['form'] },
+        { label: 'Delete Form', type: ['Del'], what: ['form'] },
       ];
-      return needFile[index] || { file: false, label: '' };
     },
     selectMethod(index) {
       this.resultsOK = false;
-      this.resultsName = 'results.json';
-      this.currentMethods = this.getMethodsForEHR();
-      const index2 = this.getIndexByTypeWhat(this.currentMethods, index, this.methodType, this.onwhat)
-      console.log("index", index)
-      console.log("index2", index2)
+      this.resultsName = 'form.json';
       this.selectedMethod = index;
-      this.selectedMethodIndex = index;
-      this.methodActions = this.getActionsForMethod(index2);
-      this.currentParams = this.getParamsForMethod(index2);
-      this.currentRadioParams = this.getRadioParamsForMethod(index2);
-      this.needFile = this.getNeedFile(index2);
-      this.currentFile = this.needFile.file;
-      this.labelFile = this.needFile.label;
-      console.log('currentfile', this.currentFile);
-      console.log('labelFile', this.labelFile);
-      this.results = null; // Reset results
+      this.mode = ['create', 'update', 'run', 'delete'][index] || null;
+      this.form = null;
+      this.clearStore(this.values);
+      this.clearStore(this.counts);
+      this.results = null;
+      if (this.mode === 'create') {
+        this.fetchTemplateNames().catch(() => {});
+      } else {
+        this.fetchSavedForms().catch(() => {});
+      }
     },
-    getMethodsForEHR() {
-      const methods = {
-        'methods': [
-          // { label: 'Retrieve EHR by EHRid', type: ['Get'], what: ['ehr'] },//1
-          // { label: 'Retrieve EHR by SubjectId, SubjectNameSpace', type: ['Get'], what: ['ehr'] },//2
-          // { label: ' Create EHR with/without EHRid specified', type: ['Post', 'Put'], what: ['ehr'] },//3
-          // { label: 'Create EHR with SubjectId, SubjectNameSpace specified', type: ['Post', 'Put'], what: ['ehr'] },//4
-          // { label: 'Create EHR via EHRStatus', type: ['Post'], what: ['ehr', 'ehrstatus'] },//5
-          // { label: 'Update EHRStatus', type: ['Put'], what: ['ehrstatus'] },//6
-          // { label: 'Retrieve EHRStatus at time', type: ['Get'], what: ['ehrstatus'] },//7
-          // { label: 'Retrieve EHRStatus by version', type: ['Get'], what: ['ehrstatus'] },//8
-          // { label: 'Retrieve versioned EHRStatus info', type: ['Get'], what: ['ehrstatus'] },//9
-          // { label: 'Retrieve versioned EHRStatus revision history', type: ['Get'], what: ['ehrstatus'] },//10
-          // { label: 'Retrieve versioned EHRStatus at time', type: ['Get'], what: ['ehrstatus'] },//11
-          // { label: 'Retrieve versioned EHRStatus by version', type: ['Get'], what: ['ehrstatus'] },//12
-          // { label: 'Create Directory', type: ['Post'], what: ['folder'] },//13
-          // { label: 'Update Directory', type: ['Put'], what: ['folder'] },//14
-          // { label: 'Retrieve Directory/Folder at time', type: ['Get'], what: ['folder'] },//15
-          // { label: 'Retrieve Directory/Folder by version', type: ['Get'], what: ['folder'] },//16
-          // { label: 'Delete Directory/Folder', type: ['Del'], what: ['folder'] },//17
 
-        ]
+    // -----------------------------------------------------------------
+    // Dropdowns: the templates the server stores, the forms the tool stores
+    // -----------------------------------------------------------------
+    async fetchTemplateNames() {
+      if (!localStorage.getItem("authToken")) {
+        return;
+      }
+      try {
+        const response = await axios.get(`http://${BACKEND_HOST}/template/templates`, {
+          method: 'GET',
+          headers: authHeaders(),
+          timeout: 2000000,
+        });
+        // A form needs a WebTemplate, and only the ADL 1.4 templates have
+        // one: FerroEHR answers application/openehr.wt+json on the adl2
+        // route with a 406, so the ADL 2 ids are not offered here.
+        this.templates = (response.data.template || [])
+          .map(template => template.template_id);
+      } catch (error) {
+        console.error("Error fetching templates:", error);
+        this.handleError(error);
+      }
+      return this.templates;
+    },
+    async fetchSavedForms() {
+      if (!localStorage.getItem("authToken")) {
+        return;
+      }
+      try {
+        const response = await axios.get(`http://${BACKEND_HOST}/form/forms`, {
+          method: 'GET',
+          headers: authHeaders(),
+          timeout: 2000000,
+        });
+        this.savedForms = response.data.form.forms || [];
+      } catch (error) {
+        console.error("Error fetching saved forms:", error);
+        this.handleError(error);
+      }
+      return this.savedForms;
+    },
+
+    // -----------------------------------------------------------------
+    // The form document: generate, regenerate, load, save values, delete
+    // -----------------------------------------------------------------
+    // Empties one of the two provided objects without replacing it: the form
+    // nodes hold the reference they were given when the page was created.
+    clearStore(store) {
+      for (const key of Object.keys(store)) {
+        delete store[key];
+      }
+    },
+    applyForm(document) {
+      this.form = document;
+      this.clearStore(this.values);
+      this.clearStore(this.counts);
+      Object.assign(this.values, document.values || {});
+      this.selectedForm = document.template_id;
+      this.selectedTemplate = document.template_id;
+    },
+    async generateForm() {
+      await this.callForm('post', '/form/', this.selectedTemplate,
+        `Form for template ${this.selectedTemplate} generated`);
+    },
+    async regenerateForm() {
+      await this.callForm('put', '/form/', this.selectedForm,
+        `Form for template ${this.selectedForm} regenerated from the template`);
+    },
+    async loadForm() {
+      await this.callForm('get', '/form/', this.selectedForm,
+        `Form for template ${this.selectedForm} loaded`);
+    },
+    async callForm(method, path, templateid, successNote) {
+      this.isLoading = true;
+      this.resultsOK = false;
+      const url = `http://${BACKEND_HOST}${path}`;
+      const config = {
+        headers: authHeaders(),
+        params: { templateid: templateid },
+        timeout: 2000000,
       };
-      return methods['methods'] || [];
+      try {
+        // The four form routes take everything in the query string and carry
+        // no body, so each one is the plain axios call of the method it is.
+        let response;
+        if (method === 'get') {
+          response = await axios.get(url, config);
+        } else if (method === 'delete') {
+          response = await axios.delete(url, config);
+        } else if (method === 'post') {
+          response = await axios.post(url, null, config);
+        } else {
+          response = await axios.put(url, null, config);
+        }
+        const document = response.data.form;
+        if (!document || !document.root) {
+          this.results = this.errorDetail(response.data) || 'No form returned';
+          return;
+        }
+        this.applyForm(document);
+        this.resultsOK = true;
+        this.results = `${successNote}: ${this.fieldCount(document.root)} fields, `
+          + `${Object.keys(document.values || {}).length} values`;
+        this.fetchSavedForms().catch(() => {});
+      } catch (error) {
+        console.error(`Error in ${method} ${path}:`, error);
+        this.handleError(error);
+      } finally {
+        this.isLoading = false;
+      }
+    },
+    fieldCount(root) {
+      let total = 0;
+      const stack = [root];
+      while (stack.length) {
+        const node = stack.pop();
+        total += (node.fields || []).length;
+        stack.push(...(node.children || []));
+      }
+      return total;
+    },
+    async saveForm() {
+      this.isLoading = true;
+      this.resultsOK = false;
+      try {
+        const response = await axios.put(`http://${BACKEND_HOST}/form/values/`,
+          { values: this.values },
+          {
+            headers: authHeaders(),
+            params: { templateid: this.form.template_id },
+            timeout: 2000000,
+          });
+        this.resultsOK = true;
+        this.results = JSON.stringify(response.data.form, null, 2);
+      } catch (error) {
+        console.error("Error in saveForm:", error);
+        this.handleError(error);
+      } finally {
+        this.isLoading = false;
+      }
+    },
+    async deleteForm() {
+      this.isLoading = true;
+      this.resultsOK = false;
+      try {
+        const response = await axios.delete(`http://${BACKEND_HOST}/form/`, {
+          headers: authHeaders(),
+          params: { templateid: this.selectedForm },
+          timeout: 2000000,
+        });
+        this.resultsOK = true;
+        this.results = JSON.stringify(response.data.form, null, 2);
+        this.form = null;
+        this.clearStore(this.values);
+        this.clearStore(this.counts);
+        this.selectedForm = '';
+        this.fetchSavedForms().catch(() => {});
+      } catch (error) {
+        console.error("Error in deleteForm:", error);
+        this.handleError(error);
+      } finally {
+        this.isLoading = false;
+      }
     },
 
-    // Get actions associated with the selected method
-    getActionsForMethod(index) {
-      const actions = [
-        // [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_ehrid' }],//1
-        // [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_sid_sns' }],//2
-        // [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_ehrid_post' }],//3
-        // [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_ehrid_sid_sns_post' }],//4
-        // [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_ehrstatus' }],//5
-        // [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_ehrstatus_update' }],//6
-        // [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_ehrstatus_get_at_time' }],//7
-        // [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_ehrstatus_get_by_version' }],//8
-        // [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_ehrstatus_get_versioned_info' }],//9
-        // [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_ehrstatus_get_versioned_history' }],//10
-        // [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_ehrstatus_get_versioned_at_time' }],//11
-        // [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_ehrstatus_get_versioned_by_version' }],//12
-        // [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_folder' }],//13
-        // [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_folder_update' }],//14
-        // [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_folder_get_at_time' }],//15
-        // [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_folder_get_by_version' }],//16        
-        // [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_folder_delete' }],//17
-
-      ];
-      return actions[index] || [];
-    },
-    getRadioParamsForMethod(index) {
-      const radioParams = [
-        // [],//1
-        // [],//2
-        // [],//3
-        // [],//4
-        // [],//5  
-        // [],//6
-        // [],//7
-        // [],//8
-        // [],//9
-        // [],//10
-        // [],//11
-        // [],//12
-        // [],//13
-        // [],//14
-        // [{ label: 'Output Format', selected: "JSON", options: ['JSON', 'XML'] }],//15
-        // [{ label: 'Output Format', selected: "JSON", options: ['JSON', 'XML'] }],//16
-        // [],//17
-      ];
-      return radioParams[index] || [];
-    },
-    // Get input parameters for the selected method
-    getParamsForMethod(index) {
-      const params = [
-        // [//1
-        //   { label: 'EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" },
-        //   // { label: '1 GET', value: "", type: 'text' }
-        // ],
-        // [//2
-        //   { label: 'SubjectId', value: '', type: 'text', placeholder: "Patient1234" },
-        //   { label: 'SubjectNameSpace', value: '', type: 'text', placeholder: "Acme" },
-        //   // { label: '2 GET', value: "", type: 'text' }
-        // ],
-        // [//3
-        //   { label: 'EHRid (optional)', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" },
-        //   // { label: '1 POST', value: "", type: 'text' }
-        // ],
-        // [//4
-        //   { label: 'EHRid (optional)', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" }, { label: 'SubjectId', value: '', type: 'text', placeholder: "Patient1234" },
-        //   { label: 'SubjectNameSpace', value: '', type: 'text', placeholder: "Acme" },
-        //   // { label: '2 POST', value: "", type: 'text' }
-        // ],
-        // [],//5
-        // [//6
-        //   { label: 'EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" },
-        //   { label: 'EHRStatus versioned id', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646::local.ehrbase.org::1" }],
-        // [//7
-        //   { label: 'EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" }, { label: 'At time (optional)', value: '', type: 'text', placeholder: "2020-01-20T16:40:07.227+01:00" }],
-        // [//8
-        //   { label: 'EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" }, { label: 'EHRStatus versioned id (optional)', value: '', type: 'text', placeholder: "afe46cce-d8c9-4db8-940b-ee3db170a646::local.ehrbase.org::1" }],
-        // [//9
-        //   { label: 'EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" }],
-        // [//10
-        //   { label: 'EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" }],
-        // [//11
-        //   { label: 'EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" }, { label: 'At time (optional)', value: '', type: 'text', placeholder: "2020-01-20T16:40:07.227+01:00" }],
-        // [//12
-        //   { label: 'EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" }, { label: 'EHRStatus versioned id (optional)', value: '', type: 'text', placeholder: "afe46cce-d8c9-4db8-940b-ee3db170a646::local.ehrbase.org::1" }],
-        // [//13
-        //   { label: 'EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" }],
-        // [//14
-        //   { label: 'EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" }, { label: 'Directory folder versioned id', value: '', type: 'text', placeholder: "afe46cce-d8c9-4db8-940b-ee3db170a646::local.ehrbase.org::1" }],
-        // [//15
-        //   { label: 'EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" },
-        //   { label: 'Path (optional)', value: '', type: 'text' }, { label: 'At time (optional)', value: '', type: 'text', placeholder: "2050-01-20T16:40:07.227+01:00" },
-        // ],
-        // [//16
-        //   { label: 'EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" },
-        //   { label: 'Path (optional)', value: '', type: 'text' }, { label: 'Directory folder versioned id (optional)', value: '', type: 'text', placeholder: "afe46cce-d8c9-4db8-940b-ee3db170a646::local.ehrbase.org::1" }
-        // ],
-        // [//17
-        //   { label: 'EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" },
-        //   { label: 'Directory folder versioned id', value: '', type: 'text', placeholder: "afe46cce-d8c9-4db8-940b-ee3db170a646::local.ehrbase.org::1" }
-        // ],
-
-      ];
-      return params[index] || [];
+    // -----------------------------------------------------------------
+    // Posting the composition: the existing flat composition route does the
+    // insert, so the form and the Composition page send exactly the same
+    // request and get exactly the same answer.
+    // -----------------------------------------------------------------
+    async insertComposition() {
+      this.isLoading = true;
+      this.resultsOK = false;
+      try {
+        const response = await axios.post(`http://${BACKEND_HOST}/composition/`,
+          { composition: JSON.stringify(this.flatPayload) },
+          {
+            headers: authHeaders(),
+            params: {
+              ehrid: this.ehrid,
+              templateid: this.form.template_id,
+              format: 'flat',
+            },
+            timeout: 2000000,
+          });
+        this.resultsOK = true;
+        this.results = JSON.stringify(response.data.composition, null, 2);
+      } catch (error) {
+        console.error("Error in insertComposition:", error);
+        this.handleError(error);
+      } finally {
+        this.isLoading = false;
+      }
     },
 
-    // Handle action button click
-    async executeAction(action) {
-      this.results = null
-      if (action == 'submit_ehrid') //get ehr by ehrid
-      {
-        const ehrid = this.currentParams.find(p => p.label === 'EHRid');
-        console.log(ehrid);
-        if (ehrid.value) {
-          console.log('ehrid is', ehrid.value);
-          try {
-            const ehrResults = await this.getehrbyehrid(ehrid.value);
-            console.log('results', ehrResults);
-            this.results = JSON.stringify(ehrResults, null, 2);
-          }
-          catch (error) {
-            console.error("Error in executeAction:", error);
-            this.results = `Error: ${error.message}`;
-          }
-        } else {
-          this.results = 'EHRid is required';
-        }
-      } else if (action == 'submit_sid_sns')//get ehr by subjectid and subjectnamespace
-      {
-        const subjectid = this.currentParams.find(p => p.label === 'SubjectId');
-        const subjectnamespace = this.currentParams.find(p => p.label === 'SubjectNameSpace');
-        if (subjectid.value && subjectnamespace.value) {
-          try {
-            const ehrResults = await this.getehrbysidandsns(subjectid.value, subjectnamespace.value);
-            console.log('results', ehrResults);
-            this.results = JSON.stringify(ehrResults, null, 2);
-          }
-          catch (error) {
-            console.error("Error in executeAction:", error);
-            this.results = `Error: ${error.message}`;
-          }
-        } else {
-          this.results = 'SubjectId and SubjectNameSpace are required';
-        }
-      } else if (action == 'clear_all') {
-        this.currentParams.forEach(param => { param.value = ''; });
-        this.results = null;
-        this.resultsOK = false;
-        this.selectedFile = null;
-        const fileInput = this.$refs.fileInput;
-        if (fileInput) {
-          fileInput.value = null;
-        }
-        this.subjectid = '';
-        this.subjectnamespace = '';
-        this.ehrid = '';
-      } else if (action == 'submit_ehrid_post') //Post ehr with/without ehrid
-      {
-        this.resultsOK = false;
-        const ehrid = this.currentParams.find(p => p.label === 'EHRid (optional)');
-        console.log('ehrid is', ehrid?.value);
-        this.ehrid = ehrid?.value || "";
-        console.log('ehrid is', this.ehrid);
-        try {
-          const ehrResults = await this.postehrbyehrid(this.ehrid);
-          console.log('results', ehrResults);
-          this.results = JSON.stringify(ehrResults, null, 2);
-        }
-        catch (error) {
-          console.error("Error in executeAction:", error);
-          this.results = `Error: ${error.message}`;
-        }
-
-      } else if (action == 'submit_ehrid_sid_sns_post') //Post ehr with/without ehrid with subjectid and subjectnamespace
-      {
-        this.resultsOK = false;
-        const ehrid = this.currentParams.find(p => p.label === 'EHRid (optional)');
-        const subjectid = this.currentParams.find(p => p.label === 'SubjectId');
-        const subjectnamespace = this.currentParams.find(p => p.label === 'SubjectNameSpace');
-        console.log('ehrid is', ehrid?.value);
-        this.ehrid = ehrid?.value || "";
-        console.log('ehrid is', this.ehrid);
-        if (subjectid.value && subjectnamespace.value) {
-          try {
-            const ehrResults = await this.postehrbysidsns(this.ehrid, subjectid.value, subjectnamespace.value);
-            console.log('results', ehrResults);
-            this.results = JSON.stringify(ehrResults, null, 2);
-          }
-          catch (error) {
-            console.error("Error in executeAction:", error);
-            this.results = `Error: ${error.message}`;
-          }
-        }
-        else {
-          this.results = 'SubjectId and SubjectNameSpace are required';
-        }
-      } else if (action == 'submit_ehrstatus') //post ehr with ehrstatus
-      {
-        console.log('inside submit_ehrstatus')
-        this.resultsOK = false;
-        if (!this.selectedFile) {
-          this.results = 'Please select an EHRStatus file'
-          return;
-        }
-        try {
-          const reader = new FileReader();
-          reader.onload = async () => {
-            try {
-              const ehrstatus = JSON.parse(reader.result);
-              console.log('ehrstatus is', ehrstatus);
-              const ehrResults = await this.postehrstatus(ehrstatus);
-              console.log('results', ehrResults);
-              this.results = JSON.stringify(ehrResults, null, 2);
-            }
-            catch (error) {
-              console.error("Error uploading JSON file:", error);
-              this.results = `Error: ${error.message}`;
-            }
-          };
-          reader.readAsText(this.selectedFile);
-        }
-        catch (error2) {
-          console.error("Error in postehrstatus:", error2);
-          this.results = `Error: ${error2.message}`;
-        }
-      }
-      else if (action == 'submit_ehrstatus_update') //update ehrstatus
-      {
-        console.log('inside submit_ehrstatus_update')
-        this.resultsOK = false;
-        const ehrid = this.currentParams.find(p => p.label === 'EHRid');
-        const ehrstatusversionedid = this.currentParams.find(p => p.label === 'EHRStatus versioned id');
-
-        if (!this.selectedFile) {
-          this.results = 'Please select an EHRStatus file'
-          return;
-        }
-        if (!ehrid.value || !ehrstatusversionedid.value) {
-          this.results = 'EHRid and EHRstatus versioned id are required';
-          return;
-        }
-        try {
-          const reader = new FileReader();
-          reader.onload = async () => {
-            try {
-              const ehrstatus = JSON.parse(reader.result);
-              const ehrResults = await this.putehrstatus(ehrstatus, ehrid.value, ehrstatusversionedid.value);
-              console.log('results', ehrResults);
-              this.results = JSON.stringify(ehrResults, null, 2);
-            }
-            catch (error) {
-              console.error("Error uploading JSON file:", error);
-              this.results = `Error: ${error.message}`;
-            }
-          };
-
-          reader.readAsText(this.selectedFile);
-        }
-        catch (error2) {
-          console.error("Error in putehrstatus:", error2);
-          this.results = `Error: ${error2.message}`;
-        }
-      }
-      else if (action == 'submit_ehrstatus_get_at_time') //get ehrstatus at time
-      {
-        console.log('inside submit_ehrstatus_get_at_time')
-        this.resultsOK = false;
-        const ehrid = this.currentParams.find(p => p.label === 'EHRid');
-        const timestamp = this.currentParams.find(p => p.label === 'At time (optional)');
-        this.timestamp = timestamp?.value || "";
-        console.log('timestamp is', this.timestamp);
-
-        if (ehrid.value) {
-          console.log('ehrid is', ehrid.value);
-          try {
-            const ehrResults = await this.getehrstatusattime(ehrid.value, this.timestamp);
-            console.log('results', ehrResults);
-            this.results = JSON.stringify(ehrResults, null, 2);
-          }
-          catch (error) {
-            console.error("Error in executeAction:", error);
-            this.results = `Error: ${error.message}`;
-          }
-        } else {
-          this.results = 'EHRid is required';
-        }
-      }
-      else if (action == 'submit_ehrstatus_get_by_version') //get ehrstatus by version
-      {
-        console.log('inside submit_ehrstatus_get_by_version')
-        this.resultsOK = false;
-        const ehrid = this.currentParams.find(p => p.label === 'EHRid');
-        const version = this.currentParams.find(p => p.label === 'EHRStatus versioned id (optional)');
-        this.version = version?.value || "";
-        console.log('version is', this.version);
-
-        if (ehrid.value) {
-          console.log('ehrid is', ehrid.value);
-          try {
-            const ehrResults = await this.getehrstatusbyversion(ehrid.value, this.version);
-            console.log('results', ehrResults);
-            this.results = JSON.stringify(ehrResults, null, 2);
-          }
-          catch (error) {
-            console.error("Error in executeAction:", error);
-            this.results = `Error: ${error.message}`;
-          }
-        } else {
-          this.results = 'EHRid is required';
-        }
-      }
-      else if (action == 'submit_ehrstatus_get_versioned_info') //get versioned ehrstatus info
-      {
-        console.log('inside submit_ehrstatus_get_versioned_info')
-        this.resultsOK = false;
-        const ehrid = this.currentParams.find(p => p.label === 'EHRid');
-
-        if (ehrid.value) {
-          console.log('ehrid is', ehrid.value);
-          try {
-            const ehrResults = await this.getehrstatusversionedinfo(ehrid.value);
-            console.log('results', ehrResults);
-            this.results = JSON.stringify(ehrResults, null, 2);
-          }
-          catch (error) {
-            console.error("Error in executeAction:", error);
-            this.results = `Error: ${error.message}`;
-          }
-        } else {
-          this.results = 'EHRid is required';
-        }
-      }
-      else if (action == 'submit_ehrstatus_get_versioned_history') //get versioned ehrstatus revision history
-      {
-        console.log('inside submit_ehrstatus_get_versioned_history')
-        this.resultsOK = false;
-        const ehrid = this.currentParams.find(p => p.label === 'EHRid');
-
-        if (ehrid.value) {
-          console.log('ehrid is', ehrid.value);
-          try {
-            const ehrResults = await this.getehrstatusversionedhistory(ehrid.value);
-            console.log('results', ehrResults);
-            this.results = JSON.stringify(ehrResults, null, 2);
-          }
-          catch (error) {
-            console.error("Error in executeAction:", error);
-            this.results = `Error: ${error.message}`;
-          }
-        } else {
-          this.results = 'EHRid is required';
-        }
-      }
-      else if (action == 'submit_ehrstatus_get_versioned_at_time') //get ehrstatus versioned at time
-      {
-        console.log('inside submit_ehrstatus_get_versioned_at_time')
-        this.resultsOK = false;
-        const ehrid = this.currentParams.find(p => p.label === 'EHRid');
-        const timestamp = this.currentParams.find(p => p.label === 'At time (optional)');
-        this.timestamp = timestamp?.value || "";
-        console.log('timestamp is', this.timestamp);
-
-        if (ehrid.value) {
-          console.log('ehrid is', ehrid.value);
-          try {
-            const ehrResults = await this.getehrstatusversionedattime(ehrid.value, this.timestamp);
-            console.log('results', ehrResults);
-            this.results = JSON.stringify(ehrResults, null, 2);
-          }
-          catch (error) {
-            console.error("Error in executeAction:", error);
-            this.results = `Error: ${error.message}`;
-          }
-        } else {
-          this.results = 'EHRid is required';
-        }
-      }
-      else if (action == 'submit_ehrstatus_get_versioned_by_version') //get ehrstatus versioned by version
-      {
-        console.log('inside submit_ehrstatus_get_versioned_by_version')
-        this.resultsOK = false;
-        const ehrid = this.currentParams.find(p => p.label === 'EHRid');
-        const version = this.currentParams.find(p => p.label === 'EHRStatus versioned id (optional)');
-        this.version = version?.value || "";
-        console.log('version is', this.version);
-
-        if (ehrid.value) {
-          console.log('ehrid is', ehrid.value);
-          try {
-            const ehrResults = await this.getehrstatusversionedbyversion(ehrid.value, this.version);
-            console.log('results', ehrResults);
-            this.results = JSON.stringify(ehrResults, null, 2);
-          }
-          catch (error) {
-            console.error("Error in executeAction:", error);
-            this.results = `Error: ${error.message}`;
-          }
-        } else {
-          this.results = 'EHRid is required';
-        }
-      }
-      else if (action == 'submit_folder') //post directory
-      {
-        console.log('inside submit_folder')
-        this.resultsOK = false;
-        if (!this.selectedFile) {
-          this.results = 'Please select a Directory folder file'
-          return;
-        }
-        const ehrid = this.currentParams.find(p => p.label === 'EHRid');
-        console.log('ehrid is', ehrid?.value);
-        if (!ehrid?.value) {
-          this.results = 'EHRid is required';
-          return;
-        }
-        try {
-          const reader = new FileReader();
-          reader.onload = async () => {
-            try {
-              const folder = JSON.parse(reader.result);
-              console.log('folder is', folder);
-              const ehrResults = await this.postdirectory(ehrid.value, folder);
-              console.log('results', ehrResults);
-              this.results = JSON.stringify(ehrResults, null, 2);
-            }
-            catch (error) {
-              console.error("Error uploading JSON file:", error);
-              this.results = `Error: ${error.message}`;
-            }
-          };
-          reader.readAsText(this.selectedFile);
-        }
-        catch (error2) {
-          console.error("Error in postdirectory:", error2);
-          this.results = `Error: ${error2.message}`;
-        }
-      }
-      else if (action == 'submit_folder_update') //put directory
-      {
-        console.log('inside submit_folder_update')
-        this.resultsOK = false;
-        if (!this.selectedFile) {
-          this.results = 'Please select a Directory folder file'
-          return;
-        }
-        const ehrid = this.currentParams.find(p => p.label === 'EHRid');
-        console.log('ehrid is', ehrid?.value);
-        if (!ehrid?.value) {
-          this.results = 'EHRid is required';
-          return;
-        }
-        const versionedid = this.currentParams.find(p => p.label === 'Directory folder versioned id');
-        if (!versionedid?.value) {
-          this.results = 'Directory folder versioned id is required';
-          return;
-        }
-        try {
-          const reader = new FileReader();
-          reader.onload = async () => {
-            try {
-              const folder = JSON.parse(reader.result);
-              console.log('folder is', folder);
-              const ehrResults = await this.putdirectory(ehrid.value, folder, versionedid.value);
-              console.log('results', ehrResults);
-              this.results = JSON.stringify(ehrResults, null, 2);
-            }
-            catch (error) {
-              console.error("Error uploading JSON file:", error);
-              this.results = `Error: ${error.message}`;
-            }
-          };
-          reader.readAsText(this.selectedFile);
-        }
-        catch (error2) {
-          console.error("Error in putdirectory:", error2);
-          this.results = `Error: ${error2.message}`;
-        }
-      }
-      else if (action == 'submit_folder_get_at_time') //get directory at time 
-      {
-        console.log('inside submit_folder_get_at_time')
-        this.resultsOK = false;
-        const ehrid = this.currentParams.find(p => p.label === 'EHRid');
-        const timestamp = this.currentParams.find(p => p.label === 'At time (optional)');
-        this.timestamp = timestamp?.value || "";
-        console.log('timestamp is', this.timestamp);
-        const path = this.currentParams.find(p => p.label === 'Path (optional)');
-        this.path = path?.value || "";
-        console.log('path is', this.path);
-        this.format = this.currentRadioParams.find(p => p.label === 'Output Format')?.selected || "JSON";
-        console.log('format is', this.format);
-
-
-        if (ehrid.value) {
-          console.log('ehrid is', ehrid.value);
-          try {
-            const ehrResults = await this.getdirectoryattime(ehrid.value, this.timestamp, this.path, this.format);
-            console.log('results', ehrResults);
-            if (this.format.toLowerCase() == 'xml') {
-              this.resultsName = 'results.xml';
-              this.results = this.formatXml(ehrResults);
-            }
-            else {
-              this.resultsName = 'results.json';
-              this.results = JSON.stringify(ehrResults, null, 2);
-            }
-          }
-          catch (error) {
-            console.error("Error in executeAction:", error);
-            this.results = `Error: ${error.message}`;
-          }
-        } else {
-          this.results = 'EHRid is required';
-        }
-      }
-      else if (action == 'submit_folder_get_by_version') //get folder by version
-      {
-        console.log('inside submit_folder_get_by_version')
-        this.resultsOK = false;
-        const ehrid = this.currentParams.find(p => p.label === 'EHRid');
-        const version = this.currentParams.find(p => p.label === 'Directory folder versioned id (optional)');
-        this.version = version?.value || "";
-        console.log('version is', this.version);
-        const path = this.currentParams.find(p => p.label === 'Path (optional)');
-        this.path = path?.value || "";
-        this.format = this.currentRadioParams.find(p => p.label === 'Output Format')?.selected || "JSON";
-        console.log('format is', this.format);
-
-        if (ehrid.value) {
-          console.log('ehrid is', ehrid.value);
-          try {
-            const ehrResults = await this.getdirectorybyversion(ehrid.value, this.version, this.path, this.format);
-            console.log('results', ehrResults);
-            if (this.format.toLowerCase() == 'xml') {
-              this.resultsName = 'results.xml';
-              this.results = this.results = this.formatXml(ehrResults);
-            }
-            else {
-              this.resultsName = 'results.json';
-              this.results = JSON.stringify(ehrResults, null, 2);
-            }
-          }
-          catch (error) {
-            console.error("Error in executeAction:", error);
-            this.results = `Error: ${error.message}`;
-          }
-        } else {
-          this.results = 'EHRid is required';
-        }
-      }
-      else if (action == 'submit_folder_delete') //delete  directory
-      {
-        console.log('inside submit_folder_delete')
-        this.resultsOK = false;
-        const ehrid = this.currentParams.find(p => p.label === 'EHRid');
-        const version = this.currentParams.find(p => p.label === 'Directory folder versioned id');
-        if (!ehrid?.value) {
-          this.results = 'EHRid is required';
-          return;
-        }
-        if (!version?.value) {
-          this.results = 'Directory folder versioned id is required';
-          return;
-        }
-        try {
-          const ehrResults = await this.deletedirectory(ehrid.value, version.value);
-          console.log('results', ehrResults);
-          this.results = JSON.stringify(ehrResults, null, 2);
-        }
-        catch (error) {
-          console.error("Error in executeAction:", error);
-          this.results = `Error: ${error.message}`;
-        }
-      }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-      else {
-        this.results = null;
-        this.resultsOK = false;
-      }
-
-
+    // -----------------------------------------------------------------
+    // Errors: the reason the server gave, never a generic message
+    // -----------------------------------------------------------------
+    errorDetail(data) {
+      // The route wraps its own failure under the entity name, and the
+      // platform guard is a plain FastAPI 400: both shapes are read.
+      return data?.form?.detail ?? data?.composition?.detail ?? data?.detail ?? data;
     },
-
-    // Submit form with parameter values
-    // submitForm() {
-    //   console.log("Form submitted");
-    //   this.executeAction(this.selectedMethod);
-    // },
-
-    // Handle file upload
-    handleFileUpload(event) {
-      const file = event.target.files[0];
-      this.selectedFile = file;
-      console.log('File selected:', file);
+    handleError(error) {
+      if (error?.response?.status) {
+        if (error.response.status === 401) {
+          console.error("Unauthorized access. Please login again.");
+          this.logout();
+          return;
+        }
+        const detail = this.errorDetail(error.response.data);
+        this.results = typeof detail === 'string'
+          ? detail
+          : JSON.stringify(detail, null, 2);
+        return;
+      }
+      this.results = `The openEHRTool server could not be reached: ${error.message}`;
     },
 
     //for user info modal
@@ -1008,36 +599,30 @@ export default defineComponent({
       try {
         this.isLoadingEHR = true;
         const response = await axios.get(`http://${BACKEND_HOST}/rsidebar/ehrs`,
-          { method: 'GET', headers: { 'Authorization': `Bearer ${localStorage.getItem("authToken")}` }, timeout: 2000000 });
+          { method: 'GET', headers: authHeaders(), timeout: 2000000 });
         if (response.status != 200) {
           throw new Error(`Request failed with status ${response.status}`);
         }
-        console.log(response)
-        const ehrData = response.data.ehrs;
-        this.ehrData = ehrData;
-        console.log('this.ehrData', this.ehrData);
+        this.ehrData = response.data.ehrs;
       } catch (error) {
         console.error("Error fetching data:", error);
         if (error?.response?.status) {
           if (error.response.status === 401) {
             console.error("Unauthorized access. Please login again.");
             this.logout();
-            return
+            return;
           }
         }
-      }
-      finally {
+      } finally {
         this.isLoadingEHR = false;
       }
-      // this.ehrData = ['ehr1', 'ehr2', 'ehr3', 'ehr4', 'ehr5', 'ehr6', 'ehr7', 'ehr8', 'ehr9', 'ehr10'];
       return this.ehrData;
     },
     toggleEHRInfoModal() {
       this.isEHRInfoVisible = !this.isEHRInfoVisible;
     },
     async openEHRInfo() {
-      this.toggleEHRInfoModal()
-      //this.isEHRInfoVisible = true;
+      this.toggleEHRInfoModal();
       try {
         this.ehrData = await this.fetchEHRdata();
       } catch (error) {
@@ -1055,40 +640,24 @@ export default defineComponent({
       try {
         this.isLoadingTemplate = true;
         const response = await axios.get(`http://${BACKEND_HOST}/rsidebar/templates`,
-          { method: 'GET', headers: { 'Authorization': `Bearer ${localStorage.getItem("authToken")}` }, timeout: 2000000 });
+          { method: 'GET', headers: authHeaders(), timeout: 2000000 });
         if (response.status != 200) {
           throw new Error(`Request failed with status ${response.status}`);
         }
-        // Assuming the backend returns data in this structure
-        console.log(response)
-        const templateData = response.data.templates;
-        this.templateData = templateData;
-        console.log('this.templateData', this.templateData);
+        this.templateData = response.data.templates;
       } catch (error) {
         console.error("Error fetching templates:", error);
         throw error;
-      }
-      finally {
+      } finally {
         this.isLoadingTemplate = false;
       }
-      //       this.templateData = [{ 'template_id': 'template1', 'concept': 'template1', 'archetype_id': 'openEHR-EHR-COMPOSITION.report.v1', 'created_timestamp': '2024-12-19T11:06:33.781Z' },
-      // { 'template_id': 'template2', 'concept': 'template2', 'archetype_id': 'openEHR-EHR-COMPOSITION.report.v1', 'created_timestamp': '2024-12-19T11:06:33.781Z' },
-      // { 'template_id': 'template3', 'concept': 'template3', 'archetype_id': 'openEHR-EHR-COMPOSITION.report.v1', 'created_timestamp': '2024-12-19T11:06:33.781Z' },
-      // { 'template_id': 'template4', 'concept': 'template4', 'archetype_id': 'openEHR-EHR-COMPOSITION.report.v1', 'created_timestamp': '2024-12-19T11:06:33.781Z' },
-      // { 'template_id': 'template5', 'concept': 'template5', 'archetype_id': 'openEHR-EHR-COMPOSITION.report.v1', 'created_timestamp': '2024-12-19T11:06:33.781Z' },
-      // { 'template_id': 'template6', 'concept': 'template6', 'archetype_id': 'openEHR-EHR-COMPOSITION.report.v1', 'created_timestamp': '2024-12-19T11:06:33.781Z' },
-      // { 'template_id': 'template7', 'concept': 'template7', 'archetype_id': 'openEHR-EHR-COMPOSITION.report.v1', 'created_timestamp': '2024-12-19T11:06:33.781Z' },
-      // { 'template_id': 'template8', 'concept': 'template8', 'archetype_id': 'openEHR-EHR-COMPOSITION.report.v1', 'created_timestamp': '2024-12-19T11:06:33.781Z' },
-      // { 'template_id': 'template9', 'concept': 'template9', 'archetype_id': 'openEHR-EHR-COMPOSITION.report.v1', 'created_timestamp': '2024-12-19T11:06:33.781Z' },
-      // { 'template_id': 'template10', 'concept': 'template10', 'archetype_id': 'openEHR-EHR-COMPOSITION.report.v1', 'created_timestamp': '2024-12-19T11:06:33.781Z' }];
       return this.templateData;
     },
     toggleTemplateInfoModal() {
       this.isTemplateInfoVisible = !this.isTemplateInfoVisible;
     },
     async openTemplateInfo() {
-      this.toggleTemplateInfoModal()
-      //this.isTemplateInfoVisible = true;
+      this.toggleTemplateInfoModal();
       try {
         this.templateData = await this.fetchTemplateData();
       } catch (error) {
@@ -1102,8 +671,6 @@ export default defineComponent({
     toggleCompositionInfoModal() {
       this.isCompositionInfoVisible = !this.isCompositionInfoVisible;
     },
-
-    // Fetch composition data here
     async fetchCompositionData() {
       if (!localStorage.getItem("authToken")) {
         return;
@@ -1111,32 +678,27 @@ export default defineComponent({
       try {
         this.isLoadingComposition = true;
         const response = await axios.get(`http://${BACKEND_HOST}/rsidebar/compositions`,
-          { method: 'GET', headers: { 'Authorization': `Bearer ${localStorage.getItem("authToken")}` }, timeout: 2000000 });
+          { method: 'GET', headers: authHeaders(), timeout: 2000000 });
         if (response.status != 200) {
           throw new Error(`Request failed with status ${response.status}`);
         }
-        console.log(response)
-        const compositionData = response.data.compositions;
-        this.compositionData = compositionData;
-        console.log('this.compositionData', this.compositionData);
+        this.compositionData = response.data.compositions;
       } catch (error) {
         console.error("Error fetching compositions:", error);
         if (error?.response?.status) {
           if (error.response.status === 401) {
             console.error("Unauthorized access. Please login again.");
             this.logout();
-            return
+            return;
           }
         }
       } finally {
         this.isLoadingComposition = false;
       }
-      //      this.compositionData = ['composition1', 'composition2', 'composition3', 'composition4', 'composition5', 'composition6', 'composition7', 'composition8', 'composition9', 'composition10'];
       return this.compositionData;
     },
     async openCompositionInfo() {
-      this.toggleCompositionInfoModal()
-      //this.isCompositionInfoVisible = true;
+      this.toggleCompositionInfoModal();
       try {
         this.compositionData = await this.fetchCompositionData();
       } catch (error) {
@@ -1154,46 +716,30 @@ export default defineComponent({
       if (!localStorage.getItem("authToken")) {
         return;
       }
-      // Fetch AQL data here
       try {
         this.isLoadingAQL = true;
         const response = await axios.get(`http://${BACKEND_HOST}/rsidebar/queries`,
-          { method: 'GET', headers: { 'Authorization': `Bearer ${localStorage.getItem("authToken")}` }, timeout: 2000000 });
+          { method: 'GET', headers: authHeaders(), timeout: 2000000 });
         if (response.status != 200) {
           throw new Error(`Request failed with status ${response.status}`);
         }
-        const aqlData = response.data.queries;
-        this.aqlData = aqlData;
-        console.log('this.aqlData', this.aqlData);
+        this.aqlData = response.data.queries;
       } catch (error) {
         console.error("Error fetching queries:", error);
         if (error?.response?.status) {
           if (error.response.status === 401) {
             console.error("Unauthorized access. Please login again.");
             this.logout();
-            return
+            return;
           }
         }
-      }
-      finally {
+      } finally {
         this.isLoadingAQL = false;
       }
-      // this.aqlData = [{ 'name': 'org.ehrbase.local:aql1', 'version': '1.0.0', 'saved': '2025-01-08T12:25:24.138234Z' },
-      // { 'name': 'org.ehrbase.local:aql2', 'version': '1.0.0', 'saved': '2025-01-08T12:25:24.138234Z' },
-      // { 'name': 'org.ehrbase.local:aql3', 'version': '1.0.0', 'saved': '2025-01-08T12:25:24.138234Z' },
-      // { 'name': 'org.ehrbase.local:aql4', 'version': '1.0.0', 'saved': '2025-01-08T12:25:24.138234Z' },
-      // { 'name': 'org.ehrbase.local:aql5', 'version': '1.0.0', 'saved': '2025-01-08T12:25:24.138234Z' },
-      // { 'name': 'org.ehrbase.local:aql6', 'version': '1.0.0', 'saved': '2025-01-08T12:25:24.138234Z' },
-      // { 'name': 'org.ehrbase.local:aql7', 'version': '1.0.0', 'saved': '2025-01-08T12:25:24.138234Z' },
-      // { 'name': 'org.ehrbase.local:aql8', 'version': '1.0.0', 'saved': '2025-01-08T12:25:24.138234Z' },
-      // { 'name': 'org.ehrbase.local:aql9', 'version': '1.0.0', 'saved': '2025-01-08T12:25:24.138234Z' },
-      // { 'name': 'org.ehrbase.local:aql10', 'version': '1.0.0', 'saved': '2025-01-08T12:25:24.138234Z' }
-      // ];
       return this.aqlData;
     },
     async openAQLInfo() {
-      this.toggleAQLInfoModal()
-      //this.isAQLInfoVisible = true;
+      this.toggleAQLInfoModal();
       try {
         this.aqlData = await this.fetchAQLData();
       } catch (error) {
@@ -1203,752 +749,23 @@ export default defineComponent({
     closeAQLInfo() {
       this.isAQLInfoVisible = false;
     },
-    sleep(ms) {
-      return new Promise(resolve => setTimeout(resolve, ms));
-    },
     async saveResultsToFile() {
       const content = this.results;
-      // --- Determine MIME type based on filename ---
       const fileExtension = this.resultsName.split('.').pop().toLowerCase();
       const mimeType = fileExtension === 'xml' ? 'application/xml' : 'application/json';
-      // --- ---
       const blob = new Blob([content], { type: mimeType });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = this.resultsName || 'results.json';
+      link.download = this.resultsName;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
-      // const blob = new Blob([content], { type: format === 'json' ? "application/json" : "application/xml" });
     },
-    async getehrbyehrid(ehrid) {
-      console.log('inside getehrbyehrid')
-      console.log(ehrid)
-      console.log(localStorage.getItem("authToken"))
-      this.isLoading = true;
-      this.resultsOK = false;
-      // await this.sleep(5000);
-      try {
-        console.log('before get')
-        const response = await axios.get(`http://${BACKEND_HOST}/ehr/${ehrid}`,
-          {
-            headers: {
-              'Authorization': `Bearer ${localStorage.getItem("authToken")}`
-            },
-            timeout: 2000000,
-          });
-        this.resultsOK = true;
-        return response.data.ehr;
-      }
-      catch (error) {
-        console.error("Error in getehrbyehrid:", error);
-        if (error?.response?.status) {
-          if (error.response.status === 401) {
-            console.error("Unauthorized access. Please login again.");
-            this.logout();
-            return
-          }
-          if (error.response.status >= 400 && error.response.status <= 500) {
-            return error.response.data;
-          }
-
-          throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
-        }
-      } finally {
-        this.isLoading = false;
-      }
-    },
-    async getehrbysidandsns(subjectid, subjectnamespace) {
-      console.log('inside getehrbysidandsns')
-      console.log(localStorage.getItem("authToken"))
-      console.log(subjectid)
-      console.log(subjectnamespace)
-      this.isLoading = true;
-      this.resultsOK = false;
-      // await this.sleep(5000);
-      try {
-        console.log('before get')
-        const response = await axios.get(`http://${BACKEND_HOST}/ehr/subjectid/${subjectid}/subjectnamespace/${subjectnamespace}`,
-          {
-            headers: {
-              'Authorization': `Bearer ${localStorage.getItem("authToken")}`
-            },
-            timeout: 2000000,
-          });
-        this.resultsOK = true;
-        return response.data.ehr;
-      }
-      catch (error) {
-        console.error("Error in getehrbysidandsns:", error);
-        if (error?.response?.status) {
-          if (error.response.status === 401) {
-            console.error("Unauthorized access. Please login again.");
-            this.logout();
-            return
-          }
-          if (error.response.status >= 400 && error.response.status <= 500) {
-            return error.response.data;
-          }
-          throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
-        }
-      } finally {
-        this.isLoading = false;
-      }
-    },
-    async postehrbyehrid(ehrid) {
-      console.log('inside postehrbyehrid')
-      console.log('ehrid=', ehrid)
-      console.log(localStorage.getItem("authToken"))
-      this.isLoading = true;
-      this.resultsOK = false;
-      // await this.sleep(5000);
-      try {
-        console.log('before post')
-        const response = await axios.post(`http://${BACKEND_HOST}/ehr/${ehrid}`,
-          {},
-          {
-            headers: {
-              'Authorization': `Bearer ${localStorage.getItem("authToken")}`
-            },
-            timeout: 2000000,
-          });
-        return response.data.ehr;
-      }
-      catch (error) {
-        console.error("Error in postehrbyehrid:", error);
-        if (error?.response?.status) {
-          if (error.response.status === 401) {
-            console.error("Unauthorized access. Please login again.");
-            this.logout();
-            return
-          }
-          if (error.response.status >= 400 && error.response.status <= 500) {
-            return error.response.data;
-          }
-          throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
-        }
-      } finally {
-        this.isLoading = false;
-      }
-    },
-    async postehrbysidsns(ehrid, subjectid, subjectnamespace) {
-      console.log('inside postehrbysidsns')
-      console.log('ehrid=', ehrid)
-      console.log(localStorage.getItem("authToken"))
-      this.isLoading = true;
-      this.resultsOK = false;
-      // await this.sleep(5000);
-      try {
-        console.log('before post')
-        if (ehrid) {
-          const response = await axios.post(`http://${BACKEND_HOST}/ehr/${ehrid}/subjectid/${subjectid}/subjectnamespace/${subjectnamespace}`,
-            {},
-            {
-              headers: {
-                'Authorization': `Bearer ${localStorage.getItem("authToken")}`
-              },
-              timeout: 2000000,
-            });
-          return response.data.ehr;
-        } else {
-          const response = await axios.post(`http://${BACKEND_HOST}/ehr/subjectid/${subjectid}/subjectnamespace/${subjectnamespace}`,
-            {},
-            {
-              headers: {
-                'Authorization': `Bearer ${localStorage.getItem("authToken")}`
-              },
-              timeout: 2000000,
-            });
-          return response.data.ehr;
-        }
-      }
-      catch (error) {
-        console.error("Error in postehrbysidsns:", error);
-        if (error?.response?.status) {
-          if (error.response.status === 401) {
-            console.error("Unauthorized access. Please login again.");
-            this.logout();
-            return
-          }
-          if (error.response.status >= 400 && error.response.status < 500) {
-            return error.response.data;
-          }
-
-          if (error.response.status === 500) {
-            return error.response.data;
-            // throw { status: 500, message: "Server error" };
-          }
-          throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
-        }
-      } finally {
-        this.isLoading = false;
-      }
-    },
-    async postehrstatus(ehrstatus) {
-      console.log('inside postehrstatus');
-      console.log('ehrstatus=', ehrstatus);
-      console.log(localStorage.getItem("authToken"))
-      this.isLoading = true;
-      this.resultsOK = false;
-      const ehrstatusstring = JSON.stringify(ehrstatus);
-      // await this.sleep(5000);
-      try {
-        console.log('before post');
-        const response = await axios.post(`http://${BACKEND_HOST}/ehr/ehrstatus`,
-          { "ehrstatus": ehrstatusstring },
-          {
-            headers: {
-              'Authorization': `Bearer ${localStorage.getItem("authToken")}`
-            },
-            timeout: 2000000,
-          });
-        return response.data.ehr;
-      }
-      catch (error) {
-        console.error("Error in postehrstatus:", error);
-        if (error?.response?.status) {
-          if (error.response.status === 401) {
-            console.error("Unauthorized access. Please login again.");
-            this.logout();
-            return
-          }
-          if (error.response.status >= 400 && error.response.status <= 500) {
-            return error.response.data;
-          }
-
-          throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
-        }
-      } finally {
-        this.isLoading = false;
-      }
-    },
-    async putehrstatus(ehrstatus, ehrid, ehrstatusversionedid) {
-      console.log('inside putehrstatus');
-      console.log('ehrstatus=', ehrstatus);
-      console.log('ehrid=', ehrid);
-      console.log('ehrstatusversionedid=', ehrstatusversionedid);
-      console.log(localStorage.getItem("authToken"))
-      this.isLoading = true;
-      this.resultsOK = false;
-      const ehrstatusstring = JSON.stringify(ehrstatus);
-      // await this.sleep(5000);
-      try {
-        console.log('before post');
-        const response = await axios.put(`http://${BACKEND_HOST}/ehr/ehrstatus`,
-          { "ehrstatus": ehrstatusstring, "ehrid": ehrid, "ehrstatusVersionedId": ehrstatusversionedid },
-          {
-            headers: {
-              'Authorization': `Bearer ${localStorage.getItem("authToken")}`, 'Content-Type': 'application/json'
-            },
-            timeout: 2000000,
-          });
-        return response.data.ehr;
-      }
-      catch (error) {
-        console.error("Error in putehrstatus:", error);
-        if (error?.response?.status) {
-          if (error.response.status === 401) {
-            console.error("Unauthorized access. Please login again.");
-            this.logout();
-            return
-          }
-          if (error.response.status >= 400 && error.response.status <= 500) {
-            return error.response.data;
-          }
-
-          throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
-        }
-      } finally {
-        this.isLoading = false;
-      }
-    },
-    async getehrstatusattime(ehrid, timestamp) {
-      console.log('inside getehrstatusattime')
-      console.log(ehrid)
-      console.log(localStorage.getItem("authToken"))
-      this.isLoading = true;
-      this.resultsOK = false;
-      // await this.sleep(5000);
-      try {
-        console.log('before get')
-        const response = await axios.get(`http://${BACKEND_HOST}/ehr/${ehrid}/ehrstatus`,
-          {
-            headers: {
-              'Authorization': `Bearer ${localStorage.getItem("authToken")}`
-            },
-            params: {
-              data: timestamp
-            },
-            timeout: 2000000,
-          });
-        this.resultsOK = true;
-        return response.data.ehrstatus;
-      }
-      catch (error) {
-        console.error("Error in getehrstatusattime:", error);
-        if (error?.response?.status) {
-          if (error.response.status === 401) {
-            console.error("Unauthorized access. Please login again.");
-            this.logout();
-            return
-          }
-          if (error.response.status >= 400 && error.response.status <= 500) {
-            return error.response.data;
-          }
-
-          throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
-        }
-      } finally {
-        this.isLoading = false;
-      }
-    },
-    async getehrstatusbyversion(ehrid, version) {
-      console.log('inside getehrstatusbyversion')
-      console.log(ehrid)
-      console.log(localStorage.getItem("authToken"))
-      this.isLoading = true;
-      this.resultsOK = false;
-      // await this.sleep(5000);
-      try {
-        console.log('before get')
-        const response = await axios.get(`http://${BACKEND_HOST}/ehr/${ehrid}/ehrstatus`,
-          {
-            headers: {
-              'Authorization': `Bearer ${localStorage.getItem("authToken")}`
-            },
-            params: {
-              data: version
-            },
-            timeout: 2000000,
-          });
-        this.resultsOK = true;
-        return response.data.ehrstatus;
-      }
-      catch (error) {
-        console.error("Error in getehrstatusbyversion:", error);
-        if (error?.response?.status) {
-          if (error.response.status === 401) {
-            console.error("Unauthorized access. Please login again.");
-            this.logout();
-            return
-          }
-          if (error.response.status >= 400 && error.response.status <= 500) {
-            return error.response.data;
-          }
-
-          throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
-        }
-      } finally {
-        this.isLoading = false;
-      }
-    },
-    async getehrstatusversionedinfo(ehrid) {
-      console.log('inside getehrstatusversionedinfo')
-      console.log(ehrid)
-      console.log(localStorage.getItem("authToken"))
-      this.isLoading = true;
-      this.resultsOK = false;
-      // await this.sleep(5000);
-      try {
-        console.log('before get')
-        const response = await axios.get(`http://${BACKEND_HOST}/ehr/${ehrid}/vehrstatus`,
-          {
-            headers: {
-              'Authorization': `Bearer ${localStorage.getItem("authToken")}`
-            },
-            params: {
-              data: 'versionedinfo'
-            },
-            timeout: 2000000,
-          });
-        this.resultsOK = true;
-        return response.data.ehrstatus;
-      }
-      catch (error) {
-        console.error("Error in getehrstatusversionedinfo:", error);
-        if (error?.response?.status) {
-          if (error.response.status === 401) {
-            console.error("Unauthorized access. Please login again.");
-            this.logout();
-            return
-          }
-          if (error.response.status >= 400 && error.response.status <= 500) {
-            return error.response.data;
-          }
-
-          throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
-        }
-      } finally {
-        this.isLoading = false;
-      }
-    },
-    async getehrstatusversionedhistory(ehrid) {
-      console.log('inside getehrstatusversionedhistory')
-      console.log(ehrid)
-      console.log(localStorage.getItem("authToken"))
-      this.isLoading = true;
-      this.resultsOK = false;
-      // await this.sleep(5000);
-      try {
-        console.log('before get')
-        const response = await axios.get(`http://${BACKEND_HOST}/ehr/${ehrid}/vehrstatus`,
-          {
-            headers: {
-              'Authorization': `Bearer ${localStorage.getItem("authToken")}`
-            },
-            params: {
-              data: 'versionedhistory'
-            },
-            timeout: 2000000,
-          });
-        this.resultsOK = true;
-        return response.data.ehrstatus;
-      }
-      catch (error) {
-        console.error("Error in getehrstatusversionedhistory:", error);
-        if (error?.response?.status) {
-          if (error.response.status === 401) {
-            console.error("Unauthorized access. Please login again.");
-            this.logout();
-            return
-          }
-          if (error.response.status >= 400 && error.response.status <= 500) {
-            return error.response.data;
-          }
-
-          throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
-        }
-      } finally {
-        this.isLoading = false;
-      }
-    },
-    async getehrstatusversionedattime(ehrid, timestamp) {
-      console.log('inside getehrstatusversionedattime')
-      console.log(ehrid)
-      console.log(localStorage.getItem("authToken"))
-      this.isLoading = true;
-      this.resultsOK = false;
-      // await this.sleep(5000);
-      try {
-        console.log('before get')
-        const response = await axios.get(`http://${BACKEND_HOST}/ehr/${ehrid}/vehrstatus`,
-          {
-            headers: {
-              'Authorization': `Bearer ${localStorage.getItem("authToken")}`
-            },
-            params: {
-              data: timestamp
-            },
-            timeout: 2000000,
-          });
-        this.resultsOK = true;
-        return response.data.ehrstatus;
-      }
-      catch (error) {
-        console.error("Error in getehrstatusversionedattime:", error);
-        if (error?.response?.status) {
-          if (error.response.status === 401) {
-            console.error("Unauthorized access. Please login again.");
-            this.logout();
-            return
-          }
-          if (error.response.status >= 400 && error.response.status <= 500) {
-            return error.response.data;
-          }
-
-          throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
-        }
-      } finally {
-        this.isLoading = false;
-      }
-    },
-    async getehrstatusversionedbyversion(ehrid, version) {
-      console.log('inside getehrstatusversionedbyversion')
-      console.log(ehrid)
-      console.log(localStorage.getItem("authToken"))
-      this.isLoading = true;
-      this.resultsOK = false;
-      // await this.sleep(5000);
-      try {
-        console.log('before get')
-        const response = await axios.get(`http://${BACKEND_HOST}/ehr/${ehrid}/vehrstatus`,
-          {
-            headers: {
-              'Authorization': `Bearer ${localStorage.getItem("authToken")}`
-            },
-            params: {
-              data: version
-            },
-            timeout: 2000000,
-          });
-        this.resultsOK = true;
-        return response.data.ehrstatus;
-      }
-      catch (error) {
-        console.error("Error in getehrstatusversionedbyversion:", error);
-        if (error?.response?.status) {
-          if (error.response.status === 401) {
-            console.error("Unauthorized access. Please login again.");
-            this.logout();
-            return
-          }
-          if (error.response.status >= 400 && error.response.status <= 500) {
-            return error.response.data;
-          }
-
-          throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
-        }
-      } finally {
-        this.isLoading = false;
-      }
-    },
-    async postdirectory(ehrid, folder) {
-      console.log('inside postdirectory')
-      console.log('folder=', folder);
-      console.log(localStorage.getItem("authToken"))
-      this.isLoading = true;
-      this.resultsOK = false;
-      const folderstring = JSON.stringify(folder);
-      // await this.sleep(5000);
-      try {
-        console.log('before post');
-        const response = await axios.post(`http://${BACKEND_HOST}/ehr/${ehrid}/directory`,
-          { "directory": folderstring },
-          {
-            headers: {
-              'Authorization': `Bearer ${localStorage.getItem("authToken")}`
-            },
-            timeout: 2000000,
-          });
-        return response.data.folder;
-      }
-      catch (error) {
-        console.error("Error in postdirectory:", error);
-        if (error?.response?.status) {
-          if (error.response.status === 401) {
-            console.error("Unauthorized access. Please login again.");
-            this.logout();
-            return
-          }
-          if (error.response.status >= 400 && error.response.status <= 500) {
-            return error.response.data;
-          }
-
-          throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
-        }
-      } finally {
-        this.isLoading = false;
-      }
-    },
-    async putdirectory(ehrid, folder, foldervid) {
-      console.log('inside putdirectory')
-      console.log('folder=', folder);
-      console.log(localStorage.getItem("authToken"))
-      this.isLoading = true;
-      this.resultsOK = false;
-      const folderstring = JSON.stringify(folder);
-      // await this.sleep(5000);
-      try {
-        const response = await axios.put(`http://${BACKEND_HOST}/ehr/${ehrid}/directory`,
-          { "directory": folderstring, "directoryVersionedId": foldervid },
-          {
-            headers: {
-              'Authorization': `Bearer ${localStorage.getItem("authToken")}`
-            },
-            timeout: 2000000,
-          });
-        return response.data.folder;
-      }
-      catch (error) {
-        console.error("Error in postdirectory:", error);
-        if (error?.response?.status) {
-          if (error.response.status === 401) {
-            console.error("Unauthorized access. Please login again.");
-            this.logout();
-            return
-          }
-          if (error.response.status >= 400 && error.response.status <= 500) {
-            return error.response.data;
-          }
-
-          throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
-        }
-      } finally {
-        this.isLoading = false;
-      }
-    },
-    async getdirectoryattime(ehrid, timestamp, path, format) {
-      console.log('inside getdirectoryattime')
-      console.log(ehrid)
-      console.log(localStorage.getItem("authToken"))
-      this.isLoading = true;
-      this.resultsOK = false;
-      // await this.sleep(5000);
-      try {
-        console.log('before get')
-        const response = await axios.get(`http://${BACKEND_HOST}/ehr/${ehrid}/directory`,
-          {
-            headers: {
-              'Authorization': `Bearer ${localStorage.getItem("authToken")}`
-            },
-            params: {
-              data: timestamp,
-              path: path,
-              format: format
-            },
-            timeout: 2000000,
-          });
-        this.resultsOK = true;
-        return response.data.folder;
-      }
-      catch (error) {
-        console.error("Error in getdorectoryattime:", error);
-        if (error?.response?.status) {
-          if (error.response.status === 401) {
-            console.error("Unauthorized access. Please login again.");
-            this.logout();
-            return
-          }
-          if (error.response.status >= 400 && error.response.status <= 500) {
-            return error.response.data;
-          }
-
-          throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
-        }
-      } finally {
-        this.isLoading = false;
-      }
-    },
-    async getdirectorybyversion(ehrid, version, path, format) {
-      console.log('inside getdirectorybyversion')
-      console.log(ehrid)
-      console.log(localStorage.getItem("authToken"))
-      this.isLoading = true;
-      this.resultsOK = false;
-      // await this.sleep(5000);
-      try {
-        console.log('before get')
-        const response = await axios.get(`http://${BACKEND_HOST}/ehr/${ehrid}/directory`,
-          {
-            headers: {
-              'Authorization': `Bearer ${localStorage.getItem("authToken")}`
-            },
-            params: {
-              data: version,
-              path: path,
-              format: format
-            },
-            timeout: 2000000,
-          });
-        this.resultsOK = true;
-        return response.data.folder;
-      }
-      catch (error) {
-        console.error("Error in getdirectorybyversion:", error);
-        if (error?.response?.status) {
-          if (error.response.status === 401) {
-            console.error("Unauthorized access. Please login again.");
-            this.logout();
-            return
-          }
-          if (error.response.status >= 400 && error.response.status <= 500) {
-            return error.response.data;
-          }
-
-          throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
-        }
-      } finally {
-        this.isLoading = false;
-      }
-    },
-    async deletedirectory(ehrid, version) {
-      console.log('inside deletedirectory')
-      console.log(ehrid)
-      console.log(localStorage.getItem("authToken"))
-      this.isLoading = true;
-      this.resultsOK = false;
-      // await this.sleep(5000);
-      try {
-        console.log('before get')
-        const response = await axios.delete(`http://${BACKEND_HOST}/ehr/${ehrid}/directory`,
-          {
-            headers: {
-              'Authorization': `Bearer ${localStorage.getItem("authToken")}`
-            },
-            params: {
-              directoryversionedId: version
-            },
-            timeout: 2000000,
-          });
-        this.resultsOK = true;
-        return response.data.folder;
-      }
-      catch (error) {
-        console.error("Error in deletedirectory:", error);
-        if (error?.response?.status) {
-          if (error.response.status === 401) {
-            console.error("Unauthorized access. Please login again.");
-            this.logout();
-            return
-          }
-          if (error.response.status >= 400 && error.response.status <= 500) {
-            return error.response.data;
-          }
-
-          throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
-        }
-      } finally {
-        this.isLoading = false;
-      }
-    },
-    formatXml(xml) {
-      let formatted = '';
-      const reg = /(>)(<)(\/*)/g;
-      xml = xml.replace(reg, '$1\n$2$3'); // Ensuring proper line breaks between tags
-
-      let pad = 0;
-      xml.split('\n').forEach(node => {
-        // Decrease indentation before closing tags
-        if (node.match(/^<\/\w/)) {
-          pad -= 1;
-        }
-
-        // Add indentation and the node itself
-        formatted += '  '.repeat(Math.max(pad, 0)) + node + '\n'; // Ensure pad is not negative
-
-        // Increase indentation after opening tags (not self-closing)
-        if (node.match(/^<[^!/?\w]/) && !node.endsWith('/>')) {
-          pad += 1;
-        }
-      });
-
-      return formatted;
-    }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
   },
 });
 </script>
-
 
 <style scoped>
 #app {
@@ -2014,10 +831,6 @@ h1 {
 
 .method-item button {
   width: 100%;
-}
-
-.method-actions {
-  margin-bottom: 0px;
 }
 
 .parameter-container {
@@ -2162,13 +975,6 @@ h1 {
   background: #bad489
 }
 
-.file-input {
-  padding: 20px;
-  margin-bottom: 30px;
-  /* display: flex;
-  flex-direction: column; */
-}
-
 .radio-group {
   display: flex;
   flex-wrap: wrap;
@@ -2204,58 +1010,80 @@ h1 {
   margin-bottom: 30px;
 }
 
+/* The form editor: the generated field tree and the flat composition it
+   describes. */
+.input-section {
+  margin-bottom: 10px;
+}
 
-.form-check-group {
+.form-group {
   display: flex;
-  /* align-items: center; */
-  width: 100%;
-  column-gap: 20px;
-  margin-bottom: 25px;
-  /* margin-left: 30%; */
-  /* Ensures the container spans the full width */
-}
-
-
-.form-check {
-  display: inline-flex;
-  flex-direction: row;
-  /* align-items: center; */
-  /* margin-right: 0px; */
-  /* margin-bottom: 100px; */
-  /* min-width: 0px; */
-  /* text-align: center; */
   align-items: center;
-  margin-bottom: 0px;
-  padding: 0px;
-  line-height: 1;
-  row-gap: 0px;
-  height: auto;
-  /* padding: 0px; */
+  gap: 8px;
+  margin-bottom: 6px;
 }
 
-
-.form-check-input {
-  /* margin-top: 0px; */
-  margin-bottom: 0px;
-  padding: 0px;
-  vertical-align: top;
-  line-height: 1;
-  vertical-align: middle;
+.form-group label {
+  font-size: 0.8em;
+  min-width: 90px;
+  text-align: right;
 }
 
-.form-check-label {
-  /* margin: 0; */
-  margin: 0px;
-  padding: 0px;
+.form-group input,
+.form-group select {
+  font-size: 0.8em;
+  width: 260px;
+}
+
+.form-note {
   font-size: 0.7em;
-  line-height: 1;
-  vertical-align: middle;
+  font-style: italic;
+  color: #cfcfcf;
+  margin: 4px 0;
 }
 
-.results-button-save {
+.no-method-note {
+  font-size: 0.75em;
+  font-style: italic;
+  color: #cfcfcf;
+}
+
+.form-editor {
+  margin-top: 12px;
+}
+
+.form-editor-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.form-version {
+  font-size: 0.7em;
+  font-style: italic;
+  color: #cfcfcf;
+}
+
+.form-warning {
+  font-size: 0.75em;
+  color: #ff8f7a;
+  margin: 4px 0;
+}
+
+.form-payload h4 {
+  font-size: 0.8em;
+  margin: 8px 0 4px 0;
+}
+
+.form-payload pre {
+  font-size: 0.7em;
+  max-height: 300px;
+  overflow: auto;
+}
+
+.action-button {
   display: flex;
   justify-content: center;
-  margin-bottom: 10px;
-  z-index: 1;
 }
 </style>

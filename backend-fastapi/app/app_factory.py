@@ -20,6 +20,7 @@ from app.routes.contribution.contribution import router as contribution_router
 from app.routes.query.query import router as query_router
 from app.routes.demographic.demographic import router as demographic_router
 from app.routes.archetype.archetype import router as archetype_router
+from app.routes.form.form import router as form_router
 from app.routes.terminology.terminology import router as terminology_router
 from app.routes.message.message import router as message_router
 from app.routes.admin.admin import router as admin_router
@@ -92,6 +93,7 @@ def create_app():
         demographic_router, prefix="/demographic", tags=["demographic"]
     )
     app.include_router(archetype_router, prefix="/archetype", tags=["archetype"])
+    app.include_router(form_router, prefix="/form", tags=["form"])
     app.include_router(
         terminology_router, prefix="/terminology", tags=["terminology"]
     )

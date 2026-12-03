@@ -229,6 +229,63 @@ never loaded. EHRbase stores no archetype and keeps no ADL 2 template source —
 only the OPT XML an upload carried — so the icons are not offered there and the
 three routes answer 400.
 
+### Forms built from the template (FerroEHR)
+
+The **Form** page turns a template into a data-entry form and posts the
+composition the form describes. The field tree comes from the template's
+**WebTemplate** (`definition/template/adl1.4/{id}` with
+`Accept: application/openehr.wt+json`), because that is what carries the
+labels, the value types, the candidate lists of a code phrase and the
+cardinality: one field per template element, a select for a code phrase with
+candidates, and a `+` / `−` pair on every repeatable element or group (`+`
+adds an occurrence, `−` drops the last one together with its values, because
+renumbering a middle occurrence would silently move its data). Only the
+**ADL 1.4** templates are offered: the WebTemplate JSON exists only for them,
+and an ADL 2 template refuses that content type, which the page reports as
+`No WebTemplate returned for template <id>`.
+
+The user chooses what happens to a form, the tool never decides on its own:
+
+| Method | Route | What it does |
+| ------ | ----- | ------------ |
+| *Create Form* (Post) | `POST /form/?templateid=` | generates the field tree from the template and saves it |
+| *Update Form* (Put) | `PUT /form/?templateid=` | regenerates the tree, keeping the values whose element still exists |
+| *Run Form* (Run) | `GET /form/?templateid=` | loads a saved form to fill in and post |
+| *Delete Form* (Del) | `DELETE /form/?templateid=` | removes the saved form |
+
+`PUT /form/values/?templateid=` stores the values typed into a form and
+`GET /form/forms` lists the saved ones, so both dropdowns — the templates the
+server stores and the forms the tool stores — are filled from what already
+exists rather than asking for a name to type.
+
+A form is a file of the tool, not of the CDR: one JSON document per template at
+`backend-fastapi/forms/<template_id>.json`, holding the field tree, the
+template id and version and the current values. `OPENEHRTOOL_FORMS_DIR`
+relocates that folder. A template id doubles as a file name, so it is checked
+against a strict allowlist before it is used.
+
+Under the generated form, two buttons:
+
+- **save form** stores the values typed into the fields.
+- **insert composition** posts the composition through the existing
+  `POST /composition/?ehrid=&templateid=&format=flat`, so the form page and
+  the Composition page send the same request and get the same answer: the
+  composition id on success, the reason FerroEHR gave on a refusal.
+
+The flat composition the fields currently describe is printed below the form,
+and it is the very object that gets posted. Occurrence indices are written
+only on repeatable nodes (`prescription/medication_order:0/narrative`), and
+the composition context is written the way the flat format reads it —
+`ctx/time`, `ctx/setting`, `ctx/composer_name`, `ctx/composer_id` — plus
+`ctx/language` and `ctx/territory`, which the tool always adds because the
+template's own `language` and `territory` nodes carry no input of their own.
+Two flat-format rules are handled while generating: a `DV_DURATION` becomes
+one ISO 8601 field instead of its `|year` / `|month` / `|day` components (the
+converter refuses those), and a code phrase's `|other` is marked as mutually
+exclusive with `|code`, so filling both warns before the POST instead of
+showing the 400 afterwards. Forms are FerroEHR-only: with an EHRbase session
+the page says so, and the six `/form` routes answer 400.
+
 ### Terminology domain (FerroEHR)
 
 The **Terminology** page (sidebar icon, after Archetype) covers FerroEHR's
@@ -688,6 +745,7 @@ Note: changing the key invalidates all previously issued tokens (users must log 
 | `EHRBASESERVER_nodename` | EHRBase node name (overrides the settings file) | from settings file |
 | `REDISSERVER_hostname` | Redis host (overrides the settings file) | `localhost` |
 | `REDISSERVER_port` | Redis port (overrides the settings file) | `6379` |
+| `OPENEHRTOOL_FORMS_DIR` | Folder holding one JSON file per saved form | `backend-fastapi/forms` |
 
 An origin includes its port: `http://frontend.localhost` (nginx behind Traefik, port 80) and `http://frontend.localhost:8180` (Vite dev server) are **two different origins**, and both are in the default list. If you serve the frontend somewhere else, list that exact origin, for example:
 
@@ -738,7 +796,7 @@ After logging in, the left sidebar gives access to the sections, each organized 
 - **Contribution** – post/get contributions (JSON or XML), audit metadata.
 - **Admin** – administrative operations: update/delete templates, update/delete EHRs, delete stored queries and directories, delete contributions.
 - **Log** – browse the activity log recorded in Redis, filterable by user/outcome/order.
-- **Form** – a simple form-based composition insertion helper.
+- **Form** – generates a data-entry form from a template's WebTemplate, saves it under `forms/` and posts the flat composition it describes (FerroEHR only, see [Forms built from the template](#forms-built-from-the-template-ferroehr)).
 
 The right sidebar caches the ids of the artefacts (EHRs, templates, compositions, queries, and on a FerroEHR session the demographic parties, each shown with its kind, plus the definitions the server stores: ADL 2 templates and ADL 1.4 / ADL 2 archetypes) seen in the current session, and the info modals (the "i" buttons) list them. Results are shown in a window where you can copy or download them as a file.
 
@@ -814,16 +872,17 @@ openEHRTool-v2/
 │   │   ├── dependencies/                   auth + session dependencies
 │   │   ├── routes/                         REST endpoints (auth, ehr, template,
 │   │   │                                   composition, contribution, query,
-│   │   │                                   rsidebar, dashboard, log, admin)
+│   │   │                                   form, rsidebar, dashboard, log, admin)
 │   │   ├── backend_ehrbase/                EHRBase HTTP client
 │   │   ├── backend_redis/                  Redis client
 │   │   ├── config.py                       env/cfg configuration (SECRET_KEY, ...)
 │   │   ├── security.py                     JWT creation/validation
 │   │   └── utils.py                        log filters, search parser, helpers
+│   ├── forms/                              one JSON file per saved form (runtime)
 │   └── tests/                              unit + integration tests (pytest)
 ├── frontend-vue/           Vue 3 frontend (Vite)
 │   ├── src/views/                          one view per sidebar section
-│   ├── src/components/                     modals, sidebar, charts
+│   ├── src/components/                     modals, sidebar, charts, form node
 │   ├── src/auth.js                         session helpers (token, /auth/session)
 │   ├── src/router/                         routes + auth guard
 │   └── tests/                              unit + integration tests (vitest)
