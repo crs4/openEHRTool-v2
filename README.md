@@ -345,7 +345,9 @@ The response is an ordinary result set whose `meta.cohort` block adds `size`,
 `privacy.cohort.small_cell_threshold` served EHRs (5 by default) the rows are
 withheld and `suppressed` says so: on a small test stack that is the normal
 answer for a cohort of one or two EHRs, not a failure. The threshold is a
-deployment setting, and `0` turns suppression off.
+deployment setting, and `0` turns suppression off — the two FerroEHR stacks
+here set it to `0`, since they carry a handful of EHRs and their cohort is
+meant to be seen.
 
 ### Admin extensions (FerroEHR)
 

@@ -604,6 +604,14 @@ configs:
       [privacy.cohort]
       subjects = true
 
+      # Below this many served EHRs the rows are withheld and
+      # meta.cohort.suppressed says so: a cohort too small to be safe to
+      # serve. The default 5 fits a deployment with many patients; these
+      # stacks carry a handful of EHRs, where a cohort of one or two is the
+      # expected answer and suppression would read as a broken query. 0 turns
+      # suppression off.
+      small_cell_threshold = 0
+
       # The IHE patient identity source FerroEHR asks over PIXm (ITI-83), the
       # FerroPIX service above, with the client credentials grant of the
       # development issuer. The client id is the one FerroPIX's
