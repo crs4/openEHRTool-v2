@@ -22,6 +22,29 @@ function responseFor(url, params = {}) {
   if (url.includes('/template/templates')) {
     return { status: 200, data: params.adl === 'adl2' ? TEMPLATES_ADL2 : TEMPLATES };
   }
+  if (/\/template\/adl14\/[^/]+\/adl2/.test(url)) {
+    // Convert Template to ADL2 answers with one root per converted archetype,
+    // holding the ADL 2 source, plus the slot structure of the set
+    return {
+      status: 200,
+      data: {
+        template: {
+          roots: [{
+            archetype_id: 'openEHR-EHR-COMPOSITION.prescription.v1.0.0',
+            adl2: 'archetype (adl_version=2.0.6)\n\topenEHR-EHR-COMPOSITION.prescription.v1\n',
+            log: {},
+            conversion_details: {},
+          }],
+          structure: [{
+            parent_archetype_id: 'openEHR-EHR-COMPOSITION.prescription.v1.0.0',
+            parent_path: '/content',
+            slot_node_id: 'at0000',
+            child_archetype_id: 'openEHR-EHR-SECTION.adhoc.v1',
+          }],
+        },
+      },
+    };
+  }
   if (url.includes('/template/')) {
     return { status: 200, data: { template: 'template tpl-adl2\n' } };
   }
@@ -227,6 +250,14 @@ describe('TemplatePage (integration)', () => {
 
     const call = axios.get.mock.calls.find(([url]) => url.includes('/template/adl14/'));
     expect(call[0]).toBe('http://localhost:5000/template/adl14/tpl1/adl2');
+
+    // the answer carries ADL 2 source: one readable block per root, plus the
+    // slot structure, instead of one line of escaped JSON
+    const results = wrapper.find('.results-content pre').text();
+    expect(results).toContain('=== openEHR-EHR-COMPOSITION.prescription.v1.0.0 ===');
+    expect(results).toContain('archetype (adl_version=2.0.6)\n\topenEHR-EHR-COMPOSITION.prescription.v1');
+    expect(results).toContain('=== structure ===');
+    expect(results).not.toContain('\\n');
   });
 
   it('Convert Template to ADL2 senza id blocca il submit', async () => {

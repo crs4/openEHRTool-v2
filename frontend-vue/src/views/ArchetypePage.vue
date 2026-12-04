@@ -68,6 +68,19 @@
 
                   <input v-if="param.type !== 'select'" v-model="param.value" :type="param.type"
                     :placeholder="param.placeholder" />
+                  <!-- An id is picked from what the server already holds, not
+                       typed from memory: the list is read when the page opens
+                       and refreshed whenever the set of ids changes. -->
+                  <select v-else v-model="param.value" class="form-select">
+                    <option disabled value="">{{ placeholderText }}</option>
+                    <option v-for="optionValue in this[param.optionsKey]" :key="optionValue" :value="optionValue">
+                      {{ optionValue }}
+                    </option>
+                  </select>
+                  <p
+                    v-if="param.type === 'select' && !isLoadingArchetypeNames && (!this[param.optionsKey] || this[param.optionsKey].length === 0)">
+                    Could not load the stored archetype list.
+                  </p>
                 </div>
 
                 <!-- Storing an archetype is a source text: the file fills the
@@ -149,6 +162,7 @@ import axios from 'axios';
 import Circle4Spinner from '@/components/ui/Circle4Spinner.vue';
 import { BACKEND_HOST } from '@/config';
 import { clearAuth, getPlatform } from '@/auth';
+import { formatAdlResults, errorDetail } from '@/adlresults';
 
 
 
@@ -191,6 +205,10 @@ export default defineComponent({
       methodActions: [],
       currentMethods: [],
       currentParams: [],
+      // ids offered by the dropdowns: what the server already holds
+      archetypeNames: [],
+      isLoadingArchetypeNames: false,
+      placeholderText: 'Select a stored archetype',
       currentBody: false,
       labelBody: null,
       bodyText: '',
@@ -221,6 +239,10 @@ export default defineComponent({
     this.fetchCompositionData();
     this.fetchAQLData();
     this.currentMethods = this.getMethodsForArchetype();
+    if (this.isFerroehr) {
+      // the dropdowns are fed by the ids already stored on the server
+      this.fetchArchetypeNames().catch(() => {});
+    }
   },
   watch: {
     methodType() {
@@ -340,13 +362,13 @@ export default defineComponent({
         [//2
         ],
         [//3
-          { label: "Archetype Id", value: "", type: "text", placeholder: "openEHR-EHR-CLUSTER.x.v1.0.0" },
+          { label: "Archetype Id", value: "", type: "select", optionsKey: "archetypeNames" },
         ],
         [//4
-          { label: "Archetype Id", value: "", type: "text", placeholder: "openEHR-EHR-CLUSTER.x.v1.0.0" },
+          { label: "Archetype Id", value: "", type: "select", optionsKey: "archetypeNames" },
         ],
         [//5
-          { label: "Archetype Id", value: "", type: "text", placeholder: "openEHR-EHR-CLUSTER.x.v1.0.0" },
+          { label: "Archetype Id", value: "", type: "select", optionsKey: "archetypeNames" },
         ],
         [//6
           { label: "Offset", value: "", type: "text", placeholder: "Row offset (default 0)" },
@@ -441,11 +463,16 @@ export default defineComponent({
             return;
           }
           archResults = await this.storearchetypeadl14(this.bodyText);
+          // the stored set just grew: the dropdowns must offer the new id
+          this.fetchArchetypeNames().catch(() => {});
         } else if (action === 'submit_arch_get_adl14') {
+          this.resultsName = `${archetypeId}.adl`;
           archResults = await this.getarchetypeadl14(archetypeId);
         } else if (action === 'submit_arch_delete_adl14') {
           archResults = await this.deletearchetypeadl14(archetypeId);
+          this.fetchArchetypeNames().catch(() => {});
         } else if (action === 'submit_arch_convert_adl2') {
+          this.resultsName = `${archetypeId}.adl2.txt`;
           archResults = await this.convertarchetypeadl2(archetypeId);
         } else if (action === 'submit_arch_list_adl2') {
           const { offset, fetch } = this.pagingParams();
@@ -464,12 +491,24 @@ export default defineComponent({
           this.resultsOK = false;
           return;
         }
-        this.results = JSON.stringify(archResults, null, 2);
+        // ADL source stays readable: line breaks are shown, not escaped
+        this.results = formatAdlResults(archResults);
         this.resultsOK = true;
       }
       catch (error) {
         console.error("Error in executeAction:", error);
-        this.results = `Error: ${error.message}`;
+        if (error?.response?.status === 401) {
+          console.error("Unauthorized access. Please login again.");
+          this.logout();
+          return;
+        }
+        // the reason the server gave, never axios' generic status message
+        if (error?.response) {
+          const detail = errorDetail(error.response.data);
+          this.results = typeof detail === 'string' ? detail : JSON.stringify(detail, null, 2);
+        } else {
+          this.results = `The openEHRTool server could not be reached: ${error.message}`;
+        }
       }
       finally {
         this.isLoading = false;
@@ -487,6 +526,24 @@ export default defineComponent({
       const response = await axios.get(`http://${BACKEND_HOST}/archetype/adl14/list`,
         { headers: this.authHeaders(), params, timeout: 2000000 });
       return response.data.archetypes;
+    },
+    // The ids behind the Archetype Id dropdowns: exactly what the list route
+    // answers with, so a choice from the tendina is always a stored id.
+    async fetchArchetypeNames() {
+      if (!localStorage.getItem("authToken")) {
+        return;
+      }
+      try {
+        this.isLoadingArchetypeNames = true;
+        const response = await axios.get(`http://${BACKEND_HOST}/archetype/adl14/list`,
+          { headers: this.authHeaders(), timeout: 2000000 });
+        this.archetypeNames = response.data.archetypes || [];
+      } catch (error) {
+        console.error("Error fetching stored archetypes:", error);
+        this.archetypeNames = [];
+      } finally {
+        this.isLoadingArchetypeNames = false;
+      }
     },
     async storearchetypeadl14(archetype) {
       const response = await axios.post(`http://${BACKEND_HOST}/archetype/adl14`,

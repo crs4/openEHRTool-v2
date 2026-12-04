@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { mount } from '@vue/test-utils';
 import axios from 'axios';
 import ArchetypePage from '@/views/ArchetypePage.vue';
-import { makeRouter, blankRoutes, resetStorage, flush, fileNamed, until } from '../support';
+import { makeRouter, blankRoutes, resetStorage, flush, fileNamed, until, httpError } from '../support';
 
 vi.mock('axios');
 
@@ -20,6 +20,33 @@ function responseFor(url) {
   if (url.includes('/rsidebar/compositions')) return { status: 200, data: { compositions: [] } };
   if (url.includes('/rsidebar/queries')) return { status: 200, data: { queries: [] } };
   if (url.includes('/archetype/adl2/count')) return { status: 200, data: { count: '7' } };
+  // Convert Archetype to ADL2 answers with one root per converted archetype:
+  // the ADL 2 source itself, plus the slot structure of the archetype set
+  if (/\/archetype\/adl14\/openEHR[^/]+\/adl2/.test(url)) {
+    return {
+      status: 200,
+      data: {
+        archetype: {
+          roots: [{
+            archetype_id: ARCHETYPE_ID,
+            adl2: 'archetype (adl_version=2.0.6)\n\topenEHR-EHR-CLUSTER.x.v1\n',
+            log: {},
+            conversion_details: {},
+          }],
+          structure: [{
+            parent_archetype_id: ARCHETYPE_ID,
+            parent_path: '/items',
+            slot_node_id: 'at0001',
+            child_archetype_id: 'openEHR-EHR-CLUSTER.y.v1',
+          }],
+        },
+      },
+    };
+  }
+  // Retrieve Archetype ADL1.4 answers with the ADL source as plain text
+  if (/\/archetype\/adl14\/openEHR(?!\/adl2)/.test(url)) {
+    return { status: 200, data: { archetype: 'archetype (adl_version=1.4)\n\topenEHR-EHR-CLUSTER.x.v1\n' } };
+  }
   return { status: 200, data: { archetypes: [ARCHETYPE_ID], archetype: { status: 'success' } } };
 }
 
@@ -92,7 +119,10 @@ describe('ArchetypePage (integrazione)', () => {
     await buttonByText(wrapper, 'Submit').trigger('click');
     await flush();
 
-    const call = axios.get.mock.calls.find(([url]) => url.includes('/archetype/adl14/list'));
+    // the page also reads the stored ids when it opens, to fill the Archetype
+    // Id dropdowns: the paging call is the one that carries the paging params
+    const call = axios.get.mock.calls
+      .find(([url, config]) => url.includes('/archetype/adl14/list') && config?.params);
     expect(call[0]).toBe('http://localhost:5000/archetype/adl14/list');
     expect(call[1].params).toEqual({ offset: '0', fetch: '20' });
   });
@@ -112,6 +142,29 @@ describe('ArchetypePage (integrazione)', () => {
       { archetype: 'archetype openEHR-EHR-CLUSTER.x.v1.0.0' },
       expect.anything()
     );
+  });
+
+  it('un errore del server arriva con la sua motivazione, non con un errore generico', async () => {
+    localStorage.setItem('platform', 'ferroehr');
+    axios.post = vi.fn(async (url) => {
+      if (url.includes('/archetype/adl14')) {
+        throw httpError(406, {
+          archetype: { detail: 'this response is available as application/json only' },
+        });
+      }
+      return responseFor(url);
+    });
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'Store Archetype ADL1.4');
+    await wrapper.find('textarea').setValue('archetype openEHR-EHR-CLUSTER.x.v1.0.0');
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    const results = wrapper.find('.results-content pre').text();
+    expect(results).toContain('this response is available as application/json only');
+    expect(results).not.toContain('Request failed with status code');
   });
 
   it('Store Archetype ADL1.4 legge il sorgente ADL da un file', async () => {
@@ -185,6 +238,14 @@ describe('ArchetypePage (integrazione)', () => {
 
     const call = axios.get.mock.calls.find(([url]) => url.includes('/adl2'));
     expect(call[0]).toBe(`http://localhost:5000/archetype/adl14/${ARCHETYPE_ID}/adl2`);
+
+    // the answer carries ADL source: it is laid out as one readable block per
+    // root, with real line breaks, not as one escaped JSON line
+    const results = wrapper.find('.results-content pre').text();
+    expect(results).toContain(`=== ${ARCHETYPE_ID} ===`);
+    expect(results).toContain('archetype (adl_version=2.0.6)\n\topenEHR-EHR-CLUSTER.x.v1');
+    expect(results).toContain('=== structure ===');
+    expect(results).not.toContain('\\n');
   });
 
   it('Delete Archetype ADL1.4 chiama DELETE sull id', async () => {
@@ -219,6 +280,9 @@ describe('ArchetypePage (integrazione)', () => {
     const { wrapper } = makeWrapper();
     await flush();
 
+    // the page reads the stored ids as it opens, to fill the dropdowns: only
+    // what the submit itself does is of interest here
+    axios.get.mockClear();
     await selectMethod(wrapper, 'Retrieve Archetype ADL1.4');
     await buttonByText(wrapper, 'Submit').trigger('click');
     await flush();
@@ -226,6 +290,32 @@ describe('ArchetypePage (integrazione)', () => {
     expect(wrapper.text()).toContain('Archetype Id is required');
     const archCalls = axios.get.mock.calls.filter(([url]) => url.includes('/archetype/'));
     expect(archCalls).toHaveLength(0);
+  });
+
+  it("Retrieve Archetype ADL1.4 offre gli id gia' conservati in una tendina", async () => {
+    localStorage.setItem('platform', 'ferroehr');
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    // the list the server holds arrives as the page opens
+    expect(axios.get.mock.calls.some(([url]) => url.includes('/archetype/adl14/list'))).toBe(true);
+    await flush();
+
+    await selectMethod(wrapper, 'Retrieve Archetype ADL1.4');
+    await flush();
+
+    const select = wrapper.find('.parameter-form select');
+    expect(select.exists()).toBe(true);
+    expect(select.findAll('option').map((o) => o.text())).toContain(ARCHETYPE_ID);
+
+    await select.setValue(ARCHETYPE_ID);
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    const call = axios.get.mock.calls.find(([url]) => url.includes(`/archetype/adl14/${ARCHETYPE_ID}`));
+    expect(call).toBeTruthy();
+    // the ADL source is shown as it came, not as escaped JSON
+    expect(wrapper.find('.results-content pre').text()).toContain('archetype (adl_version=1.4)');
   });
 
   it('List Artefacts ADL2 chiama GET /archetype/artefact/adl2', async () => {

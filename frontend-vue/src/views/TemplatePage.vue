@@ -182,6 +182,7 @@ import axios from 'axios';  // Import axios for making HTTP requests
 import Circle4Spinner from '@/components/ui/Circle4Spinner.vue';
 import { BACKEND_HOST } from '@/config';
 import { clearAuth, getPlatform } from '@/auth';
+import { formatAdlResults } from '@/adlresults';
 
 
 
@@ -602,8 +603,9 @@ export default defineComponent({
         }
         try {
           const templateResults = await this.converttemplateadl2(cid.value);
-          this.resultsName = 'results.json';
-          this.results = JSON.stringify(templateResults, null, 2);
+          // the answer carries ADL 2 source: show it as text, not escaped JSON
+          this.resultsName = `${cid.value}.adl2.txt`;
+          this.results = formatAdlResults(templateResults);
           this.resultsOK = true;
         }
         catch (error) {
