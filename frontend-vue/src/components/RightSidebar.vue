@@ -70,7 +70,7 @@ export default {
       // at 2, 3 and 4, so no two of the new popups ever cover each other.
       definitionLists: {
         templatesAdl2: {
-          title: 'Stored ADL 2 templates:',
+          title: 'Stored ADL2.0 templates:',
           url: '/rsidebar/templates-adl2',
           listKey: 'templates',
           position: 2,
@@ -90,7 +90,7 @@ export default {
           items: [],
         },
         archetypesAdl2: {
-          title: 'Stored ADL 2 archetypes:',
+          title: 'Stored ADL2.0 archetypes:',
           url: '/rsidebar/archetypes-adl2',
           listKey: 'archetypes',
           position: 4,
@@ -113,9 +113,9 @@ export default {
     // ADL 2 template source, only the OPT XML an upload carried.
     if (getPlatform() === 'ferroehr') {
       this.menuItems.push({ label: 'Party', name: 'party', iconType: "svg", icon: partyicon });
-      this.menuItems.push({ label: 'Templates ADL2', name: 'templatesAdl2', iconType: "svg", icon: templateadl2icon });
+      this.menuItems.push({ label: 'Templates ADL2.0', name: 'templatesAdl2', iconType: "svg", icon: templateadl2icon });
       this.menuItems.push({ label: 'Archetypes ADL1.4', name: 'archetypesAdl14', iconType: "svg", icon: archetypeadl14icon });
-      this.menuItems.push({ label: 'Archetypes ADL2', name: 'archetypesAdl2', iconType: "svg", icon: archetypeadl2icon });
+      this.menuItems.push({ label: 'Archetypes ADL2.0', name: 'archetypesAdl2', iconType: "svg", icon: archetypeadl2icon });
     }
   },
   methods: {

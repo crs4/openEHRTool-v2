@@ -3,10 +3,12 @@ import { mount } from '@vue/test-utils';
 import axios from 'axios';
 import RightSidebar from '@/components/RightSidebar.vue';
 import { makeRouter, blankRoutes, resetStorage, flush, httpError } from '../support';
-// `?raw` is Vite's suffix for importing a file's text: the two template icons
-// are checked as source here, so they are read rather than rendered.
-import adl14Icon from '@/assets/template-adl14-icon.svg?raw';
-import adl2Icon from '@/assets/template-adl2-icon.svg?raw';
+// `?raw` is Vite's suffix for importing a file's text: the four stored-definition
+// icons are checked as source here, so they are read rather than rendered.
+import templateAdl14Icon from '@/assets/template-adl14-icon.svg?raw';
+import templateAdl2Icon from '@/assets/template-adl2-icon.svg?raw';
+import archetypeAdl14Icon from '@/assets/archetype-adl14-icon.svg?raw';
+import archetypeAdl2Icon from '@/assets/archetype-adl2-icon.svg?raw';
 
 vi.mock('axios');
 
@@ -273,11 +275,13 @@ describe('RightSidebar (le due icone dei template)', () => {
   it("l'etichetta della versione ADL sta dentro l'icona", () => {
     // A 25 pixel un glifo diverso da un altro non si riconosce: è la scritta
     // sotto il disegno a dire quale versione elenca quel popup.
-    expect(adl14Icon).toContain('>1.4<');
-    expect(adl2Icon).toContain('>ADL2<');
-    // Entrambe nascono dal glifo dei template - gli stessi sei rettangoli -
-    // e non da un disegno fatto per l'occasione.
-    for (const svg of [adl14Icon, adl2Icon]) {
+    expect(templateAdl14Icon).toContain('>1.4<');
+    expect(templateAdl2Icon).toContain('>2.0<');
+    expect(archetypeAdl14Icon).toContain('>1.4<');
+    expect(archetypeAdl2Icon).toContain('>2.0<');
+    // Le due icone dei template nascono dallo stesso glifo - gli stessi sei
+    // rettangoli - e non da un disegno fatto per l'occasione.
+    for (const svg of [templateAdl14Icon, templateAdl2Icon]) {
       expect(svg.match(/<rect /g)).toHaveLength(6);
     }
   });

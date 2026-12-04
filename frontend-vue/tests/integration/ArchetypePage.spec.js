@@ -20,7 +20,7 @@ function responseFor(url) {
   if (url.includes('/rsidebar/compositions')) return { status: 200, data: { compositions: [] } };
   if (url.includes('/rsidebar/queries')) return { status: 200, data: { queries: [] } };
   if (url.includes('/archetype/adl2/count')) return { status: 200, data: { count: '7' } };
-  // Convert Archetype to ADL2 answers with one root per converted archetype:
+  // Convert Archetype to ADL2.0 answers with one root per converted archetype:
   // the ADL 2 source itself, plus the slot structure of the archetype set
   if (/\/archetype\/adl14\/openEHR[^/]+\/adl2/.test(url)) {
     return {
@@ -97,7 +97,7 @@ describe('ArchetypePage (integrazione)', () => {
 
     expect(buttonByText(wrapper, 'List Archetypes ADL1.4')).toBeTruthy();
     expect(buttonByText(wrapper, 'Store Archetype ADL1.4')).toBeTruthy();
-    expect(buttonByText(wrapper, 'Count Archetypes ADL2')).toBeTruthy();
+    expect(buttonByText(wrapper, 'Count Archetypes ADL2.0')).toBeTruthy();
   });
 
   it('con sessione ehrbase mostra l avviso e nessun metodo', async () => {
@@ -226,12 +226,12 @@ describe('ArchetypePage (integrazione)', () => {
     expect(wrapper.find('input[type="file"]').exists()).toBe(false);
   });
 
-  it('Convert Archetype to ADL2 chiama GET /archetype/adl14/{id}/adl2', async () => {
+  it('Convert Archetype to ADL2.0 chiama GET /archetype/adl14/{id}/adl2', async () => {
     localStorage.setItem('platform', 'ferroehr');
     const { wrapper } = makeWrapper();
     await flush();
 
-    await selectMethod(wrapper, 'Convert Archetype to ADL2');
+    await selectMethod(wrapper, 'Convert Archetype to ADL2.0');
     await paramInput(wrapper, 'Archetype Id').setValue(ARCHETYPE_ID);
     await buttonByText(wrapper, 'Submit').trigger('click');
     await flush();
@@ -262,12 +262,12 @@ describe('ArchetypePage (integrazione)', () => {
     expect(call[0]).toBe(`http://localhost:5000/archetype/adl14/${ARCHETYPE_ID}`);
   });
 
-  it('Count Archetypes ADL2 chiama GET /archetype/adl2/count', async () => {
+  it('Count Archetypes ADL2.0 chiama GET /archetype/adl2/count', async () => {
     localStorage.setItem('platform', 'ferroehr');
     const { wrapper } = makeWrapper();
     await flush();
 
-    await selectMethod(wrapper, 'Count Archetypes ADL2');
+    await selectMethod(wrapper, 'Count Archetypes ADL2.0');
     await buttonByText(wrapper, 'Submit').trigger('click');
     await flush();
 
@@ -318,12 +318,12 @@ describe('ArchetypePage (integrazione)', () => {
     expect(wrapper.find('.results-content pre').text()).toContain('archetype (adl_version=1.4)');
   });
 
-  it('List Artefacts ADL2 chiama GET /archetype/artefact/adl2', async () => {
+  it('List Artefacts ADL2.0 chiama GET /archetype/artefact/adl2', async () => {
     localStorage.setItem('platform', 'ferroehr');
     const { wrapper } = makeWrapper();
     await flush();
 
-    await selectMethod(wrapper, 'List Artefacts ADL2');
+    await selectMethod(wrapper, 'List Artefacts ADL2.0');
     await paramInput(wrapper, 'Offset').setValue('10');
     await buttonByText(wrapper, 'Submit').trigger('click');
     await flush();
@@ -333,12 +333,12 @@ describe('ArchetypePage (integrazione)', () => {
     expect(call[1].params).toEqual({ offset: '10' });
   });
 
-  it('Count Artefacts ADL2 chiama GET /archetype/artefact/adl2/count', async () => {
+  it('Count Artefacts ADL2.0 chiama GET /archetype/artefact/adl2/count', async () => {
     localStorage.setItem('platform', 'ferroehr');
     const { wrapper } = makeWrapper();
     await flush();
 
-    await selectMethod(wrapper, 'Count Artefacts ADL2');
+    await selectMethod(wrapper, 'Count Artefacts ADL2.0');
     await buttonByText(wrapper, 'Submit').trigger('click');
     await flush();
 
@@ -346,12 +346,12 @@ describe('ArchetypePage (integrazione)', () => {
     expect(call[0]).toBe('http://localhost:5000/archetype/artefact/adl2/count');
   });
 
-  it('Delete Artefact ADL2 chiama DELETE sull id', async () => {
+  it('Delete Artefact ADL2.0 chiama DELETE sull id', async () => {
     localStorage.setItem('platform', 'ferroehr');
     const { wrapper } = makeWrapper();
     await flush();
 
-    await selectMethod(wrapper, 'Delete Artefact ADL2');
+    await selectMethod(wrapper, 'Delete Artefact ADL2.0');
     await paramInput(wrapper, 'Artefact Id').setValue(ARCHETYPE_ID);
     await buttonByText(wrapper, 'Submit').trigger('click');
     await flush();
@@ -365,12 +365,86 @@ describe('ArchetypePage (integrazione)', () => {
     const { wrapper } = makeWrapper();
     await flush();
 
-    await selectMethod(wrapper, 'Delete Artefact ADL2');
+    await selectMethod(wrapper, 'Delete Artefact ADL2.0');
     await buttonByText(wrapper, 'Submit').trigger('click');
     await flush();
 
     expect(wrapper.text()).toContain('Artefact Id is required');
     const delCalls = axios.delete.mock.calls.filter(([url]) => url.includes('/archetype/'));
     expect(delCalls).toHaveLength(0);
+  });
+
+  it('Store Archetype ADL2.0 e Store Artefact ADL2.0 offrono file e sorgente', async () => {
+    localStorage.setItem('platform', 'ferroehr');
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    for (const label of ['Store Archetype ADL2.0', 'Store Artefact ADL2.0']) {
+      await selectMethod(wrapper, label);
+
+      expect(wrapper.find('input[type="file"]').exists()).toBe(true);
+      expect(wrapper.text()).toContain('Choose ADL2.0 File');
+      expect(wrapper.find('textarea').exists()).toBe(true);
+    }
+  });
+
+  it('Store Archetype ADL2.0 posta il sorgente sull endpoint del template ADL2.0', async () => {
+    localStorage.setItem('platform', 'ferroehr');
+    axios.post = vi.fn(async () => ({
+      status: 200,
+      data: { template: { template_id: ARCHETYPE_ID, status: 'success' } },
+    }));
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    const source = 'archetype (adl_version=2.0.6)\n\topenEHR-EHR-CLUSTER.x.v1.0.0\n';
+    await selectMethod(wrapper, 'Store Archetype ADL2.0');
+    await wrapper.find('textarea').setValue(source);
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    // the ADL 2.0 stores are the template ADL 2.0 insert: FerroEHR takes any
+    // AOM2 artefact on that endpoint, the id comes from the artefact header
+    expect(axios.post).toHaveBeenCalledWith(
+      'http://localhost:5000/template/',
+      { template: source },
+      expect.objectContaining({ params: { adl: 'adl2' } })
+    );
+    expect(wrapper.text()).toContain(ARCHETYPE_ID);
+  });
+
+  it('Store Artefact ADL2.0 passa dallo stesso endpoint con adl=adl2', async () => {
+    localStorage.setItem('platform', 'ferroehr');
+    axios.post = vi.fn(async () => ({
+      status: 200,
+      data: { template: { template_id: ARCHETYPE_ID, status: 'success' } },
+    }));
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    const source = 'archetype (adl_version=2.0.6)\n\topenEHR-EHR-COMPOSITION.report.v1.0.0\n';
+    await selectMethod(wrapper, 'Store Artefact ADL2.0');
+    await wrapper.find('textarea').setValue(source);
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    const call = axios.post.mock.calls.find(([url]) => url.includes('/template/'));
+    expect(call[1]).toEqual({ template: source });
+    expect(call[2].params).toEqual({ adl: 'adl2' });
+  });
+
+  it('sorgente ADL2.0 mancante blocca i due store senza chiamate http', async () => {
+    localStorage.setItem('platform', 'ferroehr');
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    for (const label of ['Store Archetype ADL2.0', 'Store Artefact ADL2.0']) {
+      await selectMethod(wrapper, label);
+      await buttonByText(wrapper, 'Submit').trigger('click');
+      await flush();
+
+      expect(wrapper.text()).toContain('ADL2.0 Source is required');
+    }
+    expect(axios.post.mock.calls.filter(([url]) => url.includes('/template/'))).toHaveLength(0);
   });
 });

@@ -1075,7 +1075,7 @@ async def test_archetype_convert_adl2(fake_request, monkeypatch):
 async def test_archetype_adl2_list_e_count(fake_request, monkeypatch):
     http = install_http(monkeypatch, archetype_module)
     http.add("get", json_response(200, ["openEHR-EHR-CLUSTER.x.v1.0.0"]))
-    http.add("get", text_response(200, "7"))
+    http.add("get", json_response(200, 7))
 
     await archetype_module.get_archetypes_adl2_ferroehr(
         fake_request, AUTH, URL_BASE_EXT, None, None
@@ -1087,6 +1087,8 @@ async def test_archetype_adl2_list_e_count(fake_request, monkeypatch):
     assert http.calls[0]["url"].endswith("/definition/archetype/adl2")
     assert http.calls[0]["params"] == {}
     assert http.calls[1]["url"].endswith("/definition/archetype/adl2/count")
+    # the count is only served as JSON: text/plain is refused with 406
+    assert http.calls[1]["headers"]["Accept"] == "application/json"
     assert count["count"] == "7"
 
 
@@ -1353,9 +1355,9 @@ async def test_artefact_adl2_list_url_e_paginazione(fake_request, monkeypatch):
     assert myresp["artefacts"] == ["openEHR-EHR-TEMPLATE.x.v1.0.0"]
 
 
-async def test_artefact_adl2_count_è_text_plain(fake_request, monkeypatch):
+async def test_artefact_adl2_count_è_application_json(fake_request, monkeypatch):
     http = install_http(monkeypatch, archetype_module)
-    http.add("get", text_response(200, "42\n"))
+    http.add("get", json_response(200, 42))
 
     myresp = await archetype_module.count_artefacts_adl2_ferroehr(
         fake_request, AUTH, URL_BASE_EXT
@@ -1363,7 +1365,8 @@ async def test_artefact_adl2_count_è_text_plain(fake_request, monkeypatch):
 
     call = http.calls[0]
     assert call["url"].endswith("/definition/artefact/adl2/count")
-    assert call["headers"]["Accept"] == "text/plain"
+    # the count is only served as JSON: text/plain is refused with 406
+    assert call["headers"]["Accept"] == "application/json"
     assert myresp["count"] == "42"
 
 

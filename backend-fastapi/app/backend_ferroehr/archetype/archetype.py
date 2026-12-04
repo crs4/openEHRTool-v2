@@ -221,14 +221,18 @@ async def count_archetypes_adl2_ferroehr(
             url=url_normalize(url_base_ext + "definition/archetype/adl2/count"),
             headers={
                 "Authorization": auth,
-                "Accept": "text/plain",
+                # the count is served as application/json only: asking for
+                # text/plain is refused with 406 "this response is available
+                # as application/json only"
+                "Accept": "application/json",
             },
             timeout=get_http_timeout(request),
         )
         myresp["status_code"] = response.status_code
         if 200 <= response.status_code < 210:
             myresp["status"] = "success"
-            myresp["count"] = response.text.strip()
+            # the body is the bare number: 8
+            myresp["count"] = str(parse_json_response(response)).strip()
         return myresp
 
 
@@ -278,14 +282,18 @@ async def count_artefacts_adl2_ferroehr(
             url=url_normalize(url_base_ext + "definition/artefact/adl2/count"),
             headers={
                 "Authorization": auth,
-                "Accept": "text/plain",
+                # the count is served as application/json only: asking for
+                # text/plain is refused with 406 "this response is available
+                # as application/json only"
+                "Accept": "application/json",
             },
             timeout=get_http_timeout(request),
         )
         myresp["status_code"] = response.status_code
         if 200 <= response.status_code < 210:
             myresp["status"] = "success"
-            myresp["count"] = response.text.strip()
+            # the body is the bare number: 10
+            myresp["count"] = str(parse_json_response(response)).strip()
         return myresp
 
 

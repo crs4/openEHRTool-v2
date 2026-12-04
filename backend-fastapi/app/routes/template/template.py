@@ -59,7 +59,7 @@ async def get_templates(
             if not is_ferroehr(session):
                 raise HTTPException(
                     status_code=400,
-                    detail="ADL2 templates are only supported on FerroEHR",
+                    detail="ADL2.0 templates are only supported on FerroEHR",
                 )
             response = await get_templates_adl2_ferroehr(request, auth, url_base)
         else:
@@ -101,7 +101,7 @@ async def convert_template_adl2(
     if not is_ferroehr(session):
         raise HTTPException(
             status_code=400,
-            detail="ADL2 template conversion is only supported on FerroEHR",
+            detail="ADL2.0 template conversion is only supported on FerroEHR",
         )
 
     try:
@@ -154,7 +154,7 @@ async def get_template(
             if not is_ferroehr(session):
                 raise HTTPException(
                     status_code=400,
-                    detail="ADL2 templates are only supported on FerroEHR",
+                    detail="ADL2.0 templates are only supported on FerroEHR",
                 )
             response = await get_template_adl2_ferroehr(
                 request, auth, url_base, url_base_ecis, templateid, format, ehrbase_version
@@ -208,7 +208,7 @@ async def post_template(
             if not is_ferroehr(session):
                 raise HTTPException(
                     status_code=400,
-                    detail="ADL2 templates are only supported on FerroEHR",
+                    detail="ADL2.0 templates are only supported on FerroEHR",
                 )
             # ADL 2 artefacts are text source, not OPT XML. FerroEHR's adl2
             # upload takes any ADL 2 artefact (a template, an archetype or an

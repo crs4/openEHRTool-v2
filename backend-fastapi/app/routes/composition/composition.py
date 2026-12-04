@@ -233,7 +233,7 @@ async def get_example_composition(
     adl = get_adl_enum_value(adl)
     if adl == "adl2" and not is_ferroehr(session):
         raise HTTPException(
-            status_code=400, detail="ADL2 example compositions are only supported on FerroEHR"
+            status_code=400, detail="ADL2.0 example compositions are only supported on FerroEHR"
         )
 
     try:

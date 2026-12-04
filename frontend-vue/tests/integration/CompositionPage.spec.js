@@ -222,7 +222,7 @@ describe('CompositionPage: item tags ed example ADL2 (FerroEHR)', () => {
     await selectMethod(wrapper, 'Retrieve Example Composition');
     const adlRadio = wrapper.vm.currentRadioParams.find((r) => r.label === 'Template ADL');
     expect(adlRadio).toBeTruthy();
-    adlRadio.selected = 'Adl2';
+    adlRadio.selected = 'Adl2.0';
 
     await paramInput(wrapper, 'Template Name').setValue('cardio');
     await buttonByText(wrapper, 'Submit').trigger('click');

@@ -461,7 +461,7 @@ export default defineComponent({
       // FerroEHR serves example compositions from both ADL generations
       if (index === 8 && getPlatform() === 'ferroehr') {
         radioParams[8] = radioParams[8].concat(
-          [{ label: 'Template ADL', selected: "Adl1.4", options: ['Adl1.4', 'Adl2'] }]
+          [{ label: 'Template ADL', selected: "Adl1.4", options: ['Adl1.4', 'Adl2.0'] }]
         );
       }
       return radioParams[index] || [];
@@ -847,7 +847,7 @@ export default defineComponent({
         if (tid.value) {
           this.format = this.currentRadioParams.find(p => p.label === 'Output Format')?.selected || "FLAT";
           const adlRadio = this.currentRadioParams.find(p => p.label === 'Template ADL');
-          const adl = adlRadio ? (adlRadio.selected === 'Adl2' ? 'adl2' : 'adl1.4') : 'adl1.4';
+          const adl = adlRadio ? (adlRadio.selected === 'Adl2.0' ? 'adl2' : 'adl1.4') : 'adl1.4';
           const compResults = await this.getexamplecomposition(tid.value, this.format, adl);
           console.log('results', compResults);
           if (this.format == 'XML') {

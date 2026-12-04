@@ -281,11 +281,13 @@ export default defineComponent({
         { body: false, label: '' },//8
         { body: false, label: '' },//9
         { body: false, label: '' },//10
+        { body: true, label: 'ADL2.0 Source' },//11
+        { body: true, label: 'ADL2.0 Source' },//12
       ];
       return needBody[index] || { body: false, label: '' };
     },
-    // Only storing an archetype takes a file: the ADL source is a text file, and
-    // reading it fills the same textarea the source would be typed into.
+    // Only the stores take a file: the ADL source is a text file, and reading
+    // it fills the same textarea the source would be typed into.
     getNeedFile(index) {
       const needFile = [
         { file: false, label: '' },//1
@@ -298,6 +300,8 @@ export default defineComponent({
         { file: false, label: '' },//8
         { file: false, label: '' },//9
         { file: false, label: '' },//10
+        { file: true, label: 'Choose ADL2.0 File' },//11
+        { file: true, label: 'Choose ADL2.0 File' },//12
       ];
       return needFile[index] || { file: false, label: '' };
     },
@@ -326,12 +330,14 @@ export default defineComponent({
         { label: 'Store Archetype ADL1.4', type: ['Post'] },//2
         { label: 'Retrieve Archetype ADL1.4', type: ['Get'] },//3
         { label: 'Delete Archetype ADL1.4', type: ['Delete'] },//4
-        { label: 'Convert Archetype to ADL2', type: ['Get'] },//5
-        { label: 'List Archetypes ADL2', type: ['Get'] },//6
-        { label: 'Count Archetypes ADL2', type: ['Get'] },//7
-        { label: 'List Artefacts ADL2', type: ['Get'] },//8
-        { label: 'Count Artefacts ADL2', type: ['Get'] },//9
-        { label: 'Delete Artefact ADL2', type: ['Delete'] },//10
+        { label: 'Convert Archetype to ADL2.0', type: ['Get'] },//5
+        { label: 'List Archetypes ADL2.0', type: ['Get'] },//6
+        { label: 'Count Archetypes ADL2.0', type: ['Get'] },//7
+        { label: 'List Artefacts ADL2.0', type: ['Get'] },//8
+        { label: 'Count Artefacts ADL2.0', type: ['Get'] },//9
+        { label: 'Delete Artefact ADL2.0', type: ['Delete'] },//10
+        { label: 'Store Archetype ADL2.0', type: ['Post'] },//11
+        { label: 'Store Artefact ADL2.0', type: ['Post'] },//12
       ];
       return methods;
     },
@@ -349,6 +355,8 @@ export default defineComponent({
         [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_artefact_list_adl2' }],//8
         [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_artefact_count_adl2' }],//9
         [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_artefact_delete_adl2' }],//10
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_arch_post_adl2' }],//11
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_artefact_post_adl2' }],//12
       ];
       return actions[index] || [];
     },
@@ -384,6 +392,10 @@ export default defineComponent({
         ],
         [//10
           { label: "Artefact Id", value: "", type: "text", placeholder: "openEHR-EHR-TEMPLATE.x.v1.0.0" },
+        ],
+        [//11
+        ],
+        [//12
         ],
       ];
       return params[index] || [];
@@ -486,6 +498,16 @@ export default defineComponent({
           archResults = await this.countartefactsadl2();
         } else if (action === 'submit_artefact_delete_adl2') {
           archResults = await this.deleteartefactadl2(artefactId);
+        } else if (action === 'submit_arch_post_adl2' || action === 'submit_artefact_post_adl2') {
+          // Store Archetype ADL2.0 and Store Artefact ADL2.0 are the template
+          // ADL2.0 insert under another label: FerroEHR's
+          // definition/template/adl2 endpoint stores any AOM2 artefact, and
+          // that is how the artefact list comes to hold archetypes
+          if (!this.bodyText) {
+            this.results = 'ADL2.0 Source is required';
+            return;
+          }
+          archResults = await this.posttemplateadl2(this.bodyText);
         } else {
           this.results = null;
           this.resultsOK = false;
@@ -595,6 +617,15 @@ export default defineComponent({
       const response = await axios.delete(`http://${BACKEND_HOST}/archetype/artefact/adl2/${artefactid}`,
         { headers: this.authHeaders(), timeout: 2000000 });
       return response.data.artefact;
+    },
+    // The ADL2.0 stores go through the template ADL2.0 insert: the route reads
+    // the artefact id from its own ADL 2 header and FerroEHR accepts any AOM2
+    // artefact there, archetype included
+    async posttemplateadl2(source) {
+      const response = await axios.post(`http://${BACKEND_HOST}/template/`,
+        { template: source },
+        { headers: this.authHeaders(), params: { adl: 'adl2' }, timeout: 2000000 });
+      return response.data.template;
     },
 
     submitForm() {

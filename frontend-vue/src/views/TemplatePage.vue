@@ -311,7 +311,7 @@ export default defineComponent({
         { file: true, label: 'Choose Template File' },
         { file: false, label: '' },
         { file: false, label: '' },
-        { file: true, label: 'Choose ADL2 File' },
+        { file: true, label: 'Choose ADL2.0 File' },
       ];
       return needFile[index] || { file: false, label: '' };
     },
@@ -354,10 +354,10 @@ export default defineComponent({
       // user picks the generation, the tool never infers it from the artefact
       if (getPlatform() === 'ferroehr') {
         methods['methods'].push(
-          { label: 'List Templates (ADL2)', type: ['Get'], what: ['template'] },//4
-          { label: 'Retrieve Template by Name (ADL2)', type: ['Get'], what: ['template'] },//5
-          { label: 'Insert Template (ADL2)', type: ['Post'], what: ['template'] },//6
-          { label: 'Convert Template to ADL2', type: ['Get'], what: ['template'] },//7
+          { label: 'List Templates ADL2.0', type: ['Get'], what: ['template'] },//4
+          { label: 'Retrieve Template by Name ADL2.0', type: ['Get'], what: ['template'] },//5
+          { label: 'Insert Template ADL2.0', type: ['Post'], what: ['template'] },//6
+          { label: 'Convert Template to ADL2.0', type: ['Get'], what: ['template'] },//7
         );
       }
       return methods['methods'] || [];
@@ -382,7 +382,7 @@ export default defineComponent({
         [{ label: 'Output Format', selected: "Opt", options: ['Opt', 'Webtemplate'] }],//2
         [],//3
         [],//4
-        [{ label: 'Output Format', selected: "Adl2 Source", options: ['Adl2 Source', 'Opt Json'] }],//5
+        [{ label: 'Output Format', selected: "ADL2.0 Source", options: ['ADL2.0 Source', 'Opt Json'] }],//5
         [],//6
         [],//7
       ];
@@ -546,10 +546,10 @@ export default defineComponent({
           this.results = 'Template Name is required';
           return;
         }
-        this.format = this.currentRadioParams.find(p => p.label === 'Output Format')?.selected || "Adl2 Source";
+        this.format = this.currentRadioParams.find(p => p.label === 'Output Format')?.selected || "ADL2.0 Source";
         try {
           const templateResults = await this.gettemplate(tid.value, this.format, 'adl2');
-          if (this.format.toLowerCase() == 'adl2 source') {
+          if (this.format.toLowerCase() == 'adl2.0 source') {
             this.resultsName = 'results.adl2';
             this.results = typeof templateResults === 'string'
               ? templateResults
@@ -569,7 +569,7 @@ export default defineComponent({
       {
         this.resultsOK = false;
         if (!this.selectedFile) {
-          this.results = 'Please select an ADL2 file'
+          this.results = 'Please select an ADL2.0 file'
           return;
         }
         try {
@@ -947,7 +947,7 @@ export default defineComponent({
       const formatMap = {
         'Opt': 'opt',
         'Webtemplate': 'webtemplate',
-        'Adl2 Source': 'adl2source',
+        'ADL2.0 Source': 'adl2source',
         'Opt Json': 'adl2optjson',
       };
       try {

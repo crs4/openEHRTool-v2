@@ -23,7 +23,7 @@ function responseFor(url, params = {}) {
     return { status: 200, data: params.adl === 'adl2' ? TEMPLATES_ADL2 : TEMPLATES };
   }
   if (/\/template\/adl14\/[^/]+\/adl2/.test(url)) {
-    // Convert Template to ADL2 answers with one root per converted archetype,
+    // Convert Template to ADL2.0 answers with one root per converted archetype,
     // holding the ADL 2 source, plus the slot structure of the set
     return {
       status: 200,
@@ -87,26 +87,26 @@ describe('TemplatePage (integration)', () => {
     const { wrapper } = makeWrapper();
     await flush();
 
-    expect(buttonByText(wrapper, 'List Templates (ADL2)')).toBeTruthy();
-    expect(buttonByText(wrapper, 'Retrieve Template by Name (ADL2)')).toBeTruthy();
-    expect(buttonByText(wrapper, 'Insert Template (ADL2)')).toBeTruthy();
-    expect(buttonByText(wrapper, 'Convert Template to ADL2')).toBeTruthy();
+    expect(buttonByText(wrapper, 'List Templates ADL2.0')).toBeTruthy();
+    expect(buttonByText(wrapper, 'Retrieve Template by Name ADL2.0')).toBeTruthy();
+    expect(buttonByText(wrapper, 'Insert Template ADL2.0')).toBeTruthy();
+    expect(buttonByText(wrapper, 'Convert Template to ADL2.0')).toBeTruthy();
   });
 
   it('non mostra i metodi ADL2 con sessione ehrbase', async () => {
     const { wrapper } = makeWrapper();
     await flush();
 
-    expect(buttonByText(wrapper, 'List Templates (ADL2)')).toBeFalsy();
-    expect(buttonByText(wrapper, 'Retrieve Template by Name (ADL2)')).toBeFalsy();
+    expect(buttonByText(wrapper, 'List Templates ADL2.0')).toBeFalsy();
+    expect(buttonByText(wrapper, 'Retrieve Template by Name ADL2.0')).toBeFalsy();
   });
 
-  it('List Templates (ADL2) chiama /template/templates con adl=adl2', async () => {
+  it('List Templates ADL2.0 chiama /template/templates con adl=adl2', async () => {
     localStorage.setItem('platform', 'ferroehr');
     const { wrapper } = makeWrapper();
     await flush();
 
-    await selectMethod(wrapper, 'List Templates (ADL2)');
+    await selectMethod(wrapper, 'List Templates ADL2.0');
     await buttonByText(wrapper, 'Submit').trigger('click');
     await flush();
 
@@ -114,12 +114,12 @@ describe('TemplatePage (integration)', () => {
     expect(listCall[1].params).toEqual({ adl: 'adl2' });
   });
 
-  it('Retrieve Template by Name (ADL2) invia formato adl2source e adl=adl2', async () => {
+  it('Retrieve Template by Name ADL2.0 invia formato adl2source e adl=adl2', async () => {
     localStorage.setItem('platform', 'ferroehr');
     const { wrapper } = makeWrapper();
     await flush();
 
-    await selectMethod(wrapper, 'Retrieve Template by Name (ADL2)');
+    await selectMethod(wrapper, 'Retrieve Template by Name ADL2.0');
     // il selettore ADL2 si popola dalla lista dedicata
     const select = wrapper.find('select.form-select');
     expect(select.findAll('option').map((o) => o.text())).toContain('tpl-adl2');
@@ -135,12 +135,12 @@ describe('TemplatePage (integration)', () => {
     });
   });
 
-  it('Insert Template (ADL2) posta la sorgente testuale con adl=adl2', async () => {
+  it('Insert Template ADL2.0 posta la sorgente testuale con adl=adl2', async () => {
     localStorage.setItem('platform', 'ferroehr');
     const { wrapper } = makeWrapper();
     await flush();
 
-    await selectMethod(wrapper, 'Insert Template (ADL2)');
+    await selectMethod(wrapper, 'Insert Template ADL2.0');
     expect(wrapper.find('input[type="file"]').exists()).toBe(true);
 
     // FileReader di jsdom è asincrono: lo si rende sincrono per l'assert
@@ -162,7 +162,7 @@ describe('TemplatePage (integration)', () => {
     vi.unstubAllGlobals();
   });
 
-  it('Insert Template (ADL2) rifiutato mostra il motivo del server', async () => {
+  it('Insert Template ADL2.0 rifiutato mostra il motivo del server', async () => {
     localStorage.setItem('platform', 'ferroehr');
     const { wrapper } = makeWrapper();
     await flush();
@@ -179,7 +179,7 @@ describe('TemplatePage (integration)', () => {
         },
       };
     });
-    await selectMethod(wrapper, 'Insert Template (ADL2)');
+    await selectMethod(wrapper, 'Insert Template ADL2.0');
     vi.stubGlobal('FileReader', class {
       readAsText() {
         this.result = '{"roots": [{"archetype_id": "x"}]}';
@@ -196,7 +196,7 @@ describe('TemplatePage (integration)', () => {
     vi.unstubAllGlobals();
   });
 
-  it('Insert Template (ADL2) mostra i codici di regola del server', async () => {
+  it('Insert Template ADL2.0 mostra i codici di regola del server', async () => {
     localStorage.setItem('platform', 'ferroehr');
     const { wrapper } = makeWrapper();
     await flush();
@@ -216,7 +216,7 @@ describe('TemplatePage (integration)', () => {
         },
       };
     });
-    await selectMethod(wrapper, 'Insert Template (ADL2)');
+    await selectMethod(wrapper, 'Insert Template ADL2.0');
     vi.stubGlobal('FileReader', class {
       readAsText() {
         this.result = 'archetype (adl_version=2.0.6)\n\topenEHR-EHR-CLUSTER.x.v1.0.0\n';
@@ -232,12 +232,12 @@ describe('TemplatePage (integration)', () => {
     vi.unstubAllGlobals();
   });
 
-  it('Convert Template to ADL2 chiama GET /template/adl14/{id}/adl2', async () => {
+  it('Convert Template to ADL2.0 chiama GET /template/adl14/{id}/adl2', async () => {
     localStorage.setItem('platform', 'ferroehr');
     const { wrapper } = makeWrapper();
     await flush();
 
-    await selectMethod(wrapper, 'Convert Template to ADL2');
+    await selectMethod(wrapper, 'Convert Template to ADL2.0');
     const group = wrapper.findAll('.form-group').find((g) => {
       const l = g.find('label');
       return l && l.text().startsWith('Template Id');
@@ -260,12 +260,12 @@ describe('TemplatePage (integration)', () => {
     expect(results).not.toContain('\\n');
   });
 
-  it('Convert Template to ADL2 senza id blocca il submit', async () => {
+  it('Convert Template to ADL2.0 senza id blocca il submit', async () => {
     localStorage.setItem('platform', 'ferroehr');
     const { wrapper } = makeWrapper();
     await flush();
 
-    await selectMethod(wrapper, 'Convert Template to ADL2');
+    await selectMethod(wrapper, 'Convert Template to ADL2.0');
     await buttonByText(wrapper, 'Submit').trigger('click');
     await flush();
 
