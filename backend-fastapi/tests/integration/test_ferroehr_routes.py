@@ -228,25 +228,58 @@ def test_template_adl2_post_sorgente_non_artefatto_restituisce_400(
     assert "operational_template" in response.json()["detail"]
 
 
-@pytest.mark.parametrize(
-    "url",
-    [
-        "/template/templates?adl=adl2",
-        "/template/?templateid=t2&format=adl2source&adl=adl2",
-    ],
-)
-def test_template_adl2_su_sessione_ehrbase_restituisce_400(client, auth_headers, url):
-    response = client.get(url, headers=auth_headers)
-
-    assert response.status_code == 400
-
-
-def test_template_adl2_post_su_sessione_ehrbase_restituisce_400(client, auth_headers):
-    response = client.post(
-        "/template/?adl=adl2", headers=auth_headers, json={"template": "template t2\n"}
+def test_template_adl2_su_sessione_ehrbase_usa_la_routine_ehrbase(
+    client, auth_headers, monkeypatch
+):
+    """Su EHRbase la lista ADL2 passa dalla routine ehrbase (che mostra il 501)."""
+    install(
+        monkeypatch,
+        template_route,
+        "get_templates_adl2_ehrbase",
+        result={"status_code": 200, "status": "success", "template": []},
     )
 
-    assert response.status_code == 400
+    response = client.get("/template/templates?adl=adl2", headers=auth_headers)
+
+    assert response.status_code == 200
+    assert response.json() == {"template": []}
+
+
+def test_template_adl2_get_su_sessione_ehrbase_usa_la_routine_ehrbase(
+    client, auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        template_route,
+        "get_template_adl2_ehrbase",
+        result={"status_code": 200, "status": "success", "template": "template t2"},
+    )
+
+    response = client.get(
+        "/template/?templateid=t2&format=adl2source&adl=adl2", headers=auth_headers
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"template": "template t2"}
+
+
+def test_template_adl2_post_su_sessione_ehrbase_usa_la_routine_ehrbase(
+    client, auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        template_route,
+        "post_template_adl2_ehrbase",
+        result={"status_code": 201, "status": "success"},
+    )
+
+    response = client.post(
+        "/template/?adl=adl2",
+        headers=auth_headers,
+        json={"template": "template (adl_version=2.0.1)\nlocal.test::t2\n"},
+    )
+
+    assert response.status_code == 200
 
 
 def test_query_route_chiama_la_routine_ferroehr(client, ferroehr_auth_headers, monkeypatch):

@@ -57,13 +57,17 @@ export default {
         { label: 'Template', name: 'template', iconType: "svg", icon: templateadl14icon },
         { label: 'Composition', name: 'composition', iconType: "svg", icon: compositionicon },
         { label: 'AQL', name: 'aql', iconType: "svg", icon: aqlicon },
+        // Both servers are asked for their ADL 2 templates: EHRbase declares
+        // the endpoint and answers 501, and the popup shows that answer
+        { label: 'Templates ADL2.0', name: 'templatesAdl2', iconType: "svg", icon: templateadl2icon },
       ],
       // Party list (FerroEHR only)
       isPartyInfoVisible: false,
       partyData: [],
       partyError: null,
       isLoadingParty: false,
-      // Stored definitions (FerroEHR only). The three lists have the same shape
+      // Stored definitions (FerroEHR only, plus the ADL 2 template list that
+      // lives in the base menu above). The lists have the same shape
       // - one id per row - so they share one state object, one fetch routine
       // and one modal component: `listKey` is the field the route answers with.
       // `position` is which of the four staggered screen spots the popup takes:
@@ -136,12 +140,11 @@ export default {
   },
   created() {
     // EHRbase exposes no demographic domain, so there is no party list to ask
-    // for: the icon is only offered on a FerroEHR session. The same goes for
-    // the three definition lists - EHRbase stores no archetype and keeps no
-    // ADL 2 template source, only the OPT XML an upload carried.
+    // for, and it stores no archetype: those icons are only offered on a
+    // FerroEHR session. The ADL 2 template icon sits in the base menu: both
+    // servers are asked, and EHRbase's 501 shows up in the popup.
     if (getPlatform() === 'ferroehr') {
       this.menuItems.push({ label: 'Party', name: 'party', iconType: "svg", icon: partyicon });
-      this.menuItems.push({ label: 'Templates ADL2.0', name: 'templatesAdl2', iconType: "svg", icon: templateadl2icon });
       this.menuItems.push({ label: 'Archetypes ADL1.4', name: 'archetypesAdl14', iconType: "svg", icon: archetypeadl14icon });
       this.menuItems.push({ label: 'Archetypes ADL2.0', name: 'archetypesAdl2', iconType: "svg", icon: archetypeadl2icon });
     }

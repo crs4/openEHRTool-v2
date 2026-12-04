@@ -184,7 +184,7 @@ import axios from 'axios';  // Import axios for making HTTP requests
 import Circle4Spinner from '@/components/ui/Circle4Spinner.vue';
 import { BACKEND_HOST } from '@/config';
 import { clearAuth, getPlatform } from '@/auth';
-import { formatAdlResults } from '@/adlresults';
+import { formatAdlResults, errorDetail } from '@/adlresults';
 
 
 
@@ -270,10 +270,9 @@ export default defineComponent({
     this.fetchCompositionData();
     this.fetchAQLData();
     this.currentMethods = this.getMethodsForTemplate();
-    // the ADL 2 select feeds on its own list, FerroEHR only
-    if (getPlatform() === 'ferroehr') {
-      this.fetchTemplateNamesAdl2().catch(() => {});
-    }
+    // the ADL 2 select feeds on its own list: both servers are asked, and
+    // EHRbase's refusal just leaves the select empty
+    this.fetchTemplateNamesAdl2().catch(() => {});
   },
   watch: {
     methodType() {
@@ -352,13 +351,17 @@ export default defineComponent({
           { label: 'Insert Template', type: ['Post'], what: ['template'] },//3
         ]
       };
-      // FerroEHR serves the ADL 2 generation next to the ADL 1.4 one: the
-      // user picks the generation, the tool never infers it from the artefact
+      // Both servers are asked for the ADL 2 generation: EHRbase declares
+      // the endpoints but its controller answers 501, and that answer shows
+      // up in the results. The user picks the generation, the tool never
+      // infers it from the artefact. Conversion is FerroEHR's own endpoint.
+      methods['methods'].push(
+        { label: 'List Templates ADL2.0', type: ['Get'], what: ['template'] },//4
+        { label: 'Retrieve Template by Name ADL2.0', type: ['Get'], what: ['template'] },//5
+        { label: 'Insert Template ADL2.0', type: ['Post'], what: ['template'] },//6
+      );
       if (getPlatform() === 'ferroehr') {
         methods['methods'].push(
-          { label: 'List Templates ADL2.0', type: ['Get'], what: ['template'] },//4
-          { label: 'Retrieve Template by Name ADL2.0', type: ['Get'], what: ['template'] },//5
-          { label: 'Insert Template ADL2.0', type: ['Post'], what: ['template'] },//6
           { label: 'Convert Template to ADL2.0', type: ['Get'], what: ['template'] },//7
         );
       }
@@ -469,7 +472,13 @@ export default defineComponent({
         }
         catch (error) {
           console.error("Error in executeAction:", error);
-          this.results = `Error: ${error.message}`;
+          // the reason the server gave (EHRbase's 501 answer included)
+          if (error?.response) {
+            const detail = errorDetail(error.response.data);
+            this.results = typeof detail === 'string' ? detail : JSON.stringify(detail, null, 2);
+          } else {
+            this.results = `Error: ${error.message}`;
+          }
         }
       } else if (action == 'clear_all') {
         this.currentParams.forEach(param => { param.value = ''; });
@@ -564,7 +573,12 @@ export default defineComponent({
         }
         catch (error) {
           console.error("Error in executeAction:", error);
-          this.results = `Error: ${error.message}`;
+          if (error?.response) {
+            const detail = errorDetail(error.response.data);
+            this.results = typeof detail === 'string' ? detail : JSON.stringify(detail, null, 2);
+          } else {
+            this.results = `Error: ${error.message}`;
+          }
         }
       }
       else if (action == 'submit_template_post_adl2') //post ADL2 template
@@ -585,7 +599,12 @@ export default defineComponent({
             }
             catch (error) {
               console.error("Error uploading ADL2 file:", error);
-              this.results = `Error: ${error.message}`;
+              if (error?.response) {
+                const detail = errorDetail(error.response.data);
+                this.results = typeof detail === 'string' ? detail : JSON.stringify(detail, null, 2);
+              } else {
+                this.results = `Error: ${error.message}`;
+              }
             }
           };
           reader.readAsText(this.selectedFile);
@@ -612,7 +631,12 @@ export default defineComponent({
         }
         catch (error) {
           console.error("Error in executeAction:", error);
-          this.results = `Error: ${error.message}`;
+          if (error?.response) {
+            const detail = errorDetail(error.response.data);
+            this.results = typeof detail === 'string' ? detail : JSON.stringify(detail, null, 2);
+          } else {
+            this.results = `Error: ${error.message}`;
+          }
         }
       }
       else {

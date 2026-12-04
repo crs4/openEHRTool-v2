@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException, Request, Depends
 from app.dependencies.session_dependency import require_session as get_session_dep
-from app.backend_ehrbase.sidebar.rsidebar.rsidebar import get_sidebar_ehrs_ehrbase, get_sidebar_templates_ehrbase, get_sidebar_compositions_ehrbase, get_sidebar_queries_ehrbase
+from app.backend_ehrbase.sidebar.rsidebar.rsidebar import get_sidebar_ehrs_ehrbase, get_sidebar_templates_ehrbase, get_sidebar_compositions_ehrbase, get_sidebar_queries_ehrbase, get_sidebar_templates_adl2_ehrbase
 from app.backend_ferroehr.sidebar.rsidebar.rsidebar import get_sidebar_ehrs_ferroehr, get_sidebar_templates_ferroehr, get_sidebar_compositions_ferroehr, get_sidebar_queries_ferroehr, get_sidebar_parties_ferroehr, get_sidebar_templates_adl2_ferroehr, get_sidebar_archetypes_adl14_ferroehr, get_sidebar_archetypes_adl2_ferroehr
 from app.utils import get_logger, select_backend, is_ferroehr
 from fastapi.responses import JSONResponse
@@ -111,18 +111,19 @@ async def get_sidebar_parties(request: Request, session: dict = Depends(get_sess
 async def get_sidebar_templates_adl2(
     request: Request, session: dict = Depends(get_session_dep)
 ):
-    # an ADL 2 template source is stored only on FerroEHR: EHRbase takes OPT
-    # XML compiled from ADL 1.4, so it has no ADL 2 templates to list
-    _require_ferroehr(session, "The ADL 2 template list")
+    # both servers are asked: EHRbase declares the ADL 2 template list but
+    # answers 501, and its backend routine turns that into a readable error
     auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside get_sidebar_templates_adl2")
     try:
         url_base = session["url_base"]
         redis_client = getattr(request.app.state, "redis_client", None)
-        templates = await get_sidebar_templates_adl2_ferroehr(
-            request, auth, url_base, redis_client
-        )
+        templates = await select_backend(
+            session,
+            get_sidebar_templates_adl2_ehrbase,
+            get_sidebar_templates_adl2_ferroehr,
+        )(request, auth, url_base, redis_client)
         return JSONResponse(content={"templates": templates}, status_code=200)
     except HTTPException:
         # what FerroEHR answered is what the popup shows

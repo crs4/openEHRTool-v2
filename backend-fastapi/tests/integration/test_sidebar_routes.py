@@ -10,8 +10,9 @@ import json
 
 import pytest
 
-from app.backend_ehrbase.sidebar.rsidebar import rsidebar
+from app.backend_ehrbase.sidebar.rsidebar import rsidebar as ehrbase_rsidebar
 from app.backend_ferroehr.sidebar.rsidebar import rsidebar as ferroehr_rsidebar
+from fastapi import HTTPException
 from tests.fakes import json_response
 
 
@@ -21,7 +22,7 @@ async def backend_non_atteso(*args, **kwargs):
 
 def test_sidebar_ehrs_usa_la_cache(client, auth_headers, fake_redis, monkeypatch):
     fake_redis.seed_list("key_ehrs", ["e1", "e2"])
-    monkeypatch.setattr(rsidebar, "fetch_post_data", backend_non_atteso)
+    monkeypatch.setattr(ehrbase_rsidebar, "fetch_post_data", backend_non_atteso)
 
     response = client.get("/rsidebar/ehrs", headers=auth_headers)
 
@@ -35,7 +36,7 @@ def test_sidebar_ehrs_cache_miss_aggiorna_redis(
     async def fake_post(*args, **kwargs):
         return json_response(200, {"rows": [["e1"], ["e2"]]})
 
-    monkeypatch.setattr(rsidebar, "fetch_post_data", fake_post)
+    monkeypatch.setattr(ehrbase_rsidebar, "fetch_post_data", fake_post)
 
     response = client.get("/rsidebar/ehrs", headers=auth_headers)
 
@@ -52,7 +53,7 @@ def test_sidebar_templates_aggiorna_la_cache(
     async def fake_get(*args, **kwargs):
         return json_response(200, payload)
 
-    monkeypatch.setattr(rsidebar, "fetch_get_data", fake_get)
+    monkeypatch.setattr(ehrbase_rsidebar, "fetch_get_data", fake_get)
 
     response = client.get("/rsidebar/templates", headers=auth_headers)
 
@@ -66,7 +67,7 @@ def test_sidebar_compositions_usa_la_cache(
     client, auth_headers, fake_redis, monkeypatch
 ):
     fake_redis.seed_list("key_compositions", ["c1 # e1"])
-    monkeypatch.setattr(rsidebar, "fetch_post_data", backend_non_atteso)
+    monkeypatch.setattr(ehrbase_rsidebar, "fetch_post_data", backend_non_atteso)
 
     response = client.get("/rsidebar/compositions", headers=auth_headers)
 
@@ -76,7 +77,7 @@ def test_sidebar_compositions_usa_la_cache(
 
 def test_sidebar_queries_usa_la_cache(client, auth_headers, fake_redis, monkeypatch):
     fake_redis.seed_list("key_queries", [json.dumps({"name": "q1"})])
-    monkeypatch.setattr(rsidebar, "fetch_get_data", backend_non_atteso)
+    monkeypatch.setattr(ehrbase_rsidebar, "fetch_get_data", backend_non_atteso)
 
     response = client.get("/rsidebar/queries", headers=auth_headers)
 
@@ -92,7 +93,7 @@ def test_sidebar_queries_cache_miss_aggiorna_redis(
     async def fake_get(*args, **kwargs):
         return json_response(200, {"versions": versions})
 
-    monkeypatch.setattr(rsidebar, "fetch_get_data", fake_get)
+    monkeypatch.setattr(ehrbase_rsidebar, "fetch_get_data", fake_get)
 
     response = client.get("/rsidebar/queries", headers=auth_headers)
 
@@ -184,14 +185,37 @@ def test_sidebar_archetypes_adl14_usa_la_cache(
 
 
 @pytest.mark.parametrize(
-    "path", ["/rsidebar/templates-adl2", "/rsidebar/archetypes-adl14", "/rsidebar/archetypes-adl2"]
+    "path", ["/rsidebar/archetypes-adl14", "/rsidebar/archetypes-adl2"]
 )
 def test_sidebar_definizioni_su_sessione_ehrbase_restituiscono_400(client, auth_headers, path):
-    """EHRbase non conserva archetypes e non ha template ADL 2: niente elenco."""
+    """EHRbase non conserva archetypes: niente elenco da mostrare."""
     response = client.get(path, headers=auth_headers)
 
     assert response.status_code == 400
     assert "FerroEHR" in response.json()["detail"]
+
+
+def test_sidebar_templates_adl2_su_ehrbase_arriva_al_popup(
+    client, auth_headers, fake_redis, monkeypatch
+):
+    """EHRbase dichiara la lista ADL 2 ma risponde 501: il popup lo legge."""
+
+    async def fake_request(request, client, method, url, headers, data):
+        assert url.endswith("definition/template/adl2")
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "EHRbase does not implement the ADL2.0 template API: "
+                "the server answers 501 Not Implemented"
+            ),
+        )
+
+    monkeypatch.setattr(ehrbase_rsidebar, "_adl2_request", fake_request)
+
+    response = client.get("/rsidebar/templates-adl2", headers=auth_headers)
+
+    assert response.status_code == 400
+    assert "501 Not Implemented" in response.json()["detail"]
 
 
 def test_sidebar_archetypes_adl2_un_errore_del_server_arriva_al_popup(

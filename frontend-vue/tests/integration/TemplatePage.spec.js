@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { mount } from '@vue/test-utils';
 import axios from 'axios';
 import TemplatePage from '@/views/TemplatePage.vue';
-import { makeRouter, blankRoutes, resetStorage, flush } from '../support';
+import { makeRouter, blankRoutes, resetStorage, flush, httpError } from '../support';
 
 vi.mock('axios');
 
@@ -93,12 +93,38 @@ describe('TemplatePage (integration)', () => {
     expect(buttonByText(wrapper, 'Convert Template to ADL2.0')).toBeTruthy();
   });
 
-  it('non mostra i metodi ADL2 con sessione ehrbase', async () => {
+  it('con sessione ehrbase mostra i metodi ADL2 salvo la conversione', async () => {
     const { wrapper } = makeWrapper();
     await flush();
 
-    expect(buttonByText(wrapper, 'List Templates ADL2.0')).toBeFalsy();
-    expect(buttonByText(wrapper, 'Retrieve Template by Name ADL2.0')).toBeFalsy();
+    // EHRbase dichiara gli endpoint ADL2: i metodi ci sono, la conversione no
+    expect(buttonByText(wrapper, 'List Templates ADL2.0')).toBeTruthy();
+    expect(buttonByText(wrapper, 'Retrieve Template by Name ADL2.0')).toBeTruthy();
+    expect(buttonByText(wrapper, 'Insert Template ADL2.0')).toBeTruthy();
+    expect(buttonByText(wrapper, 'Convert Template to ADL2.0')).toBeFalsy();
+  });
+
+  it('il rifiuto del server sui template ADL2 arriva nei risultati', async () => {
+    axios.get = vi.fn(async (url, config = {}) => {
+      if (url.includes('/template/templates') && config.params?.adl === 'adl2') {
+        throw httpError(400, {
+          template: {
+            status_code: 400,
+            detail:
+              'EHRbase does not implement the ADL2.0 template API: the server answers 501 Not Implemented',
+          },
+        });
+      }
+      return responseFor(url, config.params || {});
+    });
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'List Templates ADL2.0');
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    expect(wrapper.text()).toContain('501 Not Implemented');
   });
 
   it('List Templates ADL2.0 chiama /template/templates con adl=adl2', async () => {

@@ -14,6 +14,7 @@ from app.backend_ehrbase import (
     fetch_get_data,
     fetch_post_data,
 )
+from app.backend_ehrbase.template.template import _adl2_request
 
 
 async def get_sidebar_ehrs_ehrbase(
@@ -200,3 +201,55 @@ async def get_sidebar_queries_ehrbase(
         else:
             return ["Unavailable"]
         return queries
+
+
+# ---------------------------------------------------------------------------
+# Stored ADL 2 templates: EHRbase declares the list endpoint but its ADL 2
+# controller is a stub answering 501, so the popup gets that as a readable
+# 400 instead of a blank list. The cache key is platform-specific: one stack
+# can be swapped for the other without serving the other server's list.
+# ---------------------------------------------------------------------------
+KEY_TEMPLATES_ADL2 = "key_templates_adl2_ehrbase"
+
+
+async def get_sidebar_templates_adl2_ehrbase(
+    request: Request,
+    auth: str,
+    url_base: str,
+    redis_client: redis.StrictRedis | None,
+):
+    logger = get_logger(request)
+    logger.debug("inside get_sidebar_templates_adl2_ehrbase")
+    if redis_client and get_redis_status(redis_client) == "ok":
+        if redis_client.exists(KEY_TEMPLATES_ADL2) and redis_client.llen(
+            KEY_TEMPLATES_ADL2
+        ) > 0:
+            cached = redis_client.lrange(KEY_TEMPLATES_ADL2, 0, -1)
+            if cached:
+                return cached
+
+    async with shared_http_client(request) as client:
+        response = await _adl2_request(
+            request,
+            client,
+            "GET",
+            url_normalize(url_base + "definition/template/adl2"),
+            {"Authorization": auth, "Accept": "application/json"},
+            None,
+        )
+    templates = [
+        _template_adl2_entry(item) for item in parse_json_response(response)
+    ]
+    if redis_client and get_redis_status(redis_client) == "ok":
+        redis_client.delete(KEY_TEMPLATES_ADL2)
+        if templates:
+            redis_client.rpush(KEY_TEMPLATES_ADL2, *templates)
+    return templates
+
+
+def _template_adl2_entry(template) -> str:
+    if isinstance(template, dict):
+        template_id = str(template.get("template_id", ""))
+        concept = str(template.get("concept", ""))
+        return f"{template_id} # {concept}" if concept else template_id
+    return str(template)

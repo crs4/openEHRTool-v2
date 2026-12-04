@@ -10,6 +10,9 @@ from app.backend_ehrbase.template.template import (
     get_templates_ehrbase,
     get_template_ehrbase,
     post_template_ehrbase,
+    get_templates_adl2_ehrbase,
+    get_template_adl2_ehrbase,
+    post_template_adl2_ehrbase,
 )
 from app.backend_ferroehr.template.template import (
     get_templates_ferroehr,
@@ -56,12 +59,11 @@ async def get_templates(
         adl = get_adl_enum_value(adl)
         url_base = session["url_base"]
         if adl == "adl2":
-            if not is_ferroehr(session):
-                raise HTTPException(
-                    status_code=400,
-                    detail="ADL2.0 templates are only supported on FerroEHR",
-                )
-            response = await get_templates_adl2_ferroehr(request, auth, url_base)
+            # EHRbase declares the adl2 endpoints but answers 501: the
+            # backend routine turns that into a readable 400
+            response = await select_backend(
+                session, get_templates_adl2_ehrbase, get_templates_adl2_ferroehr
+            )(request, auth, url_base)
         else:
             response = await select_backend(
                 session, get_templates_ehrbase, get_templates_ferroehr
@@ -151,13 +153,16 @@ async def get_template(
         url_base_ecis = session["url_base_ecis"]
         ehrbase_version = session["ehrbase_version"]
         if adl == "adl2":
-            if not is_ferroehr(session):
-                raise HTTPException(
-                    status_code=400,
-                    detail="ADL2.0 templates are only supported on FerroEHR",
-                )
-            response = await get_template_adl2_ferroehr(
-                request, auth, url_base, url_base_ecis, templateid, format, ehrbase_version
+            response = await select_backend(
+                session, get_template_adl2_ehrbase, get_template_adl2_ferroehr
+            )(
+                request,
+                auth,
+                url_base,
+                url_base_ecis,
+                templateid,
+                format,
+                ehrbase_version,
             )
         else:
             if format in ("adl2source", "adl2optjson"):
@@ -205,11 +210,6 @@ async def post_template(
     try:
         adl = get_adl_enum_value(adl)
         if adl == "adl2":
-            if not is_ferroehr(session):
-                raise HTTPException(
-                    status_code=400,
-                    detail="ADL2.0 templates are only supported on FerroEHR",
-                )
             # ADL 2 artefacts are text source, not OPT XML. FerroEHR's adl2
             # upload takes any ADL 2 artefact (a template, an archetype or an
             # operational template), which matters here because the ADL 1.4 ->
@@ -251,7 +251,9 @@ async def post_template(
     try:
         url_base = session["url_base"]
         if adl == "adl2":
-            response = await post_template_adl2_ferroehr(request, auth, url_base, template)
+            response = await select_backend(
+                session, post_template_adl2_ehrbase, post_template_adl2_ferroehr
+            )(request, auth, url_base, template)
             # the ADL 2 upload takes any artefact - a template, an archetype or
             # an OPT - so both ADL 2 sidebar lists are dropped
             forget_redis_list(redis_client, KEY_TEMPLATES_ADL2, KEY_ARCHETYPES_ADL2)

@@ -6,7 +6,9 @@ Gli helper HTTP vengono sostituiti: nessuna richiesta di rete reale.
 from __future__ import annotations
 
 import json
+from contextlib import asynccontextmanager
 
+import httpx
 import pytest
 from fastapi import HTTPException
 
@@ -449,3 +451,114 @@ async def test_get_composition_json_restituisce_dict(monkeypatch, fake_request):
     )
 
     assert result["composition"] == {"a": 1}
+
+
+# ---------------------------------------------------------------------------
+# ADL 2 templates su EHRbase: la route esiste, il controller risponde 501
+# ---------------------------------------------------------------------------
+class _FakeADL2Client:
+    """httpx.AsyncClient minimale: registra la request e risponde fissa."""
+
+    def __init__(self, status_code: int = 501, payload=None, text: str = "") -> None:
+        self.status_code = status_code
+        self.payload = payload
+        self.text = text
+        self.calls: list[dict] = []
+
+    async def request(self, method, url, headers=None, data=None, timeout=None):
+        self.calls.append(
+            {"method": method, "url": url, "headers": headers, "data": data}
+        )
+        request = httpx.Request(method, url)
+        if self.payload is not None:
+            return httpx.Response(self.status_code, json=self.payload, request=request)
+        return httpx.Response(self.status_code, text=self.text, request=request)
+
+
+def _install_adl2_client(monkeypatch, module, client) -> None:
+    @asynccontextmanager
+    async def fake_shared(request):
+        yield client
+
+    monkeypatch.setattr(module, "shared_http_client", fake_shared)
+
+
+async def test_get_templates_adl2_ehrbase_traduce_il_501(monkeypatch, fake_request):
+    client = _FakeADL2Client(501)
+    _install_adl2_client(monkeypatch, tpl, client)
+
+    with pytest.raises(HTTPException) as excinfo:
+        await tpl.get_templates_adl2_ehrbase(fake_request, "Basic x", URL_BASE)
+
+    assert excinfo.value.status_code == 400
+    assert "501 Not Implemented" in excinfo.value.detail
+    assert client.calls[0]["url"].endswith("definition/template/adl2")
+
+
+async def test_get_templates_adl2_ehrbase_funziona_se_il_server_supporta(
+    monkeypatch, fake_request
+):
+    client = _FakeADL2Client(200, payload=[{"template_id": "t1", "concept": "c"}])
+    _install_adl2_client(monkeypatch, tpl, client)
+
+    result = await tpl.get_templates_adl2_ehrbase(fake_request, "Basic x", URL_BASE)
+
+    assert result["status"] == "success"
+    assert result["template"] == [{"template_id": "t1", "concept": "c"}]
+
+
+async def test_get_template_adl2_ehrbase_source_usa_latest_e_text_plain(
+    monkeypatch, fake_request
+):
+    client = _FakeADL2Client(200, text="template (adl_version=2.0.1)\nt1")
+    _install_adl2_client(monkeypatch, tpl, client)
+
+    result = await tpl.get_template_adl2_ehrbase(
+        fake_request, "Basic x", URL_BASE, URL_ECIS, "t1", "adl2source", "2.38.0"
+    )
+
+    assert result["template"] == "template (adl_version=2.0.1)\nt1"
+    call = client.calls[0]
+    assert call["url"].endswith("definition/template/adl2/t1/latest")
+    assert call["headers"]["Accept"] == "text/plain"
+
+
+async def test_get_template_adl2_ehrbase_formato_invalido_restituisce_400(
+    monkeypatch, fake_request
+):
+    client = _FakeADL2Client(200, payload={})
+    _install_adl2_client(monkeypatch, tpl, client)
+
+    with pytest.raises(HTTPException) as excinfo:
+        await tpl.get_template_adl2_ehrbase(
+            fake_request, "Basic x", URL_BASE, URL_ECIS, "t1", "opt", "2.38.0"
+        )
+
+    assert excinfo.value.status_code == 400
+    assert not client.calls
+
+
+async def test_post_template_adl2_ehrbase_text_plain_e_prefer(monkeypatch, fake_request):
+    client = _FakeADL2Client(201, payload={"href": "x"})
+    _install_adl2_client(monkeypatch, tpl, client)
+
+    result = await tpl.post_template_adl2_ehrbase(
+        fake_request, "Basic x", URL_BASE, "template (adl_version=2.0.1)\nt1"
+    )
+
+    assert result["status"] == "success"
+    call = client.calls[0]
+    assert call["method"] == "POST"
+    assert call["headers"]["Content-Type"] == "text/plain"
+    assert call["headers"]["Prefer"] == "return=representation"
+
+
+async def test_post_template_adl2_ehrbase_501_diventa_leggibile(monkeypatch, fake_request):
+    client = _FakeADL2Client(501)
+    _install_adl2_client(monkeypatch, tpl, client)
+
+    with pytest.raises(HTTPException) as excinfo:
+        await tpl.post_template_adl2_ehrbase(fake_request, "Basic x", URL_BASE, "x")
+
+    assert excinfo.value.status_code == 400
+    assert "501 Not Implemented" in excinfo.value.detail

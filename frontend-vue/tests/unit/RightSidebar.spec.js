@@ -31,9 +31,11 @@ describe('RightSidebar (lista dei party)', () => {
   });
 
   it("non offre l'icona dei party su una sessione ehrbase", () => {
+    localStorage.setItem('platform', 'ehrbase');
     const { wrapper } = makeWrapper();
 
-    expect(wrapper.findAll('.rsidebar li')).toHaveLength(4);
+    // the base menu now carries the ADL 2 template icon too: five icons
+    expect(wrapper.findAll('.rsidebar li')).toHaveLength(5);
   });
 
   it("offre l'icona dei party su una sessione ferroehr", () => {
@@ -41,9 +43,9 @@ describe('RightSidebar (lista dei party)', () => {
     const { wrapper } = makeWrapper();
 
     const icons = wrapper.findAll('.rsidebar li');
-    expect(icons.length).toBeGreaterThanOrEqual(5);
-    // l'icona nuova è l'ultima: non sposta quelle già presenti
-    expect(icons[4].find('img').attributes('src')).toBeTruthy();
+    expect(icons.length).toBeGreaterThanOrEqual(6);
+    // l'icona dei party chiude le quattro alte piu' i template ADL2
+    expect(icons[6].find('img').attributes('src')).toBeTruthy();
   });
 
   it('un click legge i party e ne mostra id e tipo', async () => {
@@ -59,7 +61,7 @@ describe('RightSidebar (lista dei party)', () => {
     }));
     const { wrapper } = makeWrapper();
 
-    await wrapper.findAll('li')[4].trigger('click');
+    await wrapper.findAll('li')[5].trigger('click');
     await flush();
 
     expect(axios.get).toHaveBeenCalledWith(
@@ -84,7 +86,7 @@ describe('RightSidebar (lista dei party)', () => {
     });
     const { wrapper } = makeWrapper();
 
-    await wrapper.findAll('li')[4].trigger('click');
+    await wrapper.findAll('li')[5].trigger('click');
     await flush();
 
     expect(wrapper.find('.error').text()).toContain('not a demographic root');
@@ -99,7 +101,7 @@ describe('RightSidebar (lista dei party)', () => {
     axios.post = vi.fn(async () => ({ status: 200, data: {} }));
     const { wrapper, router } = makeWrapper();
 
-    await wrapper.findAll('li')[4].trigger('click');
+    await wrapper.findAll('li')[5].trigger('click');
     await flush();
 
     expect(localStorage.getItem('authToken')).toBeNull();
@@ -115,18 +117,18 @@ describe('RightSidebar (definizioni conservate: template ADL2 e archetypes)', ()
     axios.get = vi.fn(async () => ({ status: 200, data: {} }));
   });
 
-  it("le tre liste compaiono solo su una sessione ferroehr", () => {
+  it("le liste degli archetypes compaiono solo su una sessione ferroehr", () => {
     localStorage.setItem('platform', 'ehrbase');
     const { wrapper } = makeWrapper();
-    expect(wrapper.findAll('.rsidebar li')).toHaveLength(4);
+    expect(wrapper.findAll('.rsidebar li')).toHaveLength(5);
 
     localStorage.setItem('platform', 'ferroehr');
     const ferroehr = makeWrapper();
     const icons = ferroehr.wrapper.findAll('.rsidebar li');
     expect(icons).toHaveLength(8);
-    // le tre icone nuove chiudono la colonna: party e le liste gia' presenti
-    // restano dove sono
-    [5, 6, 7].forEach((index) => {
+    // i template ADL2 stanno sotto AQL, le due icone degli archetypes
+    // e quella dei party chiudono la colonna
+    [4, 6, 7].forEach((index) => {
       expect(icons[index].find('img').attributes('src')).toBeTruthy();
     });
   });
@@ -143,7 +145,7 @@ describe('RightSidebar (definizioni conservate: template ADL2 e archetypes)', ()
     }));
     const { wrapper } = makeWrapper();
 
-    await wrapper.findAll('.rsidebar li')[5].trigger('click');
+    await wrapper.findAll('.rsidebar li')[4].trigger('click');
     await flush();
 
     expect(axios.get).toHaveBeenCalledWith(
@@ -213,7 +215,7 @@ describe('RightSidebar (definizioni conservate: template ADL2 e archetypes)', ()
     const { wrapper } = makeWrapper();
 
     // party, template ADL2, archetypes ADL1.4, archetypes ADL2
-    for (const index of [4, 5, 6, 7]) {
+    for (const index of [5, 4, 6, 7]) {
       await wrapper.findAll('.rsidebar li')[index].trigger('click');
       await flush();
     }
@@ -245,7 +247,7 @@ describe('RightSidebar (definizioni conservate: template ADL2 e archetypes)', ()
     axios.post = vi.fn(async () => ({ status: 200, data: {} }));
     const { wrapper, router } = makeWrapper();
 
-    await wrapper.findAll('.rsidebar li')[5].trigger('click');
+    await wrapper.findAll('.rsidebar li')[4].trigger('click');
     await flush();
 
     expect(localStorage.getItem('authToken')).toBeNull();
@@ -307,28 +309,28 @@ describe("RightSidebar (lo sfondo verde sull'icona del popup aperto)", () => {
     const wrapper = makeSidebar();
     const icons = () => wrapper.findAll('.rsidebar li');
 
-    expect(icons()[5].classes()).not.toContain('active');
+    expect(icons()[4].classes()).not.toContain('active');
 
-    await icons()[5].trigger('click');
+    await icons()[4].trigger('click');
     await flush();
 
-    expect(icons()[5].classes()).toContain('active');
+    expect(icons()[4].classes()).toContain('active');
     expect(wrapper.find('.modal h2').text()).toBe('Stored ADL2.0 templates:');
 
-    await icons()[5].trigger('click');
+    await icons()[4].trigger('click');
     await flush();
 
-    expect(icons()[5].classes()).not.toContain('active');
+    expect(icons()[4].classes()).not.toContain('active');
     expect(wrapper.find('.modal').exists()).toBe(false);
   });
 
   it("l'icona dei party si accende insieme al suo popup", async () => {
     const wrapper = makeSidebar();
 
-    await wrapper.findAll('.rsidebar li')[4].trigger('click');
+    await wrapper.findAll('.rsidebar li')[5].trigger('click');
     await flush();
 
-    expect(wrapper.findAll('.rsidebar li')[4].classes()).toContain('active');
+    expect(wrapper.findAll('.rsidebar li')[5].classes()).toContain('active');
   });
 
   it("solo l'icona del popup aperto porta lo sfondo", async () => {
