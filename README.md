@@ -301,10 +301,42 @@ two codes (`ref_code` / `candidate`), retrieve a value set and validate a
 candidate code against a value set. With an EHRbase session the page
 explains that the domain is FerroEHR-only.
 
+The page needs the CDR started with its terminology server on, and both
+FerroEHR compose files do that out of the box: they start
+[FerroTERM](https://github.com/FerroHEALTH/FerroTERM), the Ferro family's
+FHIR terminology server, beside the CDR, point the CDR at it
+(`FERROEHR__TERMINOLOGY__ENDPOINT__URL`) and switch on the terminology
+extension API (`FERROEHR__API__TERMINOLOGY=true`) — without that flag every
+route under `rest/extensions/v1/terminology` answers 404 *terminology API is
+disabled*. Out of the box FerroTERM serves the licence-free shaped seed the
+ferroehr image carries (two code systems under the reserved `example.test`
+domain); the openEHR bundle's own terminologies (`openehr`, `ISO_3166-1`,
+...) are served by the CDR itself. FerroTERM's own FHIR API is published at
+`http://localhost:8091` for direct queries — 8091, not the upstream
+overlay's 8090, because in these stacks 8090 is already FerroPIX's.
+
+To serve a real edition you hold a licence for (SNOMED CT, LOINC, ICD, ...)
+instead of the seed, build its index once and start with the index set:
+
+```
+FERROTERM_RF2=/path/to/SnomedCT_Release.zip \
+  docker compose -f ferroehr-compose.yml --profile terminology-build run --rm ferroterm-build
+FERROTERM_INDEX=/data/index \
+  docker compose -f ferroehr-compose.yml up -d --wait
+```
+
+The index lands in the `ferroehr-ferroterm-index` volume. Licensing is the
+operator's: SNOMED CT needs an Affiliate Licence (free in Member countries,
+[snomed.org/get-snomed](https://snomed.org/get-snomed)), and the FerroTERM
+image itself is BUSL-1.1 — non-commercial production use is free, any other
+production use needs a commercial licence.
+
 ### Messaging and cohort queries (FerroEHR)
 
 FerroEHR can export and import whole EHRs as openEHR **MESSAGEs** under
-`rest/openehr/v1/message`; EHRbase has no equivalent. The new **Message**
+`rest/extensions/v1/message` — its own routes, because the released openEHR
+REST API publishes no extract or message endpoint at all; EHRbase has no
+equivalent. The new **Message**
 page (sidebar icon, after Terminology) offers *Export Message* (POST a
 MESSAGE asking for data), *Retrieve EHR Export* (GET the whole-EHR export
 of an EHR as a MESSAGE), *Import Message* (into a new EHR, or into a given
@@ -572,7 +604,7 @@ and then access the frontend at http://frontend.localhost:8088 (replace 8088 wit
 
 
 ### &#x1F335; Docker "All in One" with FerroEHR &#x1F335;
-The FerroEHR counterpart of the All in One setup: `ferroehr-compose-total.yml` runs openEHRTool (Traefik, frontend, backend, Redis) **and** the [FerroEHR](https://ferroehr.eu) Clinical Data Repository with its identity source FerroPIX, all in the same docker subnet (`traefik-net`).
+The FerroEHR counterpart of the All in One setup: `ferroehr-compose-total.yml` runs openEHRTool (Traefik, frontend, backend, Redis) **and** the [FerroEHR](https://ferroehr.eu) Clinical Data Repository with its identity source FerroPIX and its terminology server FerroTERM, all in the same docker subnet (`traefik-net`). The Terminology page works out of the box: see [Terminology domain (FerroEHR)](#terminology-domain-ferroehr).
 
 #### Steps
 
@@ -601,9 +633,9 @@ server url: http://ferroehr:8080/ferroehr/
 ```
 The backend reaches the CDR by service name on the shared network.
 
-**Note**: `ferroehr-compose-total.yml` adopts FerroEHR 5.7.0 with FerroPIX 0.0.26. That is the latest version tested with the tool.
+**Note**: `ferroehr-compose-total.yml` adopts FerroEHR 5.7.0 with FerroPIX 0.0.26 and FerroTERM 0.4.5. That is the latest version tested with the tool.
 
-**Note**2: the file needs **Docker Compose 2.23.1 or newer**: the FerroEHR server configuration travels as an inline compose `configs:` entry, so no other checkout is required.
+**Note**2: the file needs **Docker Compose 2.35.0 or newer**: the FerroEHR server configuration travels as an inline compose `configs:` entry, so no other checkout is required, and FerroTERM reads the bundled terminology through a compose `type: image` volume mount.
 
 **Note**3: do not run it together with `ehrbase-compose-total.yml` (the EHRbase one): both want port 80 (Traefik) and port 8080 (the CDR).
 
@@ -611,7 +643,7 @@ The backend reaches the CDR by service name on the shared network.
 
 
 ### &#x1F335; Docker "Separated" with FerroEHR &#x1F335;
-FerroEHR is run in a network/docker-compose separated from openEHRTool: `ferroehr-compose.yml` starts only the FerroEHR stack (the CDR, its PostgreSQL, FerroPIX with its store and sealing key, the development identity issuer, and two one-shot jobs that load the professional templates and provision the quickstart user). openEHRTool itself is started with `openehrtool-compose.yml` (Traefik, frontend, backend, Redis: no CDR inside, the same file the EHRbase Separated setup uses).
+FerroEHR is run in a network/docker-compose separated from openEHRTool: `ferroehr-compose.yml` starts only the FerroEHR stack (the CDR, its PostgreSQL, FerroPIX with its store and sealing key, FerroTERM, the development identity issuer, and two one-shot jobs that load the professional templates and provision the quickstart user). openEHRTool itself is started with `openehrtool-compose.yml` (Traefik, frontend, backend, Redis: no CDR inside, the same file the EHRbase Separated setup uses). The Terminology page works out of the box: the tool only talks to the CDR, which reaches FerroTERM on the compose network; see [Terminology domain (FerroEHR)](#terminology-domain-ferroehr).
 
 #### Steps
 Start the FerroEHR stack. Because the openEHRTool backend runs in another compose project, it must reach the CDR through the docker bridge, so publish the ports on all interfaces with `FERROEHR_BIND_HOST`:
@@ -654,7 +686,7 @@ server url: http://172.17.0.1:8080/ferroehr/
 
 **Note**: without `FERROEHR_BIND_HOST` the stack publishes 8080 on `127.0.0.1` only, which a container cannot reach. That default is fine when openEHRTool itself does not run in docker (see [Installing and running locally](#-installing-and-running-locally)): log in then with the server url `http://localhost:8080/ferroehr/`.
 
-**Note**2: like the All in One variant, this file follows the FerroEHR quickstart posture (mock issuer, sandbox profile) and needs Docker Compose 2.23.1 or newer; see the notes in the previous section.
+**Note**2: like the All in One variant, this file follows the FerroEHR quickstart posture (mock issuer, sandbox profile) and needs Docker Compose 2.35.0 or newer; see the notes in the previous section.
 
 ## &#x1F335; Installing and running locally&#x1F335;
 
@@ -904,8 +936,8 @@ openEHRTool-v2/
 ├── openehrtool-compose-port8088.yml  same as openehrtool-compose.yml on port 8088
 ├── ehrbase-compose-total.yml       everything (EHRBase + openEHRTool + Redis)
 ├── ehrbase-compose-total-port8088.yml  same as ehrbase-compose-total.yml on port 8088
-├── ferroehr-compose.yml    FerroEHR + FerroPIX only (external openEHRTool)
-└── ferroehr-compose-total.yml  everything (FerroEHR + openEHRTool + Redis)
+├── ferroehr-compose.yml    FerroEHR + FerroPIX + FerroTERM only (external openEHRTool)
+└── ferroehr-compose-total.yml  everything (FerroEHR + FerroTERM + openEHRTool + Redis)
 ```
 
 # Screenshots
