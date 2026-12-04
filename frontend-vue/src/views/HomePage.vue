@@ -20,10 +20,16 @@
           <div class="server-head">
             <span class="status-pill" :class="statusClass">{{ serverStatus }}</span>
             <span class="server-platform">{{ platformLabel }} server</span>
-            <button type="button" class="details-toggle" v-if="serverDetails.length"
-              @click="showServerDetails = !showServerDetails">
-              {{ showServerDetails ? 'Hide details' : detailsLabel }}
-            </button>
+            <div class="server-actions">
+              <button type="button" class="details-toggle" :disabled="isLoadingDashboard"
+                @click="fetchDashboardData()">
+                {{ isLoadingDashboard ? 'Checking…' : 'Refresh' }}
+              </button>
+              <button type="button" class="details-toggle" v-if="serverDetails.length"
+                @click="showServerDetails = !showServerDetails">
+                {{ showServerDetails ? 'Hide details' : detailsLabel }}
+              </button>
+            </div>
           </div>
           <dl class="server-facts">
             <div class="fact" v-for="row in serverInfo" :key="row.label">

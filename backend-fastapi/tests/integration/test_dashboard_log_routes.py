@@ -44,10 +44,31 @@ def test_get_dashboard_success(client, auth_headers, monkeypatch):
     assert payload["metrics"] == {"a": 1}
     assert payload["barData"] == [{"x": 1}]
     assert payload["pieData"] == [{"y": 2}]
-    assert payload["info"] == {"version": "2.6.0"}
+    assert payload["info"]["version"] == "2.6.0"
+    # EHRbase non invia uno status: se /rest/status ha risposto la route lo segna UP
+    assert payload["info"]["status"] == "UP"
+    assert {"label": "Status", "value": "UP"} in payload["serverInfo"]
+    assert any(row["label"] == "Last response" for row in payload["serverInfo"])
     # la route trasforma lo status in righe etichettate, piattaforma inclusa
     assert {"label": "Platform", "value": "EHRbase"} in payload["serverInfo"]
     assert {"label": "Version", "value": "2.6.0"} in payload["serverDetails"]
+
+
+def test_get_dashboard_status_ko_non_diventa_up(client, auth_headers, monkeypatch):
+    """Un server muto resta Unavailable: il ping non ha risposto."""
+    install(
+        monkeypatch,
+        dashboard_route,
+        "get_dashboard_data_ehrbase",
+        result=_dashboard_payload({"status": "Unavailable"}),
+    )
+
+    response = client.get("/dashboard", headers=auth_headers)
+
+    payload = response.json()["dashboard_data"]
+    assert payload["info"] == {"status": "Unavailable"}
+    assert {"label": "Status", "value": "Unavailable"} in payload["serverInfo"]
+    assert not any(row["label"] == "Last response" for row in payload["serverInfo"])
 
 
 def test_get_dashboard_errore_restituisce_500(client, auth_headers, monkeypatch):

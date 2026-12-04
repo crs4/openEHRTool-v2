@@ -2,6 +2,7 @@ from fastapi import APIRouter, HTTPException, Request, Depends
 from app.dependencies.session_dependency import require_session as get_session_dep
 from app.backend_ehrbase.dashboard.dashboard import get_dashboard_data_ehrbase
 from app.backend_ferroehr.dashboard.dashboard import get_dashboard_data_ferroehr
+from datetime import datetime, timezone
 import re
 from app.utils import get_logger, select_backend
 
@@ -130,6 +131,14 @@ async def get_dashboard_data(
         )
         # the panel is built from the status payload plus what login recorded
         info = dashboard_data.get("info")
+        # fetching /rest/status is the ping itself: EHRbase answers with version
+        # numbers only, so a parsed payload means the server is up right now and
+        # the tool's own clock becomes the "last response" time
+        if isinstance(info, dict) and info and info.get("status") != "Unavailable":
+            info.setdefault("status", "UP")
+            info.setdefault(
+                "timestamp", datetime.now(timezone.utc).isoformat(timespec="seconds")
+            )
         rows, details = build_server_info(info, session)
         dashboard_data["serverInfo"] = rows
         dashboard_data["serverDetails"] = details
