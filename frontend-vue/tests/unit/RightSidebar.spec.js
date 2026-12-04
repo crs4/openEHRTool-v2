@@ -206,6 +206,23 @@ describe('RightSidebar (definizioni conservate: template ADL2 e archetypes)', ()
     expect(wrapper.findAll('.modal-content li')).toHaveLength(0);
   });
 
+  it('aperti insieme, i quattro popup stanno in quattro punti diversi', async () => {
+    axios.get = vi.fn(async () => ({ status: 200, data: { archetypes: [], templates: [] } }));
+    const { wrapper } = makeWrapper();
+
+    // party, template ADL2, archetypes ADL1.4, archetypes ADL2
+    for (const index of [4, 5, 6, 7]) {
+      await wrapper.findAll('.rsidebar li')[index].trigger('click');
+      await flush();
+    }
+
+    // the party popup restarts the staggered cycle at the first position and
+    // the three lists take the next three: no popup lands behind another, and
+    // the CSS keeps all four of them inside the window
+    const positions = wrapper.findAll('.app-container .modal').map((m) => m.classes().join(' '));
+    expect(positions).toEqual(['modal', 'modal pos2', 'modal pos3', 'modal pos4']);
+  });
+
   it('mostra il motivo del rifiuto invece di un elenco vuoto', async () => {
     axios.get = vi.fn(async () => {
       throw httpError(400, { detail: 'The ADL 2 archetype list is only supported on FerroEHR' });

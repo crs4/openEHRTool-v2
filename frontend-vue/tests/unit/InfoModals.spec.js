@@ -5,6 +5,7 @@ import TemplateInfoModal from '@/components/TemplateInfoModal.vue';
 import CompositionInfoModal from '@/components/CompositionInfoModal.vue';
 import AQLInfoModal from '@/components/AQLInfoModal.vue';
 import PartyInfoModal from '@/components/PartyInfoModal.vue';
+import DefinitionListModal from '@/components/DefinitionListModal.vue';
 
 describe('EHRInfoModal', () => {
   it('nascosto se isVisible è false', () => {
@@ -123,5 +124,40 @@ describe('PartyInfoModal', () => {
       },
     });
     expect(wrapper.find('.error').text()).toContain('not a demographic root');
+  });
+});
+
+describe('DefinitionListModal', () => {
+  it('elenca le definizioni conservate separando id e nota', () => {
+    const wrapper = mount(DefinitionListModal, {
+      props: {
+        isVisible: true,
+        isLoading: false,
+        title: 'Stored ADL 1.4 archetypes:',
+        items: ['openEHR-EHR-CLUSTER.x.v1 # prescription', 'openEHR-EHR-CLUSTER.y.v1'],
+      },
+    });
+    const rows = wrapper.findAll('li');
+    expect(rows[0].find('.entry-id').text()).toBe('openEHR-EHR-CLUSTER.x.v1');
+    expect(rows[0].find('.entry-note').text()).toBe('prescription');
+    expect(rows[1].find('.entry-note').exists()).toBe(false);
+  });
+
+  it('dice che il server non conserva nulla, invece di restare vuoto', () => {
+    const wrapper = mount(DefinitionListModal, {
+      props: { isVisible: true, isLoading: false, title: 'Stored ADL 2 templates:', items: [] },
+    });
+    expect(wrapper.find('.empty').text()).toContain('Nothing stored');
+  });
+
+  it('prende la posizione sullo schermo che gli viene data', () => {
+    // the three definition popups share this component: the sidebar says which
+    // of the four staggered positions each one takes, and the CSS places them
+    const classes = [1, 2, 3, 4].map((position) =>
+      mount(DefinitionListModal, {
+        props: { isVisible: true, isLoading: false, title: 'x:', items: [], position },
+      }).get('.modal').classes().join(' ')
+    );
+    expect(classes).toEqual(['modal pos1', 'modal pos2', 'modal pos3', 'modal pos4']);
   });
 });

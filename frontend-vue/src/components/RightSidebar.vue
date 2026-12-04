@@ -18,9 +18,11 @@
       @close-party-modal="closePartyInfo" :isLoading="isLoadingParty" :error="partyError" />
 
     <!-- The three stored-definition popups (ADL 2 templates, ADL 1.4 and ADL 2
-         archetypes) all show one list of ids, so they share one component -->
+         archetypes) all show one list of ids, so they share one component.
+         Each takes the next of the four staggered positions: the party popup
+         restarts the cycle at 1, these continue with 2, 3 and 4. -->
     <DefinitionListModal v-for="(list, name) in definitionLists" :key="name"
-      :isVisible="list.visible" :title="list.title" :items="list.items"
+      :isVisible="list.visible" :title="list.title" :items="list.items" :position="list.position"
       :isLoading="list.loading" :error="list.error"
       @close-list-modal="closeDefinitionList(name)" />
   </div>
@@ -63,11 +65,15 @@ export default {
       // Stored definitions (FerroEHR only). The three lists have the same shape
       // - one id per row - so they share one state object, one fetch routine
       // and one modal component: `listKey` is the field the route answers with.
+      // `position` is which of the four staggered screen spots the popup takes:
+      // the cycle restarts after the four upper popups, party at 1 and these
+      // at 2, 3 and 4, so no two of the new popups ever cover each other.
       definitionLists: {
         templatesAdl2: {
           title: 'Stored ADL 2 templates:',
           url: '/rsidebar/templates-adl2',
           listKey: 'templates',
+          position: 2,
           visible: false,
           loading: false,
           error: null,
@@ -77,6 +83,7 @@ export default {
           title: 'Stored ADL 1.4 archetypes:',
           url: '/rsidebar/archetypes-adl14',
           listKey: 'archetypes',
+          position: 3,
           visible: false,
           loading: false,
           error: null,
@@ -86,6 +93,7 @@ export default {
           title: 'Stored ADL 2 archetypes:',
           url: '/rsidebar/archetypes-adl2',
           listKey: 'archetypes',
+          position: 4,
           visible: false,
           loading: false,
           error: null,
