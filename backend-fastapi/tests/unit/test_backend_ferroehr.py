@@ -1020,9 +1020,12 @@ async def test_archetype_adl14_list_url_e_paginazione(fake_request, monkeypatch)
     assert myresp["status"] == "success"
 
 
-async def test_archetype_adl14_post_usa_text_plain_e_legge_l_id(fake_request, monkeypatch):
+async def test_archetype_adl14_post_accetta_json_e_legge_l_id(fake_request, monkeypatch):
+    """The id comes back as application/json: asking for text/plain is refused
+    with 406 after the archetype was already stored, which reads as a failure
+    for a save that worked."""
     http = install_http(monkeypatch, archetype_module)
-    http.add("post", text_response(201, "openEHR-EHR-CLUSTER.x.v1.0.0"))
+    http.add("post", text_response(201, '"openEHR-EHR-CLUSTER.x.v1.0.0"'))
 
     myresp = await archetype_module.post_archetype_adl14_ferroehr(
         fake_request, AUTH, URL_BASE_EXT, "archetype foo"
@@ -1031,6 +1034,7 @@ async def test_archetype_adl14_post_usa_text_plain_e_legge_l_id(fake_request, mo
     call = http.calls[0]
     assert call["url"].endswith("/definition/archetype/adl1.4")
     assert call["headers"]["Content-Type"] == "text/plain"
+    assert call["headers"]["Accept"] == "application/json"
     assert call["data"] == "archetype foo"
     assert myresp["archetypeid"] == "openEHR-EHR-CLUSTER.x.v1.0.0"
 

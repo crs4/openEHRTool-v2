@@ -881,6 +881,31 @@ def test_archetype_post_adl14_usa_la_routine_ferroehr(
     assert response.json()["archetypeid"] == "x.v1.0.0"
 
 
+def test_archetype_post_adl14_propaga_il_406_di_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    """The 406 the user saw was FerroEHR's own answer: the route must pass its
+    reason through instead of hiding it behind a generic message."""
+    install(
+        monkeypatch,
+        archetype_route,
+        "post_archetype_adl14_ferroehr",
+        error=HTTPException(
+            status_code=406,
+            detail="HTTP Error: this response is available as application/json only",
+        ),
+    )
+
+    response = client.post(
+        "/archetype/adl14",
+        headers=ferroehr_auth_headers,
+        json={"archetype": "archetype foo"},
+    )
+
+    assert response.status_code == 406
+    assert "application/json only" in response.json()["archetype"]["detail"]
+
+
 def test_archetype_convert_adl2_usa_la_routine_ferroehr(
     client, ferroehr_auth_headers, monkeypatch
 ):

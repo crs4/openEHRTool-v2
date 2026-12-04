@@ -62,14 +62,18 @@ async def post_archetype_adl14_ferroehr(
     logger.debug("inside post_archetype_adl14_ferroehr")
     async with shared_http_client(request) as client:
         myresp = {}
-        # the server accepts ADL 1.4 source text only
+        # the server accepts ADL 1.4 source text only. It answers with the id
+        # as application/json and nothing else: asking for text/plain is
+        # refused with 406 "this response is available as application json
+        # only" *after* the archetype was stored, so the tool would report a
+        # failure for a save that worked.
         response = await fetch_post_data(
             client=client,
             url=url_normalize(url_base_ext + "definition/archetype/adl1.4"),
             headers={
                 "Authorization": auth,
                 "Content-Type": "text/plain",
-                "Accept": "text/plain",
+                "Accept": "application/json",
             },
             data=archetype,
             timeout=get_http_timeout(request),
@@ -77,8 +81,12 @@ async def post_archetype_adl14_ferroehr(
         myresp["status_code"] = response.status_code
         if 200 <= response.status_code < 210:
             myresp["status"] = "success"
-            # the body is the id the server stored the archetype under
-            myresp["archetypeid"] = response.text.strip()
+            # the body is the id the server stored the archetype under, as a
+            # JSON string: "openEHR-EHR-CLUSTER.x.v1.0.0"
+            stored = parse_json_response(response)
+            myresp["archetypeid"] = (
+                stored.strip() if isinstance(stored, str) else response.text.strip()
+            )
             myresp["archetype"] = {
                 "status": myresp["status"],
                 "archetypeid": myresp["archetypeid"],
