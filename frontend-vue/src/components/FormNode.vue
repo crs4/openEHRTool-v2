@@ -18,7 +18,7 @@
       <p class="occurrence-label" v-if="node.repeatable && !isRoot">occurrence {{ index - 1 }}</p>
 
       <div class="form-field" v-for="field in node.fields" :key="keyOf(index - 1, field)">
-        <label :class="{ 'field-required': field.required }" :title="keyOf(index - 1, field)">
+        <label :class="{ 'field-required': field.required }" :title="fieldTitle(index - 1, field)">
           {{ field.name }}<span v-if="field.required" class="required-mark"> *</span>
         </label>
         <select v-if="hasOptions(field)" v-model="values[keyOf(index - 1, field)]">
@@ -102,6 +102,12 @@ export default defineComponent({
     },
     keyOf(index, field) {
       return fieldKey(this.ownPath(index), field);
+    },
+    // The flat key the field writes, plus where a dropdown came from when the
+    // list is the openEHR common terminology and not the template's own.
+    fieldTitle(index, field) {
+      const key = this.keyOf(index - 1, field);
+      return field.terminology ? `${key} · ${field.terminology}` : key;
     },
     hasOptions(field) {
       return Array.isArray(field.options) && field.options.length > 0;

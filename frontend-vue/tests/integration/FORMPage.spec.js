@@ -32,6 +32,34 @@ const ROOT = {
   ],
   children: [
     {
+      id: 'context',
+      name: 'Context',
+      rm_type: 'EVENT_CONTEXT',
+      min: 1,
+      max: 1,
+      path: 'prescription/context',
+      repeatable: false,
+      fields: [],
+      children: [
+        {
+          // the composition setting: a code phrase whose WebTemplate inputs
+          // are plain TEXT, so the template offers no candidate list
+          id: 'setting',
+          name: 'Setting',
+          rm_type: 'DV_CODED_TEXT',
+          min: 1,
+          max: 1,
+          path: 'prescription/context/setting',
+          repeatable: false,
+          fields: [
+            { key: 'ctx/setting', ctx: true, id: 'setting', suffix: 'code',
+              name: 'Setting (code)', type: 'TEXT', min: 1, max: 1, required: true },
+          ],
+          children: [],
+        },
+      ],
+    },
+    {
       id: 'category',
       name: 'Category',
       rm_type: 'DV_CODED_TEXT',
@@ -203,6 +231,8 @@ describe('FORMPage (integration)', () => {
     expect(titles).toEqual([
       'ctx/composer_name',
       'ctx/language',
+      // the setting dropdown says where its list comes from
+      'ctx/setting · setting (openehr 3.0.0)',
       'prescription/category|code',
       'prescription/medication_order:0/narrative',
     ]);
@@ -222,6 +252,27 @@ describe('FORMPage (integration)', () => {
 
     expect(category.element.tagName).toBe('SELECT');
     expect(category.findAll('option').map((o) => o.text())).toContain('433 - Event');
+  });
+
+  it('una code phrase senza lista di candidati prende i codici della terminologia openEHR', async () => {
+    const { wrapper } = makeWrapper();
+    await flush();
+    await selectMethod(wrapper, 'Create Form');
+    await wrapper.find('.form-group select').setValue('ePrescription');
+    await buttonByText(wrapper, 'Generate form').trigger('click');
+    await flush();
+
+    // the template gives the setting two plain text inputs: the code would
+    // have to be typed from memory, so the common codeset fills the gap
+    const setting = fieldByTitle(wrapper, 'ctx/setting · setting (openehr 3.0.0)');
+
+    expect(setting.element.tagName).toBe('SELECT');
+    const options = setting.findAll('option').map((o) => o.text());
+    expect(options).toContain('225 - home');
+    expect(options).toContain('238 - other care');
+
+    await setting.setValue('238');
+    expect(payloadOf(wrapper)['ctx/setting']).toBe('238');
   });
 
   it('i campi compilati descrivono la composizione flat mostrata sotto', async () => {

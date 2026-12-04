@@ -6,3 +6,7 @@ __pycache__
 OLD_FILES
 TESTS
 ADDED
+# Forms the tool generates and stores while it runs: they are rebuilt from the
+# templates, and each one is a copy of a WebTemplate, so they are data, not code
+forms/
+

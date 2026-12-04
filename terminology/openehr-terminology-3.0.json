@@ -1,0 +1,1305 @@
+{
+  "source": {
+    "terminology": "openehr",
+    "language": "en",
+    "version": "3.0.0",
+    "date": "2023-03-05",
+    "file": "OpenEHRTerminologyRelease3.0.xml"
+  },
+  "properties": [
+    {
+      "composition_property": "compression_algorithm",
+      "other_names": [],
+      "terminology_property": "compression_algorithms",
+      "terminology_name": "compression algorithms",
+      "kind": "codeset",
+      "rm_path": "GENERIC_ENTRY.compression_algorithm",
+      "note": "algorithm a generic content was compressed with",
+      "codes": [
+        {
+          "code": "compress",
+          "rubric": "compress"
+        },
+        {
+          "code": "deflate",
+          "rubric": "deflate"
+        },
+        {
+          "code": "gzip",
+          "rubric": "gzip"
+        },
+        {
+          "code": "zlib",
+          "rubric": "zlib"
+        },
+        {
+          "code": "other",
+          "rubric": "other"
+        }
+      ]
+    },
+    {
+      "composition_property": "integrity_check",
+      "other_names": [],
+      "terminology_property": "integrity_check_algorithms",
+      "terminology_name": "integrity check algorithms",
+      "kind": "codeset",
+      "rm_path": "GENERIC_ENTRY.integrity_check",
+      "note": "checksum algorithm of a generic content",
+      "codes": [
+        {
+          "code": "SHA-1",
+          "rubric": "SHA-1"
+        },
+        {
+          "code": "SHA-224",
+          "rubric": "SHA-224"
+        },
+        {
+          "code": "SHA-256",
+          "rubric": "SHA-256"
+        },
+        {
+          "code": "SHA-384",
+          "rubric": "SHA-384"
+        },
+        {
+          "code": "SHA-512",
+          "rubric": "SHA-512"
+        },
+        {
+          "code": "SHA-512/224",
+          "rubric": "SHA-512/224"
+        },
+        {
+          "code": "SHA-512/256",
+          "rubric": "SHA-512/256"
+        }
+      ]
+    },
+    {
+      "composition_property": "normal_status",
+      "other_names": [],
+      "terminology_property": "normal_statuses",
+      "terminology_name": "normal statuses",
+      "kind": "codeset",
+      "rm_path": "DV_ORDINAL/DV_COUNT/DV_QUANTITY.normal_status",
+      "note": "how far a result stands from the normal range: H, HH, L, ...",
+      "codes": [
+        {
+          "code": "HHH",
+          "rubric": "HHH"
+        },
+        {
+          "code": "HH",
+          "rubric": "HH"
+        },
+        {
+          "code": "H",
+          "rubric": "H"
+        },
+        {
+          "code": "N",
+          "rubric": "N"
+        },
+        {
+          "code": "L",
+          "rubric": "L"
+        },
+        {
+          "code": "LL",
+          "rubric": "LL"
+        },
+        {
+          "code": "LLL",
+          "rubric": "LLL"
+        }
+      ]
+    },
+    {
+      "composition_property": "reason",
+      "other_names": [],
+      "terminology_property": "attestation_reason",
+      "terminology_name": "attestation reason",
+      "kind": "group",
+      "rm_path": "ATTESTATION.reason",
+      "note": "why a party attested the data: signed or witnessed",
+      "codes": [
+        {
+          "code": "240",
+          "rubric": "signed"
+        },
+        {
+          "code": "648",
+          "rubric": "witnessed"
+        }
+      ]
+    },
+    {
+      "composition_property": "change_type",
+      "other_names": [],
+      "terminology_property": "audit_change_type",
+      "terminology_name": "audit change type",
+      "kind": "group",
+      "rm_path": "AUDIT_DETAILS.change_type",
+      "note": "why an audit entry was written: creation, amendment, ...",
+      "codes": [
+        {
+          "code": "249",
+          "rubric": "creation"
+        },
+        {
+          "code": "250",
+          "rubric": "amendment"
+        },
+        {
+          "code": "251",
+          "rubric": "modification"
+        },
+        {
+          "code": "252",
+          "rubric": "synthesis"
+        },
+        {
+          "code": "523",
+          "rubric": "deleted"
+        },
+        {
+          "code": "666",
+          "rubric": "attestation"
+        },
+        {
+          "code": "816",
+          "rubric": "restoration"
+        },
+        {
+          "code": "817",
+          "rubric": "format conversion"
+        },
+        {
+          "code": "253",
+          "rubric": "unknown"
+        }
+      ]
+    },
+    {
+      "composition_property": "category",
+      "other_names": [],
+      "terminology_property": "composition_category",
+      "terminology_name": "composition category",
+      "kind": "group",
+      "rm_path": "/content[openEHR-EHR-COMPOSITION.*].category",
+      "note": "the kind of composition: persistent, episodic, event or report",
+      "codes": [
+        {
+          "code": "431",
+          "rubric": "persistent"
+        },
+        {
+          "code": "451",
+          "rubric": "episodic"
+        },
+        {
+          "code": "433",
+          "rubric": "event"
+        },
+        {
+          "code": "815",
+          "rubric": "report"
+        }
+      ]
+    },
+    {
+      "composition_property": "property",
+      "other_names": [],
+      "terminology_property": "property",
+      "terminology_name": "property",
+      "kind": "group",
+      "rm_path": "DV_QUANTITY/DV_COUNT.property",
+      "note": "the physical or countable property a quantity measures",
+      "codes": [
+        {
+          "code": "339",
+          "rubric": "Acceleration"
+        },
+        {
+          "code": "342",
+          "rubric": "Acceleration, angular"
+        },
+        {
+          "code": "381",
+          "rubric": "Amount (Eq)"
+        },
+        {
+          "code": "384",
+          "rubric": "Amount (mole)"
+        },
+        {
+          "code": "497",
+          "rubric": "Angle, plane"
+        },
+        {
+          "code": "500",
+          "rubric": "Angle, solid"
+        },
+        {
+          "code": "335",
+          "rubric": "Area"
+        },
+        {
+          "code": "119",
+          "rubric": "Concentration"
+        },
+        {
+          "code": "350",
+          "rubric": "Density"
+        },
+        {
+          "code": "362",
+          "rubric": "Diffusion coefficient"
+        },
+        {
+          "code": "501",
+          "rubric": "Electric capacitance"
+        },
+        {
+          "code": "498",
+          "rubric": "Electric charge"
+        },
+        {
+          "code": "502",
+          "rubric": "Electric conductance"
+        },
+        {
+          "code": "334",
+          "rubric": "Electric current"
+        },
+        {
+          "code": "377",
+          "rubric": "Electric field strength"
+        },
+        {
+          "code": "655",
+          "rubric": "Electric potential time"
+        },
+        {
+          "code": "121",
+          "rubric": "Energy"
+        },
+        {
+          "code": "366",
+          "rubric": "Energy density"
+        },
+        {
+          "code": "508",
+          "rubric": "Energy dose"
+        },
+        {
+          "code": "365",
+          "rubric": "Energy per area"
+        },
+        {
+          "code": "364",
+          "rubric": "Energy, linear"
+        },
+        {
+          "code": "347",
+          "rubric": "Flow rate, mass"
+        },
+        {
+          "code": "352",
+          "rubric": "Flow rate, mass/force"
+        },
+        {
+          "code": "351",
+          "rubric": "Flow rate, mass/volume"
+        },
+        {
+          "code": "126",
+          "rubric": "Flow rate, volume"
+        },
+        {
+          "code": "348",
+          "rubric": "Flux, mass"
+        },
+        {
+          "code": "355",
+          "rubric": "Force"
+        },
+        {
+          "code": "358",
+          "rubric": "Force per mass"
+        },
+        {
+          "code": "357",
+          "rubric": "Force, body"
+        },
+        {
+          "code": "382",
+          "rubric": "Frequency"
+        },
+        {
+          "code": "586",
+          "rubric": "Glomerular filtration rate"
+        },
+        {
+          "code": "373",
+          "rubric": "Heat transfer coefficient"
+        },
+        {
+          "code": "505",
+          "rubric": "Illuminance"
+        },
+        {
+          "code": "379",
+          "rubric": "Inductance"
+        },
+        {
+          "code": "122",
+          "rubric": "Length"
+        },
+        {
+          "code": "499",
+          "rubric": "Light intensity"
+        },
+        {
+          "code": "123",
+          "rubric": "Loudness"
+        },
+        {
+          "code": "504",
+          "rubric": "Luminous flux"
+        },
+        {
+          "code": "378",
+          "rubric": "Magnetic flux"
+        },
+        {
+          "code": "503",
+          "rubric": "Magnetic flux density"
+        },
+        {
+          "code": "124",
+          "rubric": "Mass"
+        },
+        {
+          "code": "385",
+          "rubric": "Mass (IU)"
+        },
+        {
+          "code": "445",
+          "rubric": "Mass (Units)"
+        },
+        {
+          "code": "349",
+          "rubric": "Mass per area"
+        },
+        {
+          "code": "344",
+          "rubric": "Moment inertia, area"
+        },
+        {
+          "code": "345",
+          "rubric": "Moment inertia, mass"
+        },
+        {
+          "code": "340",
+          "rubric": "Momentum"
+        },
+        {
+          "code": "346",
+          "rubric": "Momentum flow rate"
+        },
+        {
+          "code": "343",
+          "rubric": "Momentum, angular"
+        },
+        {
+          "code": "363",
+          "rubric": "Power"
+        },
+        {
+          "code": "369",
+          "rubric": "Power density"
+        },
+        {
+          "code": "368",
+          "rubric": "Power flux"
+        },
+        {
+          "code": "367",
+          "rubric": "Power, linear"
+        },
+        {
+          "code": "125",
+          "rubric": "Pressure"
+        },
+        {
+          "code": "507",
+          "rubric": "Proportion"
+        },
+        {
+          "code": "380",
+          "rubric": "Qualified real"
+        },
+        {
+          "code": "506",
+          "rubric": "Radioactivity"
+        },
+        {
+          "code": "375",
+          "rubric": "Resistance"
+        },
+        {
+          "code": "370",
+          "rubric": "Specific energy"
+        },
+        {
+          "code": "371",
+          "rubric": "Specific heat, gas constant"
+        },
+        {
+          "code": "337",
+          "rubric": "Specific surface"
+        },
+        {
+          "code": "336",
+          "rubric": "Specific volume"
+        },
+        {
+          "code": "354",
+          "rubric": "Specific weight"
+        },
+        {
+          "code": "356",
+          "rubric": "Surface tension"
+        },
+        {
+          "code": "127",
+          "rubric": "Temperature"
+        },
+        {
+          "code": "372",
+          "rubric": "Thermal conductivity"
+        },
+        {
+          "code": "128",
+          "rubric": "Time"
+        },
+        {
+          "code": "359",
+          "rubric": "Torque"
+        },
+        {
+          "code": "338",
+          "rubric": "Velocity"
+        },
+        {
+          "code": "341",
+          "rubric": "Velocity, angular"
+        },
+        {
+          "code": "360",
+          "rubric": "Viscosity, dynamic"
+        },
+        {
+          "code": "361",
+          "rubric": "Viscosity, kinematic"
+        },
+        {
+          "code": "374",
+          "rubric": "Electric potential"
+        },
+        {
+          "code": "129",
+          "rubric": "Volume"
+        },
+        {
+          "code": "130",
+          "rubric": "Work"
+        },
+        {
+          "code": "685",
+          "rubric": "Refractive power"
+        },
+        {
+          "code": "118",
+          "rubric": "<not set>"
+        },
+        {
+          "code": "709",
+          "rubric": "Time fraction"
+        },
+        {
+          "code": "708",
+          "rubric": "Rate of change, pressure"
+        },
+        {
+          "code": "754",
+          "rubric": "Rate of change, frequency"
+        },
+        {
+          "code": "755",
+          "rubric": "Arbitrary"
+        },
+        {
+          "code": "756",
+          "rubric": "Medication dose rate"
+        },
+        {
+          "code": "757",
+          "rubric": "Spectral power"
+        },
+        {
+          "code": "758",
+          "rubric": "Spectral power density"
+        },
+        {
+          "code": "759",
+          "rubric": "Pace"
+        },
+        {
+          "code": "760",
+          "rubric": "Enzyme activity"
+        }
+      ]
+    },
+    {
+      "composition_property": "lifecycle_state",
+      "other_names": [
+        "version_lifecycle_state"
+      ],
+      "terminology_property": "version_lifecycle_state",
+      "terminology_name": "version lifecycle state",
+      "kind": "group",
+      "rm_path": "ORIGINAL_VERSION.lifecycle_state",
+      "note": "state of a version: complete, incomplete, deleted, ...",
+      "codes": [
+        {
+          "code": "532",
+          "rubric": "complete"
+        },
+        {
+          "code": "553",
+          "rubric": "incomplete"
+        },
+        {
+          "code": "523",
+          "rubric": "deleted"
+        },
+        {
+          "code": "800",
+          "rubric": "inactive"
+        },
+        {
+          "code": "801",
+          "rubric": "abandoned"
+        }
+      ]
+    },
+    {
+      "composition_property": "function",
+      "other_names": [],
+      "terminology_property": "participation_function",
+      "terminology_name": "participation function",
+      "kind": "group",
+      "rm_path": "/context/participations/function",
+      "note": "the role the participant had in the care event",
+      "codes": [
+        {
+          "code": "253",
+          "rubric": "unknown"
+        }
+      ]
+    },
+    {
+      "composition_property": "null_flavour",
+      "other_names": [],
+      "terminology_property": "null_flavours",
+      "terminology_name": "null flavours",
+      "kind": "group",
+      "rm_path": "ATTRIBUTE.null_flavour",
+      "note": "why an element carries no value instead of a code",
+      "codes": [
+        {
+          "code": "271",
+          "rubric": "no information"
+        },
+        {
+          "code": "253",
+          "rubric": "unknown"
+        },
+        {
+          "code": "272",
+          "rubric": "masked"
+        },
+        {
+          "code": "273",
+          "rubric": "not applicable"
+        }
+      ]
+    },
+    {
+      "composition_property": "mode",
+      "other_names": [],
+      "terminology_property": "participation_mode",
+      "terminology_name": "participation mode",
+      "kind": "group",
+      "rm_path": "/context/participations/mode",
+      "note": "how the participant took part, e.g. face-to-face",
+      "codes": [
+        {
+          "code": "193",
+          "rubric": "not specified"
+        },
+        {
+          "code": "216",
+          "rubric": "face-to-face communication"
+        },
+        {
+          "code": "223",
+          "rubric": "interpreted face-to-face communication"
+        },
+        {
+          "code": "217",
+          "rubric": "signing (face-to-face)"
+        },
+        {
+          "code": "195",
+          "rubric": "live audiovisual; videoconference; videophone"
+        },
+        {
+          "code": "198",
+          "rubric": "videoconferencing"
+        },
+        {
+          "code": "197",
+          "rubric": "videophone"
+        },
+        {
+          "code": "218",
+          "rubric": "signing over video"
+        },
+        {
+          "code": "224",
+          "rubric": "interpreted video communication"
+        },
+        {
+          "code": "194",
+          "rubric": "asynchronous audiovisual; recorded video"
+        },
+        {
+          "code": "196",
+          "rubric": "recorded video"
+        },
+        {
+          "code": "202",
+          "rubric": "live audio-only; telephone; internet phone; teleconference"
+        },
+        {
+          "code": "204",
+          "rubric": "telephone"
+        },
+        {
+          "code": "203",
+          "rubric": "teleconference"
+        },
+        {
+          "code": "205",
+          "rubric": "internet telephone"
+        },
+        {
+          "code": "222",
+          "rubric": "interpreted audio-only"
+        },
+        {
+          "code": "199",
+          "rubric": "asynchronous audio-only; dictated; voice mail"
+        },
+        {
+          "code": "200",
+          "rubric": "dictated"
+        },
+        {
+          "code": "201",
+          "rubric": "voice-mail"
+        },
+        {
+          "code": "212",
+          "rubric": "live text-only; internet chat; SMS chat; interactive written note"
+        },
+        {
+          "code": "213",
+          "rubric": "internet chat"
+        },
+        {
+          "code": "214",
+          "rubric": "SMS chat"
+        },
+        {
+          "code": "215",
+          "rubric": "interactive written note"
+        },
+        {
+          "code": "206",
+          "rubric": "asynchronous text; email; fax; letter; handwritten note; SMS message"
+        },
+        {
+          "code": "211",
+          "rubric": "handwritten note"
+        },
+        {
+          "code": "210",
+          "rubric": "printed/typed letter"
+        },
+        {
+          "code": "207",
+          "rubric": "email"
+        },
+        {
+          "code": "208",
+          "rubric": "facsimile/telefax"
+        },
+        {
+          "code": "221",
+          "rubric": "translated text"
+        },
+        {
+          "code": "209",
+          "rubric": "SMS message"
+        },
+        {
+          "code": "219",
+          "rubric": "physically present"
+        },
+        {
+          "code": "220",
+          "rubric": "physically remote"
+        }
+      ]
+    },
+    {
+      "composition_property": "instruction_state",
+      "other_names": [],
+      "terminology_property": "instruction_states",
+      "terminology_name": "instruction states",
+      "kind": "group",
+      "rm_path": "INSTRUCTION_DETAILS.instruction_state",
+      "note": "state of an instruction in a careflow",
+      "codes": [
+        {
+          "code": "524",
+          "rubric": "initial"
+        },
+        {
+          "code": "526",
+          "rubric": "planned"
+        },
+        {
+          "code": "527",
+          "rubric": "postponed"
+        },
+        {
+          "code": "528",
+          "rubric": "cancelled"
+        },
+        {
+          "code": "529",
+          "rubric": "scheduled"
+        },
+        {
+          "code": "245",
+          "rubric": "active"
+        },
+        {
+          "code": "530",
+          "rubric": "suspended"
+        },
+        {
+          "code": "531",
+          "rubric": "aborted"
+        },
+        {
+          "code": "532",
+          "rubric": "completed"
+        },
+        {
+          "code": "533",
+          "rubric": "expired"
+        }
+      ]
+    },
+    {
+      "composition_property": "transition",
+      "other_names": [],
+      "terminology_property": "instruction_transitions",
+      "terminology_name": "instruction transitions",
+      "kind": "group",
+      "rm_path": "INSTRUCTION_DETAILS.transition",
+      "note": "transition that moved an instruction to its state",
+      "codes": [
+        {
+          "code": "535",
+          "rubric": "initiate"
+        },
+        {
+          "code": "536",
+          "rubric": "plan step"
+        },
+        {
+          "code": "537",
+          "rubric": "postpone"
+        },
+        {
+          "code": "538",
+          "rubric": "restore"
+        },
+        {
+          "code": "166",
+          "rubric": "cancel"
+        },
+        {
+          "code": "542",
+          "rubric": "postponed step"
+        },
+        {
+          "code": "539",
+          "rubric": "schedule"
+        },
+        {
+          "code": "534",
+          "rubric": "scheduled step"
+        },
+        {
+          "code": "540",
+          "rubric": "start"
+        },
+        {
+          "code": "541",
+          "rubric": "do"
+        },
+        {
+          "code": "543",
+          "rubric": "active step"
+        },
+        {
+          "code": "544",
+          "rubric": "suspend"
+        },
+        {
+          "code": "545",
+          "rubric": "suspended step"
+        },
+        {
+          "code": "546",
+          "rubric": "resume"
+        },
+        {
+          "code": "547",
+          "rubric": "abort"
+        },
+        {
+          "code": "548",
+          "rubric": "finish"
+        },
+        {
+          "code": "549",
+          "rubric": "time out"
+        },
+        {
+          "code": "550",
+          "rubric": "notify aborted"
+        },
+        {
+          "code": "551",
+          "rubric": "notify completed"
+        },
+        {
+          "code": "552",
+          "rubric": "notify cancelled"
+        }
+      ]
+    },
+    {
+      "composition_property": "subject_relationship",
+      "other_names": [],
+      "terminology_property": "subject_relationship",
+      "terminology_name": "subject relationship",
+      "kind": "group",
+      "rm_path": "PARTY_RELATED.setting",
+      "note": "how a subject party is related to the record's subject; the RM calls it setting, the archetypes call it subject_relationship",
+      "codes": [
+        {
+          "code": "0",
+          "rubric": "self"
+        },
+        {
+          "code": "3",
+          "rubric": "foetus"
+        },
+        {
+          "code": "10",
+          "rubric": "mother"
+        },
+        {
+          "code": "9",
+          "rubric": "father"
+        },
+        {
+          "code": "6",
+          "rubric": "donor"
+        },
+        {
+          "code": "253",
+          "rubric": "unknown"
+        },
+        {
+          "code": "261",
+          "rubric": "adopted daughter"
+        },
+        {
+          "code": "260",
+          "rubric": "adopted son"
+        },
+        {
+          "code": "259",
+          "rubric": "adoptive father"
+        },
+        {
+          "code": "258",
+          "rubric": "adoptive mother"
+        },
+        {
+          "code": "256",
+          "rubric": "biological father"
+        },
+        {
+          "code": "255",
+          "rubric": "biological mother"
+        },
+        {
+          "code": "23",
+          "rubric": "brother"
+        },
+        {
+          "code": "28",
+          "rubric": "child"
+        },
+        {
+          "code": "265",
+          "rubric": "cohabitee"
+        },
+        {
+          "code": "257",
+          "rubric": "cousin"
+        },
+        {
+          "code": "29",
+          "rubric": "daughter"
+        },
+        {
+          "code": "264",
+          "rubric": "guardian"
+        },
+        {
+          "code": "39",
+          "rubric": "maternal aunt"
+        },
+        {
+          "code": "8",
+          "rubric": "maternal grandfather"
+        },
+        {
+          "code": "7",
+          "rubric": "maternal grandmother"
+        },
+        {
+          "code": "38",
+          "rubric": "maternal uncle"
+        },
+        {
+          "code": "189",
+          "rubric": "neonate"
+        },
+        {
+          "code": "254",
+          "rubric": "parent"
+        },
+        {
+          "code": "22",
+          "rubric": "partner/spouse"
+        },
+        {
+          "code": "41",
+          "rubric": "paternal aunt"
+        },
+        {
+          "code": "36",
+          "rubric": "paternal grandfather"
+        },
+        {
+          "code": "37",
+          "rubric": "paternal grandmother"
+        },
+        {
+          "code": "40",
+          "rubric": "paternal uncle"
+        },
+        {
+          "code": "27",
+          "rubric": "sibling"
+        },
+        {
+          "code": "24",
+          "rubric": "sister"
+        },
+        {
+          "code": "31",
+          "rubric": "son"
+        },
+        {
+          "code": "263",
+          "rubric": "step father"
+        },
+        {
+          "code": "262",
+          "rubric": "step mother"
+        },
+        {
+          "code": "25",
+          "rubric": "step or half brother"
+        },
+        {
+          "code": "26",
+          "rubric": "step or half sister"
+        }
+      ]
+    },
+    {
+      "composition_property": "purpose",
+      "other_names": [],
+      "terminology_property": "term_mapping_purpose",
+      "terminology_name": "term mapping purpose",
+      "kind": "group",
+      "rm_path": "TERM_MAPPING.purpose",
+      "note": "why a term was mapped to another terminology",
+      "codes": [
+        {
+          "code": "669",
+          "rubric": "public health"
+        },
+        {
+          "code": "670",
+          "rubric": "reimbursement"
+        },
+        {
+          "code": "671",
+          "rubric": "research study"
+        }
+      ]
+    },
+    {
+      "composition_property": "math_function",
+      "other_names": [],
+      "terminology_property": "event_math_function",
+      "terminology_name": "event math function",
+      "kind": "group",
+      "rm_path": "ITEM_SINGLE.math_function",
+      "note": "how a single measurement was derived: minimum, maximum, ...",
+      "codes": [
+        {
+          "code": "145",
+          "rubric": "minimum"
+        },
+        {
+          "code": "144",
+          "rubric": "maximum"
+        },
+        {
+          "code": "267",
+          "rubric": "mode"
+        },
+        {
+          "code": "268",
+          "rubric": "median"
+        },
+        {
+          "code": "146",
+          "rubric": "mean"
+        },
+        {
+          "code": "147",
+          "rubric": "change"
+        },
+        {
+          "code": "148",
+          "rubric": "total"
+        },
+        {
+          "code": "149",
+          "rubric": "variation"
+        },
+        {
+          "code": "521",
+          "rubric": "decrease"
+        },
+        {
+          "code": "522",
+          "rubric": "increase"
+        },
+        {
+          "code": "640",
+          "rubric": "actual"
+        }
+      ]
+    },
+    {
+      "composition_property": "setting",
+      "other_names": [],
+      "terminology_property": "setting",
+      "terminology_name": "setting",
+      "kind": "group",
+      "rm_path": "/context/setting",
+      "note": "where the care event happened; the form writes it as ctx/setting",
+      "codes": [
+        {
+          "code": "225",
+          "rubric": "home"
+        },
+        {
+          "code": "227",
+          "rubric": "emergency care"
+        },
+        {
+          "code": "228",
+          "rubric": "primary medical care"
+        },
+        {
+          "code": "229",
+          "rubric": "primary nursing care"
+        },
+        {
+          "code": "230",
+          "rubric": "primary allied health care"
+        },
+        {
+          "code": "231",
+          "rubric": "midwifery care"
+        },
+        {
+          "code": "232",
+          "rubric": "secondary medical care"
+        },
+        {
+          "code": "233",
+          "rubric": "secondary nursing care"
+        },
+        {
+          "code": "234",
+          "rubric": "secondary allied health care"
+        },
+        {
+          "code": "235",
+          "rubric": "complementary health care"
+        },
+        {
+          "code": "236",
+          "rubric": "dental care"
+        },
+        {
+          "code": "237",
+          "rubric": "nursing home care"
+        },
+        {
+          "code": "802",
+          "rubric": "mental healthcare"
+        },
+        {
+          "code": "238",
+          "rubric": "other care"
+        }
+      ]
+    },
+    {
+      "composition_property": "content_type",
+      "other_names": [],
+      "terminology_property": "extract_content_type",
+      "terminology_name": "extract content type",
+      "kind": "group",
+      "rm_path": "EHR_EXTRACT.content_type",
+      "note": "kind of content an extract asks for",
+      "codes": [
+        {
+          "code": "803",
+          "rubric": "openEHR EHR"
+        },
+        {
+          "code": "804",
+          "rubric": "openEHR Demographic"
+        },
+        {
+          "code": "805",
+          "rubric": "openEHR synchronisation"
+        },
+        {
+          "code": "806",
+          "rubric": "openEHR generic"
+        },
+        {
+          "code": "807",
+          "rubric": "generic EMR"
+        },
+        {
+          "code": "808",
+          "rubric": "other"
+        }
+      ]
+    },
+    {
+      "composition_property": "action",
+      "other_names": [],
+      "terminology_property": "extract_action_type",
+      "terminology_name": "extract action type",
+      "kind": "group",
+      "rm_path": "EHR_EXTRACT.action",
+      "note": "what an extract asks to be done with the content",
+      "codes": [
+        {
+          "code": "809",
+          "rubric": "cancel"
+        },
+        {
+          "code": "810",
+          "rubric": "resend"
+        },
+        {
+          "code": "811",
+          "rubric": "send new"
+        }
+      ]
+    },
+    {
+      "composition_property": "update_trigger_event_type",
+      "other_names": [],
+      "terminology_property": "extract_update_trigger_event_type",
+      "terminology_name": "extract update trigger event type",
+      "kind": "group",
+      "rm_path": "EHR_EXTRACT.update_trigger_event_type",
+      "note": "change that triggers an extract update",
+      "codes": [
+        {
+          "code": "812",
+          "rubric": "any change"
+        },
+        {
+          "code": "813",
+          "rubric": "correction"
+        },
+        {
+          "code": "814",
+          "rubric": "update"
+        }
+      ]
+    }
+  ]
+}

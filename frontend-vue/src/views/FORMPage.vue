@@ -204,6 +204,7 @@ import Circle4Spinner from '@/components/ui/Circle4Spinner.vue';
 import { BACKEND_HOST } from '@/config';
 import { clearAuth, getPlatform, authHeaders } from '@/auth';
 import { buildFlatPayload, missingRequired, conflictingFields } from '@/formspec';
+import { applyTerminology } from '@/terminology';
 
 export default defineComponent({
   name: 'FORMPage',
@@ -399,6 +400,12 @@ export default defineComponent({
       }
     },
     applyForm(document) {
+      // Where the WebTemplate gave no list of its own, the openEHR common
+      // terminology supplies one: the composition setting is a code phrase
+      // whose template inputs are plain text, and typing "238" from memory is
+      // not what a form is for. A list the template does offer is kept: it is
+      // the archetype's own restriction, narrower than the common codeset.
+      applyTerminology(document.root);
       this.form = document;
       this.clearStore(this.values);
       this.clearStore(this.counts);

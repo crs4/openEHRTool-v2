@@ -15,7 +15,13 @@ export default defineConfig({
 		// FerroEHR stacks publish their development identity issuer there
 		// (see ferroehr-compose.yml), and the two would fight for the port -
 		// the page would then answer the issuer's "no routes found".
-		port: 5173
+		port: 5173,
+		fs: {
+			// The form editor reads the openEHR common terminology from the
+			// repository's terminology/ folder, which sits above this frontend
+			// project: without this the dev server refuses to serve the file.
+			allow: [path.resolve(__dirname, '..')],
+		},
 	},
 	base: '/',
 	resolve: {
