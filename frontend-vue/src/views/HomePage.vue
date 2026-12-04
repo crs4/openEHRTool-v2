@@ -11,7 +11,6 @@
       @logout="logout" />
     <div class="main-content">
       <!-- Your main content goes here -->
-      <h1>Dashboard</h1>
       <div v-if="isLoadingDashboard" class="flex justify-center items-center dashboard-spinner">
         <RotateSquare2 :size="'100px'" :background="'#ff5733'"></RotateSquare2>
       </div>
@@ -694,14 +693,6 @@ export default defineComponent({
 #app {
   display: flex;
   margin-top: 0px;
-}
-
-h1 {
-  margin: 0 0 14px;
-  color: #333;
-  font-size: 26px;
-  font-weight: 700;
-  padding-top: 0px;
 }
 
 .main-content {
