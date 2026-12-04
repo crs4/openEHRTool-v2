@@ -240,16 +240,16 @@ def test_get_cors_origins_default(monkeypatch):
     monkeypatch.delenv("CORS_ORIGINS", raising=False)
     assert get_cors_origins() == [
         "http://frontend.localhost",
-        "http://frontend.localhost:8180",
-        "http://localhost:8180",
-        "http://127.0.0.1:8180",
+        "http://frontend.localhost:5173",
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
     ]
 
 
 def test_get_cors_origins_default_include_il_port_del_dev_server(monkeypatch):
     """Il frontend in dev (Vite) ha la porta nell'origine: deve essere ammesso."""
     monkeypatch.delenv("CORS_ORIGINS", raising=False)
-    assert "http://frontend.localhost:8180" in get_cors_origins()
+    assert "http://frontend.localhost:5173" in get_cors_origins()
 
 
 def test_get_cors_origins_da_env_lista(monkeypatch):

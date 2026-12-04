@@ -412,12 +412,12 @@ The app is a single page served by the frontend, so you always open the **fronte
 | Docker Separated with EHRbase, port 80 busy (`openehrtool-compose-port8088.yml`) | `http://frontend.localhost:8088` | `http://backend.localhost:8088` (Traefik) | `http://<bridge-ip>:8080/ehrbase/` |
 | Docker All in One with FerroEHR (`ferroehr-compose-total.yml`) | `http://frontend.localhost` | `http://backend.localhost` (Traefik) | `http://ferroehr:8080/ferroehr/` |
 | Docker Separated with FerroEHR (`ferroehr-compose.yml` + `openehrtool-compose.yml`) | `http://frontend.localhost` | `http://backend.localhost` (Traefik) | `http://<bridge-ip>:8080/ferroehr/`, e.g. `http://172.17.0.1:8080/ferroehr/` |
-| Local install (`npm run dev` + `python -m app`) | `http://frontend.localhost:8180` (or `http://localhost:8180`) | `http://localhost:5000` | the address of your EHRBase, e.g. `http://localhost:8080/ehrbase/`, or of your FerroEHR, e.g. `http://localhost:8080/ferroehr/` |
+| Local install (`npm run dev` + `python -m app`) | `http://frontend.localhost:5173` (or `http://localhost:5173`) | `http://localhost:5000` | the address of your EHRBase, e.g. `http://localhost:8080/ehrbase/`, or of your FerroEHR, e.g. `http://localhost:8080/ferroehr/` |
 
 A few notes:
 
 - The two docker setups route both services through **Traefik on port 80** (or 8088) by hostname, which is why `/etc/hosts` needs `frontend.localhost` and `backend.localhost`: the browser resolves them to Traefik, and Traefik sends the request to the frontend or backend container according to the `Host` header. The backend port 5000 is not published on the host in these setups.
-- In the local install there is no Traefik: Vite serves the page on port 8180 and the backend listens directly on 5000. The frontend picks the backend from `frontend-vue/src/config.js` (`localhost:5000`), overridable with `VITE_BACKEND_HOSTNAME`. Prefer `http://frontend.localhost:8180` over `http://localhost:8180`: it resolves to `127.0.0.1` through the `/etc/hosts` entry above, so it is the same page, but the origin then matches the default `CORS_ORIGINS` and is consistent with the docker setups.
+- In the local install there is no Traefik: Vite serves the page on port 5173 and the backend listens directly on 5000. The frontend picks the backend from `frontend-vue/src/config.js` (`localhost:5000`), overridable with `VITE_BACKEND_HOSTNAME`. Prefer `http://frontend.localhost:5173` over `http://localhost:5173`: it resolves to `127.0.0.1` through the `/etc/hosts` entry above, so it is the same page, but the origin then matches the default `CORS_ORIGINS` and is consistent with the docker setups.
 - The **EHRBase URL** in the last column is not a deployment address: it is typed into the login form and tells openEHRTool which EHRBase to talk to (with the platform dropdown set to **FerroEHR** the same field takes the FerroEHR url instead). In the All in One compose the CDR container lives in the same docker network, so the backend reaches it by service name (`http://ehrbase:8080/ehrbase/`, `http://ferroehr:8080/ferroehr/`); in the Separated setup it is on another network, so the backend must reach it through the docker bridge IP.
 - If the page loads but the login reports *"Cannot reach the openEHRTool server"*, you are probably on an origin missing from `CORS_ORIGINS` (see [Optional environment variables](#optional-environment-variables)): the origin includes the port, so `http://frontend.localhost:8088` and `http://frontend.localhost` are different entries.
 - If the login instead reports *"Cannot reach the EHR server at '…'"*, the backend could not open a connection to the address you typed: the host is misspelled (a common one is `locahost`), or the EHR server is not running / not on the network the backend container can see. The message names the host it tried to resolve.
@@ -653,7 +653,7 @@ server url: http://172.17.0.1:8080/ferroehr/
 
 ## &#x1F335; Installing and running locally&#x1F335;
 
-Add the same two `/etc/hosts` lines used by the docker setups (see above): they are what makes `http://frontend.localhost:8180` resolve.
+Add the same two `/etc/hosts` lines used by the docker setups (see above): they are what makes `http://frontend.localhost:5173` resolve.
 
 ### Frontend
 
@@ -679,9 +679,13 @@ run the server with:
 ```
 npm run dev
 ```
-The frontend is then served by Vite on port **8180** (the port is set in `frontend-vue/vite.config.js`). Open it as **http://frontend.localhost:8180** — this needs the `127.0.0.1 frontend.localhost` line in `/etc/hosts` shown above; http://localhost:8180 works too and is the same page, but `frontend.localhost:8180` keeps the origin identical to the docker setups and in the default `CORS_ORIGINS` list. It talks to the backend at `localhost:5000`; to point it somewhere else set the environment variable `VITE_BACKEND_HOSTNAME` (e.g. `VITE_BACKEND_HOSTNAME=myhost:5000 npm run dev`) or edit `frontend-vue/src/config.js`. See [Which URL to open](#which-url-to-open) for the address to type in the browser in each setup.
+The frontend is then served by Vite on port **5173** (the port is set in `frontend-vue/vite.config.js`). Open it as **http://frontend.localhost:5173** — this needs the `127.0.0.1 frontend.localhost` line in `/etc/hosts` shown above; http://localhost:5173 works too and is the same page, but `frontend.localhost:5173` keeps the origin identical to the docker setups and in the default `CORS_ORIGINS` list. It talks to the backend at `localhost:5000`; to point it somewhere else set the environment variable `VITE_BACKEND_HOSTNAME` (e.g. `VITE_BACKEND_HOSTNAME=myhost:5000 npm run dev`) or edit `frontend-vue/src/config.js`. See [Which URL to open](#which-url-to-open) for the address to type in the browser in each setup.
 
-**Note**: the browser identifies a page by its *origin*, port included, so `http://frontend.localhost:8180` is a different origin than `http://frontend.localhost`. The default `CORS_ORIGINS` of the backend already allows the Vite dev origins (see [Optional environment variables](#optional-environment-variables)); if you serve the frontend on another port, add that origin, otherwise every call is blocked by the browser and the login page reports the backend as unreachable.
+**Why 5173 and not 8180**: 5173 is Vite's own default, and the port the tool used before is taken by the FerroEHR stacks — `ferroehr-compose.yml` and `ferroehr-compose-total.yml` publish the development identity issuer on `127.0.0.1:8180`. With those stacks up, a dev server on 8180 loses the IPv4 loopback to docker and the browser reaches the issuer instead of the page, which answers `no routes found`. If you move the dev server to another port anyway, add that origin to `CORS_ORIGINS` (next note).
+
+**Why the dev server binds `127.0.0.1`**: `vite.config.js` sets `server.host` explicitly. Vite's default `localhost` can bind the IPv6 loopback alone, and then the page answers `http://[::1]:5173` but not `http://frontend.localhost:5173`, because the `/etc/hosts` entry this setup documents names `127.0.0.1`. If you would rather listen on every interface, set `host: true` and add that origin to `CORS_ORIGINS`.
+
+**Note**: the browser identifies a page by its *origin*, port included, so `http://frontend.localhost:5173` is a different origin than `http://frontend.localhost`. The default `CORS_ORIGINS` of the backend already allows the Vite dev origins (see [Optional environment variables](#optional-environment-variables)); if you serve the frontend on another port, add that origin, otherwise every call is blocked by the browser and the login page reports the backend as unreachable.
 
 ### Backend
 
@@ -743,13 +747,13 @@ Note: changing the key invalidates all previously issued tokens (users must log 
 | -------- | ------- | ------- |
 | `SECRET_KEY` | Key used to sign JWT auth tokens (**required**) | none (startup fails) |
 | `HTTP_TIMEOUT_SECONDS` | Timeout in seconds for the requests the backend sends to EHRBase | `20` |
-| `CORS_ORIGINS` | Comma-separated list of origins allowed by CORS | `http://frontend.localhost`, `http://frontend.localhost:8180`, `http://localhost:8180`, `http://127.0.0.1:8180` |
+| `CORS_ORIGINS` | Comma-separated list of origins allowed by CORS | `http://frontend.localhost`, `http://frontend.localhost:5173`, `http://localhost:5173`, `http://127.0.0.1:5173` |
 | `EHRBASESERVER_nodename` | EHRBase node name (overrides the settings file) | from settings file |
 | `REDISSERVER_hostname` | Redis host (overrides the settings file) | `localhost` |
 | `REDISSERVER_port` | Redis port (overrides the settings file) | `6379` |
 | `OPENEHRTOOL_FORMS_DIR` | Folder holding one JSON file per saved form | `backend-fastapi/forms` |
 
-An origin includes its port: `http://frontend.localhost` (nginx behind Traefik, port 80) and `http://frontend.localhost:8180` (Vite dev server) are **two different origins**, and both are in the default list. If you serve the frontend somewhere else, list that exact origin, for example:
+An origin includes its port: `http://frontend.localhost` (nginx behind Traefik, port 80) and `http://frontend.localhost:5173` (Vite dev server) are **two different origins**, and both are in the default list. If you serve the frontend somewhere else, list that exact origin, for example:
 
 ```
 CORS_ORIGINS=http://frontend.localhost,http://myhost:3000

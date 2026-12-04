@@ -3,14 +3,16 @@ import configparser
 
 DEFAULT_HTTP_TIMEOUT_SECONDS = 20
 # The frontend served by nginx behind Traefik has no port in its origin; the
-# Vite dev server (frontend-vue/vite.config.js) listens on 8180, so its origin
+# Vite dev server (frontend-vue/vite.config.js) listens on 5173, so its origin
 # carries that port. Both must be listed: an origin that is not here is blocked
 # by the browser, and the frontend then reports the backend as unreachable.
+# 5173 is Vite's own default, chosen because the FerroEHR stacks publish their
+# development identity issuer on 8180 and would take it first.
 DEFAULT_CORS_ORIGINS = [
     "http://frontend.localhost",
-    "http://frontend.localhost:8180",
-    "http://localhost:8180",
-    "http://127.0.0.1:8180",
+    "http://frontend.localhost:5173",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
 ]
 
 

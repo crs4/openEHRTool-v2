@@ -5,7 +5,17 @@ import path from 'path'
 export default defineConfig({
 	plugins: [vue()],
 	server: {
-		port: 8180
+		// Bound to the IPv4 loopback, because that is where the browser looks:
+		// the /etc/hosts entries this setup documents (`frontend.localhost`,
+		// `backend.localhost`) name 127.0.0.1, and Vite's default `localhost`
+		// can bind the IPv6 loopback alone, which leaves the page unreachable
+		// under the name it is opened by.
+		host: '127.0.0.1',
+		// Vite's own default. Not 8080 (the CDR), and not 8180 either: the
+		// FerroEHR stacks publish their development identity issuer there
+		// (see ferroehr-compose.yml), and the two would fight for the port -
+		// the page would then answer the issuer's "no routes found".
+		port: 5173
 	},
 	base: '/',
 	resolve: {

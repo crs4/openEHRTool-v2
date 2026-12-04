@@ -20,8 +20,9 @@ services:
       - "traefik.enable=true"
       - "traefik.http.routers.frontend.rule=Host(`frontend.localhost`)"
       - "traefik.http.services.frontend.loadbalancer.server.port=80"
-    # ports: 
-    #   - 8880:8180
+    # To reach the page on a port instead of through Traefik:
+    # ports:
+    #   - 8880:80
     depends_on:
       - backend
       - redis
