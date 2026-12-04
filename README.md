@@ -205,7 +205,12 @@ under *List ADL2 Artefacts* on the Archetype page) but it never appears in
 
 With a FerroEHR session the right sidebar gains three icons after the party
 one, each labelled with what it lists: **ADL2** templates, **1.4** archetypes
-and **2.0** archetypes. They answer the three definition lists FerroEHR keeps
+and **2.0** archetypes. The template icon the sidebar already had is labelled
+**1.4** too, since it lists the ADL 1.4 templates an upload carried — the same
+distinction the popup titles make ("Stored ADL 1.4 templates:" against
+"Stored ADL 2 templates:"). The version sits inside the icon rather than
+beside it: at 25 pixels two similar glyphs are not told apart, and the sidebar
+has no room for a caption. They answer the three definition lists FerroEHR keeps
 on file — `GET /rsidebar/templates-adl2` (`definition/template/adl2`),
 `GET /rsidebar/archetypes-adl14` (`definition/archetype/adl1.4`) and
 `GET /rsidebar/archetypes-adl2` (`definition/archetype/adl2`) — cached in

@@ -46,6 +46,14 @@ describe('TemplateInfoModal', () => {
     expect(wrapper.get('li').text()).toContain('tpl1');
     expect(wrapper.get('li').text()).toContain('2025-01-01T00:00:00Z');
   });
+
+  it("il titolo dice quale versione ADL elenca, come l'icona della sidebar", () => {
+    const wrapper = mount(TemplateInfoModal, {
+      props: { isVisible: true, isLoading: false, templateData: [] },
+    });
+
+    expect(wrapper.get('h2').text()).toContain('ADL 1.4');
+  });
 });
 
 describe('CompositionInfoModal', () => {

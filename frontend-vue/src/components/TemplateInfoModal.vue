@@ -1,7 +1,7 @@
 <template>
   <div class="modal" v-if="isVisible">
     <div class="modal-content">
-      <h2>Stored Templates:</h2>
+      <h2>Stored ADL 1.4 templates:</h2>
       <RotateSquare2 class='spinner' v-if="isLoading" :size="'40px'" :background="'#ff5733'"></RotateSquare2>
       <ul>
         <li v-for="(item, index) in templateData" :key="index"

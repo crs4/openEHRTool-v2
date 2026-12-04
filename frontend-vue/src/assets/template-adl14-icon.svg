@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Stored ADL 1.4 templates: the template glyph of the Template page carrying
+     the ADL version the popup lists, so the two template popups are told apart at a
+     glance. The plain template icon stays unlabelled on the left sidebar, where it
+     names the page and not a flavour. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="32pt" height="37pt" viewBox="0 0 48 56">
+  <!-- The template glyph of the Template page, scaled into this box and drawn
+       in white like the other right-sidebar icons, so it reads on the dark
+       sidebar field. -->
+  <g transform="translate(-307.37 -455.00) scale(0.097561)">
+  <g fill="none">
+  <!-- Line -->
+  <rect x="3370" y="4686" width="90" height="83" fill="none"
+  	stroke="#FFFFFF" stroke-width="16px"/>
+  <!-- Line -->
+  <rect x="3264" y="4830" width="90" height="83" fill="none"
+  	stroke="#FFFFFF" stroke-width="16px"/>
+  <!-- Line -->
+  <rect x="3455" y="4828" width="90" height="83" fill="none"
+  	stroke="#FFFFFF" stroke-width="16px"/>
+  <!-- Line -->
+  <rect x="3384" y="4994" width="90" height="83" fill="none"
+  	stroke="#FFFFFF" stroke-width="16px"/>
+  <!-- Line -->
+  <rect x="3520" y="4994" width="90" height="83" fill="none"
+  	stroke="#FFFFFF" stroke-width="16px"/>
+  <!-- Line -->
+  <rect x="3183" y="4996" width="90" height="83" fill="none"
+  	stroke="#FFFFFF" stroke-width="16px"/>
+  <!-- Line -->
+  <polyline points=" 3304,4829 3304,4805 3503,4805 3503,4828"
+  	stroke="#FFFFFF" stroke-width="16px"/>
+  <!-- Line -->
+  <polyline points=" 3416,4803 3416,4768"
+  	stroke="#FFFFFF" stroke-width="16px"/>
+  <!-- Line -->
+  <polyline points=" 3220,4994 3220,4950 3311,4950 3311,4913"
+  	stroke="#FFFFFF" stroke-width="16px"/>
+  <!-- Line -->
+  <polyline points=" 3426,4992 3426,4950 3571,4950 3571,4994"
+  	stroke="#FFFFFF" stroke-width="16px"/>
+  <!-- Line -->
+  <polyline points=" 3496,4949 3496,4912"
+  	stroke="#FFFFFF" stroke-width="16px"/>
+  </g>
+  </g>
+  <text x="24" y="54" fill="#FFFFFF" font-family="Helvetica, Arial, sans-serif"
+    font-size="14" font-weight="bold" text-anchor="middle">1.4</text>
+</svg>

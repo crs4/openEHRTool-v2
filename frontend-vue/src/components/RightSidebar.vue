@@ -29,10 +29,13 @@
 <script>
 import axios from 'axios';
 import ehricon from "@/assets/ehr-icon.svg";
-import templateicon from "@/assets/template-icon.svg";
 import compositionicon from "@/assets/composition-icon.svg";
 import aqlicon from "@/assets/aql-icon.svg";
 import partyicon from "@/assets/party-icon.svg";
+// Both template popups carry their ADL version in the icon: the plain
+// template glyph is left unlabelled for the left sidebar, where it names the
+// page and not one of the two flavours.
+import templateadl14icon from "@/assets/template-adl14-icon.svg";
 import templateadl2icon from "@/assets/template-adl2-icon.svg";
 import archetypeadl14icon from "@/assets/archetype-adl14-icon.svg";
 import archetypeadl2icon from "@/assets/archetype-adl2-icon.svg";
@@ -48,7 +51,7 @@ export default {
       // Icons on the Right Sidebar
       menuItems: [
         { label: 'EHR', name: 'ehr', iconType: "svg", icon: ehricon },
-        { label: 'Template', name: 'template', iconType: "svg", icon: templateicon },
+        { label: 'Template', name: 'template', iconType: "svg", icon: templateadl14icon },
         { label: 'Composition', name: 'composition', iconType: "svg", icon: compositionicon },
         { label: 'AQL', name: 'aql', iconType: "svg", icon: aqlicon },
       ],
