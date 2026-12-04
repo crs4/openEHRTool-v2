@@ -158,6 +158,25 @@ describe('DefinitionListModal', () => {
         props: { isVisible: true, isLoading: false, title: 'x:', items: [], position },
       }).get('.modal').classes().join(' ')
     );
-    expect(classes).toEqual(['modal pos1', 'modal pos2', 'modal pos3', 'modal pos4']);
+    expect(classes).toEqual(['modal rmodal pos1', 'modal rmodal pos2', 'modal rmodal pos3', 'modal rmodal pos4']);
+  });
+});
+
+describe('layout condiviso dei popup della sidebar di destra', () => {
+  it('tutti e sei i popup agganciano il foglio di stile condiviso', () => {
+    // modal-layout.css gives every popup a definite box, so its results can
+    // always scroll inside it instead of growing past the window: the rmodal
+    // class is what ties the component to that sheet
+    const popups = [
+      mount(EHRInfoModal, { props: { isVisible: true, isLoading: false, ehrData: [] } }),
+      mount(TemplateInfoModal, { props: { isVisible: true, isLoading: false, templateData: [] } }),
+      mount(CompositionInfoModal, { props: { isVisible: true, isLoading: false, compositionData: [] } }),
+      mount(AQLInfoModal, { props: { isVisible: true, isLoading: false, aqlData: [] } }),
+      mount(PartyInfoModal, { props: { isVisible: true, isLoading: false, partyData: [] } }),
+      mount(DefinitionListModal, { props: { isVisible: true, isLoading: false, title: 'x:', items: [] } }),
+    ];
+    for (const popup of popups) {
+      expect(popup.get('.modal').classes()).toContain('rmodal');
+    }
   });
 });

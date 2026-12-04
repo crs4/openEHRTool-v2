@@ -1,5 +1,5 @@
 <template>
-  <div class="modal" :class="`pos${position}`" v-if="isVisible">
+  <div class="modal rmodal" :class="`pos${position}`" v-if="isVisible">
     <div class="modal-content">
       <h2>{{ title }}</h2>
       <RotateSquare2 class='spinner' v-if="isLoading" :size="'40px'" :background="'#ff5733'"></RotateSquare2>
@@ -20,6 +20,7 @@
 
 <script>
 import RotateSquare2 from '@/components/ui/RotateSquare2.vue';
+import './modal-layout.css';
 export default {
   props: {
     isVisible: {
@@ -76,86 +77,6 @@ export default {
 </script>
 
 <style scoped>
-.modal {
-  /* Same as the party popup: the page's method zone (z-index 10) and main
-     content (z-index 0) come after this popup in the DOM and would swallow
-     every mouse press on it, so the popup must sit above both to be usable. */
-  z-index: 20;
-  --m-w: 500px;
-  --m-h: 300px;
-  /* Which of the four staggered positions this list takes comes from the
-     sidebar, since the three definition popups share this component; the row
-     of the layout follows from it, in the pos classes below. */
-  --m-row: 0;
-  /* The strip on the right edge, where the icons that open and close these
-     popups live: a popup never covers them, however narrow the window, so a
-     popup can always be closed again. */
-  --m-strip: 60px;
-  /* Space left for the box once the sidebar strip is taken away. The stagger
-     offsets are scaled down to fit in it, rather than clamped: clamping would
-     collapse two popups onto the very same spot, hiding one of them. */
-  --m-room-x: calc(100% - var(--m-strip) - 10px);
-  --m-room-y: calc(100% - 10px);
-  --m-fit-x: max(0, min(1, (var(--m-room-x) - var(--m-w)) / 590px));
-  --m-fit-y: max(0, min(1, (var(--m-room-y) - var(--m-h)) / 300px));
-  --m-right-used: max(var(--m-strip), calc(var(--m-right) * var(--m-fit-x)));
-  --m-box-w: min(var(--m-w), calc(var(--m-room-x) - var(--m-right-used) + var(--m-strip)));
-  --m-top-used: calc(var(--m-top) * var(--m-fit-y));
-  /* The box height: never taller than the room below it, and for a popup of
-     the upper row never taller than the point where the lower row begins, so
-     two popups stacked one above the other never cover each other. */
-  --m-box-h: min(var(--m-h),
-    calc(var(--m-room-y) - var(--m-top-used) - 5px),
-    calc((1 - var(--m-row)) * 300px * var(--m-fit-y) + var(--m-row) * 9999px));
-  /* 100%, not 100vw: a fixed box is measured against the part of the window
-     the page can be placed in, which leaves out the scrollbar. The size is set
-     here rather than on the content, so that the percentages have something
-     definite to resolve against. */
-  position: fixed;
-  top: var(--m-top-used);
-  right: var(--m-right-used);
-  width: var(--m-box-w);
-  height: var(--m-box-h);
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  border-radius: 10px;
-  background-color: rgba(0, 0, 0, 0.5);
-}
-
-/* The four staggered positions, the same the upper popups use. */
-.modal.pos1 {
-  --m-top: 0px;
-  --m-right: 50px;
-}
-
-.modal.pos2 {
-  --m-top: 0px;
-  --m-right: 440px;
-}
-
-.modal.pos3 {
-  --m-row: 1;
-  --m-top: 300px;
-  --m-right: 50px;
-}
-
-.modal.pos4 {
-  --m-row: 1;
-  --m-top: 300px;
-  --m-right: 590px;
-}
-
-.modal-content {
-  background-color: #5e5d5d;
-  color: white;
-  border-radius: 10px;
-  width: 100%;
-  height: 100%;
-  overflow-y: scroll;
-  text-align: center;
-}
-
 .error {
   color: #ffb3a7;
   margin: 10px 20px;

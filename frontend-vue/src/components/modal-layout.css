@@ -1,0 +1,223 @@
+/* Layout of the six popups the right sidebar opens (EHR, Template,
+   Composition, AQL, party list, stored-definition lists).
+   *
+   * They all behave the same, so the placement lives here once instead of in
+   * six copies of the same block. The rules:
+   *
+   * - z-index 20: the page's main content (z-index 0) and method zone
+   *   (z-index 10) come after these popups in the document and would be
+   *   painted over them, swallowing every mouse press; above both, the popup
+   *   keeps its own clicks and its text stays selectable.
+   *
+   * - The four staggered positions (pos1..pos4) restart with the party popup:
+   *   party takes 1, the three definition lists 2, 3 and 4, and the four
+   *   upper popups use the same four.
+   *
+   * - A 60px strip on the right edge, where the icons that open and close
+   *   these popups live, is never covered, however narrow the window: a
+   *   popup can always be closed again.
+   *
+   * - The box is always definite, so .modal-content always has something to
+   *   scroll: the results are never left out of view. The stagger offsets and
+   *   the box step down through media-query tiers as the window gets
+   *   smaller, which keeps the four popups in four different places without
+   *   ever hanging off the screen. Only min(), max() and plain calc() are
+   *   used: an earlier version divided one length by another inside calc(),
+   *   which Chrome accepts but Firefox and Safari reject, and a rejected
+   *   height left the popup growing past the window with no scrollbar.
+   */
+
+.rmodal {
+  z-index: 20;
+  /* the sidebar strip, never covered */
+  --m-strip: 60px;
+  /* position 1 by default; the pos classes below set the other three */
+  --m-top: 0px;
+  --m-right: 50px;
+  --m-row: 0;
+  /* size by default; the w-* classes set the wider popups */
+  --m-w: 500px;
+  --m-h: 300px;
+  /* where the lower row of the stagger begins: a popup of the upper row
+     never grows past it, so two popups stacked vertically never hide one
+     another */
+  --m-row-h: 300px;
+  /* room for the box once the sidebar strip and a 10px margin are taken away */
+  --m-room-x: calc(100% - var(--m-strip) - 10px);
+  /* the stagger offset, pulled in when the window is too narrow for the box
+     at that offset, but never into the sidebar strip */
+  --m-right-used: max(var(--m-strip),
+    min(var(--m-right), calc(var(--m-room-x) - var(--m-w))));
+  --m-box-w: min(var(--m-w),
+    calc(var(--m-room-x) - var(--m-right-used) + var(--m-strip)));
+  /* the stagger offset, pulled up when the window is too short for the box
+     at that offset */
+  --m-top-used: min(var(--m-top), max(0px, calc(100% - var(--m-h) - 10px)));
+  --m-box-h: min(var(--m-h),
+    calc(100% - var(--m-top-used) - 10px),
+    calc(var(--m-row-h) * (1 - var(--m-row)) + 9999px * var(--m-row)));
+  /* 100%, not 100vw: a fixed box is measured against the part of the window
+     the page can be placed in, which leaves out the scrollbar */
+  position: fixed;
+  top: var(--m-top-used);
+  right: var(--m-right-used);
+  width: var(--m-box-w);
+  height: var(--m-box-h);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border-radius: 10px;
+  background-color: #5e5d5d;
+}
+
+.rmodal.pos1 {
+  --m-top: 0px;
+  --m-right: 50px;
+  --m-row: 0;
+}
+
+.rmodal.pos2 {
+  --m-top: 0px;
+  --m-right: 440px;
+  --m-row: 0;
+}
+
+.rmodal.pos3 {
+  --m-top: 300px;
+  --m-right: 50px;
+  --m-row: 1;
+}
+
+.rmodal.pos4 {
+  --m-top: 300px;
+  --m-right: 590px;
+  --m-row: 1;
+}
+
+/* the popups that are wider than the default 500px */
+.rmodal.w-ehr {
+  --m-w: 400px;
+}
+
+.rmodal.w-template {
+  --m-w: 650px;
+}
+
+.rmodal.w-composition {
+  --m-w: 550px;
+}
+
+/* The box is definite here, so the content fills it and scrolls inside it.
+   min-width/min-height 0: as a flex item the content would otherwise refuse
+   to shrink below its own text, growing past the box and leaving nothing to
+   scroll. overflow-y scroll, not auto: the scrollbar is always there, so it
+   is always clear that the results continue below. */
+.rmodal .modal-content {
+  background-color: #5e5d5d;
+  color: white;
+  border-radius: 10px;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: scroll;
+  overflow-x: auto;
+  text-align: center;
+}
+
+/* narrower windows: the stagger steps in, so the four positions stay four
+   different places and every box keeps its full width */
+@media (max-width: 1174px) {
+  .rmodal {
+    --m-w: 460px;
+  }
+
+  .rmodal.w-template {
+    --m-w: 560px;
+  }
+
+  .rmodal.w-composition {
+    --m-w: 500px;
+  }
+
+  .rmodal.pos2 {
+    --m-right: 280px;
+  }
+
+  .rmodal.pos4 {
+    --m-right: 380px;
+  }
+}
+
+@media (max-width: 924px) {
+  .rmodal {
+    --m-w: 420px;
+  }
+
+  .rmodal.w-template,
+  .rmodal.w-composition {
+    --m-w: 420px;
+  }
+
+  .rmodal.pos2 {
+    --m-right: 170px;
+  }
+
+  .rmodal.pos4 {
+    --m-right: 230px;
+  }
+}
+
+@media (max-width: 734px) {
+  .rmodal {
+    --m-w: 320px;
+  }
+
+  .rmodal.pos2 {
+    --m-right: 95px;
+  }
+
+  .rmodal.pos4 {
+    --m-right: 130px;
+  }
+}
+
+@media (max-width: 534px) {
+  .rmodal {
+    --m-w: 200px;
+  }
+
+  .rmodal.pos2 {
+    --m-right: 75px;
+  }
+
+  .rmodal.pos4 {
+    --m-right: 95px;
+  }
+}
+
+/* shorter windows: the two rows of the stagger step up, and the boxes get
+   shorter with them */
+@media (max-height: 609px) {
+  .rmodal {
+    --m-h: 210px;
+    --m-row-h: 210px;
+  }
+
+  .rmodal.pos3,
+  .rmodal.pos4 {
+    --m-top: 210px;
+  }
+}
+
+@media (max-height: 429px) {
+  .rmodal {
+    --m-h: 130px;
+    --m-row-h: 130px;
+  }
+
+  .rmodal.pos3,
+  .rmodal.pos4 {
+    --m-top: 130px;
+  }
+}

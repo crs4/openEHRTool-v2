@@ -220,7 +220,7 @@ describe('RightSidebar (definizioni conservate: template ADL2 e archetypes)', ()
     // the three lists take the next three: no popup lands behind another, and
     // the CSS keeps all four of them inside the window
     const positions = wrapper.findAll('.app-container .modal').map((m) => m.classes().join(' '));
-    expect(positions).toEqual(['modal', 'modal pos2', 'modal pos3', 'modal pos4']);
+    expect(positions).toEqual(['modal rmodal pos1', 'modal rmodal pos2', 'modal rmodal pos3', 'modal rmodal pos4']);
   });
 
   it('mostra il motivo del rifiuto invece di un elenco vuoto', async () => {
