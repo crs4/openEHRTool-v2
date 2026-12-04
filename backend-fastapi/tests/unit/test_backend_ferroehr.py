@@ -1405,17 +1405,19 @@ async def test_convert_template_adl2_url_ed_accept(fake_request, monkeypatch):
 
 # ---------------------------------------------------------------------------
 # Messaging (export/import come MESSAGE) e cohort (FerroEHR-only)
+# FerroEHR serves the four routes under rest/extensions/v1/message: the
+# released openEHR REST API has no extract/message endpoint at all.
 # ---------------------------------------------------------------------------
 async def test_export_message_posta_su_message_export(fake_request, monkeypatch):
     http = install_http(monkeypatch, message_module)
     http.add("post", json_response(200, {"message": {}}))
 
     myresp = await message_module.post_export_message_ferroehr(
-        fake_request, AUTH, URL_BASE, '{"message": {}}'
+        fake_request, AUTH, URL_BASE_EXT, '{"message": {}}'
     )
 
     call = http.calls[0]
-    assert call["url"].endswith("/message/export")
+    assert call["url"] == "http://ferroehr.test/rest/extensions/v1/message/export"
     assert call["data"] == '{"message": {}}'
     assert myresp["message"] == {"message": {}}
 
@@ -1424,9 +1426,14 @@ async def test_get_ehr_export_url(fake_request, monkeypatch):
     http = install_http(monkeypatch, message_module)
     http.add("get", json_response(200, {"message": {}}))
 
-    await message_module.get_ehr_export_ferroehr(fake_request, AUTH, URL_BASE, EHR_ID)
+    await message_module.get_ehr_export_ferroehr(
+        fake_request, AUTH, URL_BASE_EXT, EHR_ID
+    )
 
-    assert http.calls[0]["url"].endswith(f"/message/export/{EHR_ID}")
+    assert (
+        http.calls[0]["url"]
+        == f"http://ferroehr.test/rest/extensions/v1/message/export/{EHR_ID}"
+    )
 
 
 async def test_import_message_con_e_senza_ehr_id(fake_request, monkeypatch):
@@ -1435,13 +1442,15 @@ async def test_import_message_con_e_senza_ehr_id(fake_request, monkeypatch):
     http.add("post", json_response(201, {"message": {}}))
 
     await message_module.post_import_message_ferroehr(
-        fake_request, AUTH, URL_BASE, '{"message": {}}', ""
+        fake_request, AUTH, URL_BASE_EXT, '{"message": {}}', ""
     )
     await message_module.post_import_message_ferroehr(
-        fake_request, AUTH, URL_BASE, '{"message": {}}', EHR_ID
+        fake_request, AUTH, URL_BASE_EXT, '{"message": {}}', EHR_ID
     )
 
-    assert http.calls[0]["url"].endswith("/message/import")
+    assert (
+        http.calls[0]["url"] == "http://ferroehr.test/rest/extensions/v1/message/import"
+    )
     assert not http.calls[0]["params"]
     assert http.calls[1]["params"] == {"ehr_id": EHR_ID}
 
@@ -1451,11 +1460,14 @@ async def test_import_message_ehr_url_e_azione(fake_request, monkeypatch):
     http.add("post", text_response(204, ""))
 
     myresp = await message_module.post_import_message_ehr_ferroehr(
-        fake_request, AUTH, URL_BASE, EHR_ID, '{"message": {}}'
+        fake_request, AUTH, URL_BASE_EXT, EHR_ID, '{"message": {}}'
     )
 
     call = http.calls[0]
-    assert call["url"].endswith(f"/message/import/{EHR_ID}")
+    assert (
+        call["url"]
+        == f"http://ferroehr.test/rest/extensions/v1/message/import/{EHR_ID}"
+    )
     assert myresp["message"]["action"] == f"Imported message into EHR {EHR_ID}"
 
 

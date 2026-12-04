@@ -356,11 +356,35 @@ export default defineComponent({
       }
       catch (error) {
         console.error("Error in executeAction:", error);
-        this.results = `Error: ${error.message}`;
+        this.handleError(error);
       }
       finally {
         this.isLoading = false;
       }
+    },
+
+    // -----------------------------------------------------------------
+    // Errors: the reason the server gave, never a generic message
+    // -----------------------------------------------------------------
+    errorDetail(data) {
+      // The route wraps its own failure under "message", the platform
+      // guard is a plain FastAPI 400: both shapes are read.
+      return data?.message?.detail ?? data?.detail ?? data;
+    },
+    handleError(error) {
+      if (error?.response?.status) {
+        if (error.response.status === 401) {
+          console.error("Unauthorized access. Please login again.");
+          this.logout();
+          return;
+        }
+        const detail = this.errorDetail(error.response.data);
+        this.results = typeof detail === 'string'
+          ? detail
+          : JSON.stringify(detail, null, 2);
+        return;
+      }
+      this.results = `The openEHRTool server could not be reached: ${error.message}`;
     },
 
     authHeaders() {

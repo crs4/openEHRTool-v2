@@ -181,4 +181,28 @@ describe('MessagePage (integrazione)', () => {
     const msgCalls = axios.post.mock.calls.filter(([url]) => url.includes('/message/'));
     expect(msgCalls).toHaveLength(0);
   });
+
+  it('un 404 del server mostra il motivo reale, non il messaggio axios', async () => {
+    axios.get = vi.fn(async (url) => {
+      if (url.includes('/message/export/')) {
+        const err = new Error('Request failed with status code 404');
+        err.response = {
+          status: 404,
+          data: { message: { status_code: 404, detail: 'no EHR with id ' + EHR_ID } },
+        };
+        throw err;
+      }
+      return responseFor(url);
+    });
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'Retrieve EHR Export');
+    await paramInput(wrapper, 'EHR Id').setValue(EHR_ID);
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    expect(wrapper.text()).toContain('no EHR with id ' + EHR_ID);
+    expect(wrapper.text()).not.toContain('Request failed with status code');
+  });
 });

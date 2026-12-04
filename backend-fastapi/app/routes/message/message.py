@@ -39,9 +39,9 @@ async def post_export_message(
         raise HTTPException(status_code=400, detail="message body is required")
 
     try:
-        url_base = session["url_base"]
+        url_base_ext = session["url_base_ext"]
         response = await post_export_message_ferroehr(
-            request, auth, url_base, message
+            request, auth, url_base_ext, message
         )
         insertlogline(
             redis_client,
@@ -79,8 +79,8 @@ async def get_ehr_export(
     _require_ferroehr(session)
 
     try:
-        url_base = session["url_base"]
-        response = await get_ehr_export_ferroehr(request, auth, url_base, ehrid)
+        url_base_ext = session["url_base_ext"]
+        response = await get_ehr_export_ferroehr(request, auth, url_base_ext, ehrid)
         insertlogline(
             redis_client,
             f"Get EHR export: export of EHR {ehrid} retrieved successfully",
@@ -121,9 +121,9 @@ async def post_import_message(
         raise HTTPException(status_code=400, detail="message body is required")
 
     try:
-        url_base = session["url_base"]
+        url_base_ext = session["url_base_ext"]
         response = await post_import_message_ferroehr(
-            request, auth, url_base, message, ehr_id or ""
+            request, auth, url_base_ext, message, ehr_id or ""
         )
         insertlogline(
             redis_client,
@@ -165,9 +165,9 @@ async def post_import_message_ehr(
         raise HTTPException(status_code=400, detail="message body is required")
 
     try:
-        url_base = session["url_base"]
+        url_base_ext = session["url_base_ext"]
         response = await post_import_message_ehr_ferroehr(
-            request, auth, url_base, ehrid, message
+            request, auth, url_base_ext, ehrid, message
         )
         insertlogline(
             redis_client,
