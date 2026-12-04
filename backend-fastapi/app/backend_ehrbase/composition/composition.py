@@ -787,3 +787,123 @@ async def post_batch_composition_ehrbase(
                     ] = "The retrieved compositions belonging to checkinfo list are different from posted ones"
                     myresp["composition"]["checkinfo"] = checknosuccessful
         return myresp
+
+
+# ---------------------------------------------------------------------------
+# Item tags: EHRbase serves them under the experimental Item Tag API,
+# ``rest/experimental/tags/ehr/{ehr_id}/composition/{vuid}/item_tag`` (the
+# server must run with ehrbase.rest.experimental.tags.enabled=true). The API
+# is bulk: GET answers the whole list, PUT upserts an array of ItemTagDto,
+# and DELETE takes tag ids in the body, so deleting one key means looking
+# its id up with a GET first.
+# ---------------------------------------------------------------------------
+def _item_tag_url(url_base_tags: str, ehrid: str, kind: str, targetid: str) -> str:
+    return url_normalize(
+        url_base_tags + "ehr/" + ehrid + "/" + kind + "/" + targetid + "/item_tag"
+    )
+
+
+async def get_composition_tags_ehrbase(
+    request: Request, auth: str, url_base_tags: str, ehrid: str, compositionid: str
+):
+    logger = get_logger(request)
+    logger.debug("inside get_composition_tags_ehrbase")
+    async with shared_http_client(request) as client:
+        myresp = {}
+        response = await fetch_get_data(
+            client=client,
+            url=_item_tag_url(url_base_tags, ehrid, "composition", compositionid),
+            headers={
+                "Authorization": auth,
+                "Accept": "application/json",
+            },
+            timeout=get_http_timeout(request),
+        )
+        myresp["status_code"] = response.status_code
+        if 200 <= response.status_code < 210:
+            myresp["status"] = "success"
+            myresp["tags"] = parse_json_response(response)
+        return myresp
+
+
+async def put_composition_tags_ehrbase(
+    request: Request,
+    auth: str,
+    url_base_tags: str,
+    ehrid: str,
+    compositionid: str,
+    tags: str,
+):
+    logger = get_logger(request)
+    logger.debug("inside put_composition_tags_ehrbase")
+    async with shared_http_client(request) as client:
+        myresp = {}
+        response = await fetch_put_data(
+            client=client,
+            url=_item_tag_url(url_base_tags, ehrid, "composition", compositionid),
+            headers={
+                "Authorization": auth,
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "Prefer": "return=representation",
+            },
+            data=tags,
+            timeout=get_http_timeout(request),
+        )
+        myresp["status_code"] = response.status_code
+        if 200 <= response.status_code < 210:
+            myresp["status"] = "success"
+            myresp["tags"] = parse_json_response(response)
+        return myresp
+
+
+async def delete_composition_tag_ehrbase(
+    request: Request,
+    auth: str,
+    url_base_tags: str,
+    ehrid: str,
+    compositionid: str,
+    tagkey: str,
+):
+    """Delete every item tag carrying ``tagkey`` from the composition.
+
+    The EHRbase DELETE takes tag ids in the body, so the ids of the
+    requested key are looked up with a GET first; a key nobody holds is a
+    404 the route can surface instead of a silent success.
+    """
+    logger = get_logger(request)
+    logger.debug("inside delete_composition_tag_ehrbase")
+    async with shared_http_client(request) as client:
+        myresp = {}
+        myurl = _item_tag_url(url_base_tags, ehrid, "composition", compositionid)
+        response = await fetch_get_data(
+            client=client,
+            url=myurl,
+            headers={"Authorization": auth, "Accept": "application/json"},
+            timeout=get_http_timeout(request),
+        )
+        tag_ids = [
+            tag.get("id")
+            for tag in parse_json_response(response)
+            if isinstance(tag, dict) and tag.get("key") == tagkey and tag.get("id")
+        ]
+        if not tag_ids:
+            raise HTTPException(
+                status_code=404,
+                detail=f"No tag with key '{tagkey}' on composition {compositionid}",
+            )
+        response = await fetch_delete_data(
+            client=client,
+            url=myurl,
+            headers={"Authorization": auth, "Content-Type": "application/json"},
+            data=json.dumps(tag_ids),
+            timeout=get_http_timeout(request),
+        )
+        myresp["status_code"] = response.status_code
+        if 200 <= response.status_code < 210:
+            myresp["status"] = "success"
+            myresp["tags"] = {
+                "status": "success",
+                "action": f"Deleted tag key {tagkey} of composition {compositionid}",
+            }
+        return myresp

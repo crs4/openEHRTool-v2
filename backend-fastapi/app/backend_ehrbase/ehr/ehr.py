@@ -477,3 +477,119 @@ async def delete_directory_ehrbase(
                 "directoryVersionedId": versionid,
             }
         return myresp
+
+
+# ---------------------------------------------------------------------------
+# ehr_status item tags: same experimental Item Tag API as the compositions,
+# under ``ehr/{ehr_id}/ehr_status/{vuid}/item_tag``. EHRbase has no EHR-level
+# tag endpoint: its tags target a COMPOSITION or an EHR_STATUS.
+# ---------------------------------------------------------------------------
+def _ehrstatus_item_tag_url(url_base_tags: str, ehrid: str, statusid: str) -> str:
+    return url_normalize(
+        url_base_tags + "ehr/" + ehrid + "/ehr_status/" + statusid + "/item_tag"
+    )
+
+
+async def get_ehrstatus_tags_ehrbase(
+    request: Request, auth: str, url_base_tags: str, ehrid: str, statusid: str
+):
+    logger = get_logger(request)
+    logger.debug("inside get_ehrstatus_tags_ehrbase")
+    async with shared_http_client(request) as client:
+        myresp = {}
+        response = await fetch_get_data(
+            client=client,
+            url=_ehrstatus_item_tag_url(url_base_tags, ehrid, statusid),
+            headers={
+                "Authorization": auth,
+                "Accept": "application/json",
+            },
+            timeout=get_http_timeout(request),
+        )
+        myresp["status_code"] = response.status_code
+        if 200 <= response.status_code < 210:
+            myresp["status"] = "success"
+            myresp["tags"] = parse_json_response(response)
+        return myresp
+
+
+async def put_ehrstatus_tags_ehrbase(
+    request: Request,
+    auth: str,
+    url_base_tags: str,
+    ehrid: str,
+    statusid: str,
+    tags: str,
+):
+    logger = get_logger(request)
+    logger.debug("inside put_ehrstatus_tags_ehrbase")
+    async with shared_http_client(request) as client:
+        myresp = {}
+        response = await fetch_put_data(
+            client=client,
+            url=_ehrstatus_item_tag_url(url_base_tags, ehrid, statusid),
+            headers={
+                "Authorization": auth,
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "Prefer": "return=representation",
+            },
+            data=tags,
+            timeout=get_http_timeout(request),
+        )
+        myresp["status_code"] = response.status_code
+        if 200 <= response.status_code < 210:
+            myresp["status"] = "success"
+            myresp["tags"] = parse_json_response(response)
+        return myresp
+
+
+async def delete_ehrstatus_tag_ehrbase(
+    request: Request,
+    auth: str,
+    url_base_tags: str,
+    ehrid: str,
+    statusid: str,
+    tagkey: str,
+):
+    """Delete every item tag carrying ``tagkey`` from the ehr_status.
+
+    Same two-step as the composition tags: the EHRbase DELETE takes tag ids
+    in the body, so the ids are looked up with a GET first.
+    """
+    logger = get_logger(request)
+    logger.debug("inside delete_ehrstatus_tag_ehrbase")
+    async with shared_http_client(request) as client:
+        myresp = {}
+        myurl = _ehrstatus_item_tag_url(url_base_tags, ehrid, statusid)
+        response = await fetch_get_data(
+            client=client,
+            url=myurl,
+            headers={"Authorization": auth, "Accept": "application/json"},
+            timeout=get_http_timeout(request),
+        )
+        tag_ids = [
+            tag.get("id")
+            for tag in parse_json_response(response)
+            if isinstance(tag, dict) and tag.get("key") == tagkey and tag.get("id")
+        ]
+        if not tag_ids:
+            raise HTTPException(
+                status_code=404,
+                detail=f"No tag with key '{tagkey}' on ehr_status {statusid}",
+            )
+        response = await fetch_delete_data(
+            client=client,
+            url=myurl,
+            headers={"Authorization": auth, "Content-Type": "application/json"},
+            data=json.dumps(tag_ids),
+            timeout=get_http_timeout(request),
+        )
+        myresp["status_code"] = response.status_code
+        if 200 <= response.status_code < 210:
+            myresp["status"] = "success"
+            myresp["tags"] = {
+                "status": "success",
+                "action": f"Deleted tag {tagkey} from ehr_status {statusid}",
+            }
+        return myresp

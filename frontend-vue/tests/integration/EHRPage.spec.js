@@ -76,12 +76,14 @@ describe('EHRPage: tag EHR ed ehr_status (integrazione)', () => {
     axios.delete = vi.fn(async () => ({ status: 200, data: { tags: {} } }));
   });
 
-  it('i metodi tags compaiono solo con sessione ferroehr', async () => {
+  it('i metodi tags: ehr_status su entrambe le piattaforme, EHR solo ferroehr', async () => {
     const ehrbase = makeWrapper();
     await flush();
     await showAllMethods(ehrbase.wrapper);
     expect(buttonByText(ehrbase.wrapper, 'Retrieve EHR Tags')).toBeFalsy();
-    expect(buttonByText(ehrbase.wrapper, 'Replace EHRStatus Tags')).toBeFalsy();
+    expect(buttonByText(ehrbase.wrapper, 'Retrieve EHRStatus Tags')).toBeTruthy();
+    expect(buttonByText(ehrbase.wrapper, 'Replace EHRStatus Tags')).toBeTruthy();
+    expect(buttonByText(ehrbase.wrapper, 'Delete EHRStatus Tag')).toBeTruthy();
 
     localStorage.setItem('platform', 'ferroehr');
     const ferroehr = makeWrapper();
@@ -91,6 +93,23 @@ describe('EHRPage: tag EHR ed ehr_status (integrazione)', () => {
     expect(buttonByText(ferroehr.wrapper, 'Retrieve EHRStatus Tags')).toBeTruthy();
     expect(buttonByText(ferroehr.wrapper, 'Replace EHRStatus Tags')).toBeTruthy();
     expect(buttonByText(ferroehr.wrapper, 'Delete EHRStatus Tag')).toBeTruthy();
+  });
+
+  it('Retrieve EHRStatus Tags funziona anche con sessione ehrbase', async () => {
+    const { wrapper } = makeWrapper();
+    await flush();
+    await showAllMethods(wrapper);
+
+    await selectMethod(wrapper, 'Retrieve EHRStatus Tags');
+    await fillParam(wrapper, 'EHRid', EHR_ID);
+    await fillParam(wrapper, 'EHRStatus Id', STATUS_ID);
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    const url = axios.get.mock.calls.map((c) => c[0]).find((u) => u.includes('/ehrstatus/tags'));
+    expect(url).toBeTruthy();
+    expect(url).toContain(`/ehr/${EHR_ID}/ehrstatus/tags`);
+    expect(url).toContain(`statusid=${encodeURIComponent(STATUS_ID)}`);
   });
 
   it('Retrieve EHR Tags chiama GET /ehr/{id}/tags con i filtri compilati', async () => {

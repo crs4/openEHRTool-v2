@@ -72,6 +72,23 @@ async def test_fetch_post_put_delete_successo():
     assert calls == [("POST", "corpo"), ("PUT", "corpo"), ("DELETE", "")]
 
 
+async def test_fetch_delete_data_con_body_usa_request():
+    """L'Item Tag DELETE di EHRbase porta gli id nel body."""
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append((request.method, request.content.decode()))
+        return httpx.Response(204)
+
+    async with make_client(handler) as client:
+        response = await fetch_delete_data(
+            client, "http://ehrbase.test/tags", {}, data='["id-1"]'
+        )
+
+    assert response.status_code == 204
+    assert calls == [("DELETE", '["id-1"]')]
+
+
 @pytest.mark.parametrize(
     "fetch",
     [fetch_get_data, fetch_post_data, fetch_put_data, fetch_delete_data],

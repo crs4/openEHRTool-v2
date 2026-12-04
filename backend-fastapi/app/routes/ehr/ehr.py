@@ -5,6 +5,7 @@ from app.utils import insertlogline
 from app.utils import get_exception_status_code
 from app.utils import select_backend
 from app.utils import is_ferroehr
+from app.utils import get_url_base_tags
 from fastapi.responses import JSONResponse
 from app.backend_ehrbase.ehr.ehr import (
     get_ehr_by_ehrid_ehrbase,
@@ -19,6 +20,9 @@ from app.backend_ehrbase.ehr.ehr import (
     put_directory_ehrbase,
     get_directory_ehrbase,
     delete_directory_ehrbase,
+    get_ehrstatus_tags_ehrbase,
+    put_ehrstatus_tags_ehrbase,
+    delete_ehrstatus_tag_ehrbase,
 )
 from app.backend_ferroehr.ehr.ehr import (
     get_ehr_by_ehrid_ferroehr,
@@ -923,13 +927,18 @@ async def delete_directory(
 
 
 # ---------------------------------------------------------------------------
-# EHR tags and ehr_status item tags: FerroEHR only, EHRbase exposes neither
+# EHR tags and ehr_status item tags. FerroEHR tags an EHR directly; EHRbase
+# has no EHR-level endpoint, its Item Tag API targets COMPOSITION and
+# EHR_STATUS, so only the ehr_status routes are dispatched to both backends.
 # ---------------------------------------------------------------------------
 def _require_ferroehr_tags(session: dict):
     if not is_ferroehr(session):
         raise HTTPException(
             status_code=400,
-            detail="EHR and ehr_status tags are only supported on FerroEHR",
+            detail=(
+                "EHR-level tags are only supported on FerroEHR; on EHRbase "
+                "tags belong to a composition or an ehr_status"
+            ),
         )
 
 
@@ -994,14 +1003,15 @@ async def get_ehrstatus_tags(
     auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside get_ehrstatus_tags")
-    _require_ferroehr_tags(session)
     ehrid = str(ehrid)
 
     try:
-        url_base = session["url_base"]
-        response = await get_ehrstatus_tags_ferroehr(
-            request, auth, url_base, ehrid, statusid
+        tags_base = (
+            session["url_base"] if is_ferroehr(session) else get_url_base_tags(session)
         )
+        response = await select_backend(
+            session, get_ehrstatus_tags_ehrbase, get_ehrstatus_tags_ferroehr
+        )(request, auth, tags_base, ehrid, statusid)
         insertlogline(
             redis_client,
             f"Get ehr_status tags: tags of ehr_status {statusid} retrieved successfully",
@@ -1037,17 +1047,18 @@ async def put_ehrstatus_tags(
     auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside put_ehrstatus_tags")
-    _require_ferroehr_tags(session)
     ehrid = str(ehrid)
     tags = (data or {}).get("tags", "")
     if not tags:
         raise HTTPException(status_code=400, detail="tags body is required")
 
     try:
-        url_base = session["url_base"]
-        response = await put_ehrstatus_tags_ferroehr(
-            request, auth, url_base, ehrid, statusid, tags
+        tags_base = (
+            session["url_base"] if is_ferroehr(session) else get_url_base_tags(session)
         )
+        response = await select_backend(
+            session, put_ehrstatus_tags_ehrbase, put_ehrstatus_tags_ferroehr
+        )(request, auth, tags_base, ehrid, statusid, tags)
         insertlogline(
             redis_client,
             f"Replace ehr_status tags: tags of ehr_status {statusid} replaced successfully",
@@ -1083,14 +1094,15 @@ async def delete_ehrstatus_tag(
     auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside delete_ehrstatus_tag")
-    _require_ferroehr_tags(session)
     ehrid = str(ehrid)
 
     try:
-        url_base = session["url_base"]
-        response = await delete_ehrstatus_tag_ferroehr(
-            request, auth, url_base, ehrid, statusid, tagkey
+        tags_base = (
+            session["url_base"] if is_ferroehr(session) else get_url_base_tags(session)
         )
+        response = await select_backend(
+            session, delete_ehrstatus_tag_ehrbase, delete_ehrstatus_tag_ferroehr
+        )(request, auth, tags_base, ehrid, statusid, tagkey)
         insertlogline(
             redis_client,
             f"Delete ehr_status tag: tag {tagkey} of ehr_status {statusid} deleted successfully",

@@ -403,14 +403,13 @@ export default defineComponent({
 
         ]
       };
-      // COMPOSITION item tags are a FerroEHR-only surface
-      if (getPlatform() === 'ferroehr') {
-        methods['methods'].push(
-          { label: 'Retrieve Composition Tags', type: ['Get'], what: ['composition'] },//12
-          { label: 'Replace Composition Tags', type: ['Put'], what: ['composition'] },//13
-          { label: 'Delete Composition Tag', type: ['Del'], what: ['composition'] },//14
-        );
-      }
+      // COMPOSITION item tags exist on both servers: FerroEHR serves them
+      // under the openEHR tree, EHRbase under its experimental Item Tag API
+      methods['methods'].push(
+        { label: 'Retrieve Composition Tags', type: ['Get'], what: ['composition'] },//12
+        { label: 'Replace Composition Tags', type: ['Put'], what: ['composition'] },//13
+        { label: 'Delete Composition Tag', type: ['Del'], what: ['composition'] },//14
+      );
       return methods['methods'] || [];
     },
 

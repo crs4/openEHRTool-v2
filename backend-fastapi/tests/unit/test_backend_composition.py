@@ -1173,3 +1173,121 @@ async def test_post_batch_formato_invalido_restituisce_400(monkeypatch, fake_req
 
     assert exc.value.status_code == 400
     assert http.calls == []
+
+
+# ---------------------------------------------------------------------------
+# Item tags (experimental Item Tag API di EHRbase)
+# ---------------------------------------------------------------------------
+URL_TAGS = "http://ehrbase.test/rest/experimental/tags/"
+
+
+async def test_composition_tags_get_url_e_headers(monkeypatch, fake_request):
+    http = install_http(monkeypatch, comp)
+    http.add("get", json_response(200, [{"id": "t1", "key": "ccv", "value": "1"}]))
+
+    result = await comp.get_composition_tags_ehrbase(
+        fake_request, "Basic x", URL_TAGS, EHRID, COMPOSITION_ID
+    )
+
+    assert result["status"] == "success"
+    assert result["tags"] == [{"id": "t1", "key": "ccv", "value": "1"}]
+    call = http.calls[0]
+    assert call["url"] == (
+        f"{URL_TAGS}ehr/{EHRID}/composition/{COMPOSITION_ID}/item_tag"
+    )
+    assert call["headers"]["Accept"] == "application/json"
+
+
+async def test_composition_tags_put_usa_prefer_rappresentazione(monkeypatch, fake_request):
+    http = install_http(monkeypatch, comp)
+    http.add("put", json_response(200, [{"id": "t1", "key": "ccv", "value": "2"}]))
+
+    result = await comp.put_composition_tags_ehrbase(
+        fake_request, "Basic x", URL_TAGS, EHRID, COMPOSITION_ID,
+        '[{"key": "ccv", "value": "2"}]',
+    )
+
+    assert result["status"] == "success"
+    call = http.calls[0]
+    assert call["headers"]["Prefer"] == "return=representation"
+    assert call["data"] == '[{"key": "ccv", "value": "2"}]'
+
+
+async def test_composition_tag_delete_cerca_il_key_e_cancella_per_id(
+    monkeypatch, fake_request
+):
+    """La DELETE di EHRbase vuole gli id nel body: il GET di lookup e' dovuto."""
+    http = install_http(monkeypatch, comp)
+    http.add(
+        "get",
+        json_response(
+            200,
+            [
+                {"id": "id-1", "key": "ccv", "value": "1"},
+                {"id": "id-2", "key": "altro", "value": "x"},
+            ],
+        ),
+    )
+    http.add("delete", json_response(204, None))
+
+    result = await comp.delete_composition_tag_ehrbase(
+        fake_request, "Basic x", URL_TAGS, EHRID, COMPOSITION_ID, "ccv"
+    )
+
+    assert result["status"] == "success"
+    delete_call = http.calls[1]
+    assert delete_call["method"] == "delete"
+    assert delete_call["data"] == '["id-1"]'
+
+
+async def test_composition_tag_delete_key_assente_restituisce_404(
+    monkeypatch, fake_request
+):
+    http = install_http(monkeypatch, comp)
+    http.add("get", json_response(200, [{"id": "id-2", "key": "altro"}]))
+
+    with pytest.raises(HTTPException) as excinfo:
+        await comp.delete_composition_tag_ehrbase(
+            fake_request, "Basic x", URL_TAGS, EHRID, COMPOSITION_ID, "ccv"
+        )
+
+    assert excinfo.value.status_code == 404
+    assert "ccv" in excinfo.value.detail
+    assert not [c for c in http.calls if c["method"] == "delete"]
+
+
+# ---------------------------------------------------------------------------
+# ehr_status item tags (stessa experimental Item Tag API di EHRbase)
+# ---------------------------------------------------------------------------
+from app.backend_ehrbase.ehr import ehr as ehr_module
+
+STATUS_ID = "6dce0cf0-ffa4-405b-86bd-f2b3e594aa57"
+
+
+async def test_ehrstatus_tags_get_url(monkeypatch, fake_request):
+    http = install_http(monkeypatch, ehr_module)
+    http.add("get", json_response(200, [{"id": "s1", "key": "k", "value": "v"}]))
+
+    result = await ehr_module.get_ehrstatus_tags_ehrbase(
+        fake_request, "Basic x", URL_TAGS, EHRID, STATUS_ID
+    )
+
+    assert result["tags"] == [{"id": "s1", "key": "k", "value": "v"}]
+    assert http.calls[0]["url"] == (
+        f"{URL_TAGS}ehr/{EHRID}/ehr_status/{STATUS_ID}/item_tag"
+    )
+
+
+async def test_ehrstatus_tag_delete_cerca_il_key_e_cancella_per_id(
+    monkeypatch, fake_request
+):
+    http = install_http(monkeypatch, ehr_module)
+    http.add("get", json_response(200, [{"id": "s1", "key": "ccv"}]))
+    http.add("delete", json_response(204, None))
+
+    result = await ehr_module.delete_ehrstatus_tag_ehrbase(
+        fake_request, "Basic x", URL_TAGS, EHRID, STATUS_ID, "ccv"
+    )
+
+    assert result["status"] == "success"
+    assert http.calls[1]["data"] == '["s1"]'

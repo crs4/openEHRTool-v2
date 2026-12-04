@@ -173,8 +173,10 @@ class FakeHTTP:
             "put", client, url, headers, data=data, params=params, timeout=timeout
         )
 
-    async def delete(self, client, url, headers, params=None, timeout=None):
-        return await self._call("delete", client, url, headers, params=params, timeout=timeout)
+    async def delete(self, client, url, headers, params=None, data=None, timeout=None):
+        return await self._call(
+            "delete", client, url, headers, data=data, params=params, timeout=timeout
+        )
 
 
 def install_http(monkeypatch, module) -> FakeHTTP:

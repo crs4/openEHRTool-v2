@@ -261,13 +261,22 @@ async def fetch_delete_data(
     url: str,
     headers: dict,
     params: dict = None,
+    data: str = None,
     timeout: int = None,
 ):
     try:
-        # Use the params in the query string if provided
-        response = await client.delete(
-            url, headers=headers, params=params, timeout=timeout
-        )
+        # Use the params in the query string if provided; the EHRbase Item
+        # Tag DELETE carries its payload (a list of tag ids) in the body,
+        # and httpx.delete() has no data argument, so a body goes through
+        # the generic request() call
+        if data is None:
+            response = await client.delete(
+                url, headers=headers, params=params, timeout=timeout
+            )
+        else:
+            response = await client.request(
+                "DELETE", url, headers=headers, params=params, data=data, timeout=timeout
+            )
         response.raise_for_status()  # Raise an exception for 4xx/5xx responses
         return response
     except httpx.HTTPStatusError as e:

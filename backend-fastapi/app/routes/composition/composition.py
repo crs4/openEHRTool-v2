@@ -5,6 +5,7 @@ from app.utils import insertlogline
 from app.utils import get_exception_status_code
 from app.utils import select_backend
 from app.utils import is_ferroehr
+from app.utils import get_url_base_tags
 from app.backend_redis.myredis import remove_item_from_redis_list
 from fastapi.responses import JSONResponse
 
@@ -16,6 +17,9 @@ from app.backend_ehrbase.composition.composition import (
     delete_composition_ehrbase,
     get_example_composition_ehrbase,
     post_batch_composition_ehrbase,
+    get_composition_tags_ehrbase,
+    put_composition_tags_ehrbase,
+    delete_composition_tag_ehrbase,
 )
 from app.backend_ferroehr.composition.composition import (
     get_composition_ferroehr,
@@ -292,19 +296,18 @@ async def get_composition_tags(
     auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside get_composition_tags")
-    if not is_ferroehr(session):
-        raise HTTPException(
-            status_code=400,
-            detail="Composition item tags are only supported on FerroEHR",
-        )
     compositionid = str(compositionid)
     ehrid = str(ehrid)
 
     try:
-        url_base = session["url_base"]
-        response = await get_composition_tags_ferroehr(
-            request, auth, url_base, ehrid, compositionid
+        # FerroEHR serves tags under the openEHR tree, EHRbase under the
+        # experimental Item Tag root: each backend gets its own base
+        tags_base = (
+            session["url_base"] if is_ferroehr(session) else get_url_base_tags(session)
         )
+        response = await select_backend(
+            session, get_composition_tags_ehrbase, get_composition_tags_ferroehr
+        )(request, auth, tags_base, ehrid, compositionid)
         insertlogline(
             redis_client,
             f"Get composition tags: tags of composition {compositionid} retrieved successfully",
@@ -339,11 +342,6 @@ async def put_composition_tags(
     auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside put_composition_tags")
-    if not is_ferroehr(session):
-        raise HTTPException(
-            status_code=400,
-            detail="Composition item tags are only supported on FerroEHR",
-        )
     compositionid = str(compositionid)
     ehrid = str(ehrid)
     tags = (data or {}).get("tags", "")
@@ -351,10 +349,12 @@ async def put_composition_tags(
         raise HTTPException(status_code=400, detail="tags body is required")
 
     try:
-        url_base = session["url_base"]
-        response = await put_composition_tags_ferroehr(
-            request, auth, url_base, ehrid, compositionid, tags
+        tags_base = (
+            session["url_base"] if is_ferroehr(session) else get_url_base_tags(session)
         )
+        response = await select_backend(
+            session, put_composition_tags_ehrbase, put_composition_tags_ferroehr
+        )(request, auth, tags_base, ehrid, compositionid, tags)
         insertlogline(
             redis_client,
             f"Update composition tags: tags of composition {compositionid} replaced successfully",
@@ -389,19 +389,16 @@ async def delete_composition_tag(
     auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside delete_composition_tag")
-    if not is_ferroehr(session):
-        raise HTTPException(
-            status_code=400,
-            detail="Composition item tags are only supported on FerroEHR",
-        )
     compositionid = str(compositionid)
     ehrid = str(ehrid)
 
     try:
-        url_base = session["url_base"]
-        response = await delete_composition_tag_ferroehr(
-            request, auth, url_base, ehrid, compositionid, tagkey
+        tags_base = (
+            session["url_base"] if is_ferroehr(session) else get_url_base_tags(session)
         )
+        response = await select_backend(
+            session, delete_composition_tag_ehrbase, delete_composition_tag_ferroehr
+        )(request, auth, tags_base, ehrid, compositionid, tagkey)
         insertlogline(
             redis_client,
             f"Delete composition tag: key {tagkey} of composition {compositionid} deleted successfully",

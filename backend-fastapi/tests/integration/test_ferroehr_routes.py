@@ -789,17 +789,44 @@ def test_composition_tag_delete_usa_la_routine_ferroehr(
     assert response.status_code == 200
 
 
-@pytest.mark.parametrize(
-    "method,url",
-    [
-        ("get", f"/composition/{EHR_ID}/tags?ehrid={EHR_ID}"),
-        ("delete", f"/composition/{EHR_ID}/tags/ccv?ehrid={EHR_ID}"),
-    ],
-)
-def test_composition_tags_su_sessione_ehrbase_restituisce_400(client, auth_headers, method, url):
-    response = getattr(client, method)(url, headers=auth_headers)
+def test_composition_tags_get_usa_la_routine_ehrbase(
+    client, auth_headers, monkeypatch
+):
+    """Su EHRbase i tag di composizione passano dalla routine ehrbase."""
+    install(
+        monkeypatch,
+        composition_route,
+        "get_composition_tags_ehrbase",
+        result={"status_code": 200, "status": "success", "tags": []},
+    )
 
-    assert response.status_code == 400
+    response = client.get(
+        f"/composition/{EHR_ID}/tags?ehrid={EHR_ID}", headers=auth_headers
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"tags": []}
+
+
+def test_composition_tag_delete_su_ehrbase_usa_la_routine_ehrbase(
+    client, auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        composition_route,
+        "delete_composition_tag_ehrbase",
+        result={
+            "status_code": 204,
+            "status": "success",
+            "tags": {"status": "success", "action": "deleted"},
+        },
+    )
+
+    response = client.delete(
+        f"/composition/{EHR_ID}/tags/ccv?ehrid={EHR_ID}", headers=auth_headers
+    )
+
+    assert response.status_code == 200
 
 
 # ---------------------------------------------------------------------------
@@ -1301,18 +1328,30 @@ def test_ehrstatus_tags_put_senza_body_restituisce_400(
     assert response.status_code == 400
 
 
-@pytest.mark.parametrize(
-    "method,url",
-    [
-        ("get", f"/ehr/{EHR_ID}/tags"),
-        ("get", f"/ehr/{EHR_ID}/ehrstatus/tags?statusid={STATUS_ID}"),
-        ("delete", f"/ehr/{EHR_ID}/ehrstatus/tags/ccv?statusid={STATUS_ID}"),
-    ],
-)
-def test_ehr_tags_su_ehrbase_restituisce_400(client, auth_headers, method, url):
-    response = getattr(client, method)(url, headers=auth_headers)
+def test_ehr_tags_su_ehrbase_restituisce_400(client, auth_headers):
+    """EHRbase non ha tag a livello EHR: lo dice la route stessa."""
+    response = client.get(f"/ehr/{EHR_ID}/tags", headers=auth_headers)
 
     assert response.status_code == 400
+    assert "ehr_status" in response.json()["detail"]
+
+
+def test_ehrstatus_tags_get_su_ehrbase_usa_la_routine_ehrbase(
+    client, auth_headers, monkeypatch
+):
+    install(
+        monkeypatch,
+        ehr_route,
+        "get_ehrstatus_tags_ehrbase",
+        result={"status_code": 200, "status": "success", "tags": []},
+    )
+
+    response = client.get(
+        f"/ehr/{EHR_ID}/ehrstatus/tags?statusid={STATUS_ID}", headers=auth_headers
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"tags": []}
 
 
 # ---------------------------------------------------------------------------

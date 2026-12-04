@@ -82,7 +82,7 @@ async def _ehrbase_session_data(request, logger, redis_client, username, auth, i
         insertlogline(redis_client, f"Unsuccessfully logged in with username: {username} input_url: {input_url}")
         raise HTTPException(status_code=401, detail="Invalid credentials")
     ehrbase_version = response.json()['ehrbase_version']
-    url_base, url_base_ecis, url_base_admin, url_base_management, url_base_status = setEHRbasepaths(input_url)
+    url_base, url_base_ecis, url_base_admin, url_base_management, url_base_status, url_base_tags = setEHRbasepaths(input_url)
     return {
         "username": username,
         "platform": PLATFORM_EHRBASE,
@@ -92,6 +92,7 @@ async def _ehrbase_session_data(request, logger, redis_client, username, auth, i
         "url_base_admin": url_base_admin,
         "url_base_management": url_base_management,
         "url_base_status": url_base_status,
+        "url_base_tags": url_base_tags,
         "ehrbase_version": ehrbase_version,
     }
 

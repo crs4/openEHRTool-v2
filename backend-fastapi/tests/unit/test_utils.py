@@ -36,6 +36,7 @@ from app.utils import (
     flatten,
     getauth,
     get_exception_status_code,
+    get_url_base_tags,
     insertlogline,
     is_input_safe,
     parse_search_expression,
@@ -53,13 +54,31 @@ def test_getauth_costruisce_basic_base64():
     assert getauth("user", "pass") == "Basic " + expected
 
 
-def test_setEHRbasepaths_restituisce_i_cinque_prefissi():
+def test_setEHRbasepaths_restituisce_i_sei_prefissi():
     assert setEHRbasepaths("http://ehrbase:8080/ehrbase/") == (
         "http://ehrbase:8080/ehrbase/rest/openehr/v1/",
         "http://ehrbase:8080/ehrbase/rest/ecis/v1/",
         "http://ehrbase:8080/ehrbase/rest/admin/",
         "http://ehrbase:8080/ehrbase/management/",
         "http://ehrbase:8080/ehrbase/rest/status",
+        "http://ehrbase:8080/ehrbase/rest/experimental/tags/",
+    )
+
+
+def test_get_url_base_tags_usa_la_sessione_quando_c_e():
+    session = {
+        "url_base": "http://ehrbase:8080/ehrbase/rest/openehr/v1/",
+        "url_base_tags": "http://ehrbase:8080/ehrbase/rest/experimental/tags/",
+    }
+    assert get_url_base_tags(session) == (
+        "http://ehrbase:8080/ehrbase/rest/experimental/tags/"
+    )
+
+
+def test_get_url_base_tags_deriva_da_url_base_nelle_sessioni_vecchie():
+    session = {"url_base": "http://ehrbase:8080/ehrbase/rest/openehr/v1/"}
+    assert get_url_base_tags(session) == (
+        "http://ehrbase:8080/ehrbase/rest/experimental/tags/"
     )
 
 

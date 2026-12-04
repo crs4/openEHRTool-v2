@@ -81,14 +81,31 @@ describe('CompositionPage: item tags ed example ADL2 (FerroEHR)', () => {
     expect(buttonByText(wrapper, 'Delete Composition Tag')).toBeTruthy();
   });
 
-  it('con sessione ehrbase i metodi item tags non compaiono', async () => {
+  it('con sessione ehrbase i metodi item tags compaiono comunque', async () => {
     const { wrapper } = makeWrapper();
     await flush();
     wrapper.vm.methodType = 'All';
     await flush();
 
-    expect(buttonByText(wrapper, 'Retrieve Composition Tags')).toBeFalsy();
-    expect(buttonByText(wrapper, 'Replace Composition Tags')).toBeFalsy();
+    // EHRbase serve gli item tag dalla sua experimental Item Tag API
+    expect(buttonByText(wrapper, 'Retrieve Composition Tags')).toBeTruthy();
+    expect(buttonByText(wrapper, 'Replace Composition Tags')).toBeTruthy();
+    expect(buttonByText(wrapper, 'Delete Composition Tag')).toBeTruthy();
+  });
+
+  it('Retrieve Composition Tags funziona anche con sessione ehrbase', async () => {
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'Retrieve Composition Tags');
+    await paramInput(wrapper, 'EHRid').setValue(EHR_ID);
+    await paramInput(wrapper, 'Composition id').setValue(COMP_ID);
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    const call = axios.get.mock.calls.find(([url]) => url.includes(`/composition/${COMP_ID}/tags`));
+    expect(call[0]).toBe(`http://localhost:5000/composition/${COMP_ID}/tags`);
+    expect(call[1].params).toEqual({ ehrid: EHR_ID });
   });
 
   it('Retrieve Composition Tags chiama GET /composition/{id}/tags con ehrid', async () => {

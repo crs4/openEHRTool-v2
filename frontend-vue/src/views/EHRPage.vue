@@ -342,10 +342,10 @@ export default defineComponent({
         { file: false, label: '' },
         { file: false, label: '' },//17
         { file: false, label: '' },//18
-        { file: false, label: '' },//19
         // The tags JSON can be typed or read from a file: 'into' says the file
         // goes into the body textarea, so what is sent is what is shown.
-        { file: true, label: 'Choose Tags File', into: 'body' },//20
+        { file: true, label: 'Choose Tags File', into: 'body' },//19
+        { file: false, label: '' },//20
         { file: false, label: '' }//21
       ];
       return needFile[index] || { file: false, label: '' };
@@ -370,8 +370,8 @@ export default defineComponent({
         { body: false, label: '' },//16
         { body: false, label: '' },//17
         { body: false, label: '' },//18
-        { body: false, label: '' },//19
-        { body: true, label: 'Tags JSON' },//20
+        { body: true, label: 'Tags JSON' },//19
+        { body: false, label: '' },//20
         { body: false, label: '' },//21
       ];
       return needBody[index] || { body: false, label: '' };
@@ -422,13 +422,18 @@ export default defineComponent({
 
         ]
       };
-      // EHR-level tags and ehr_status item tags are FerroEHR only
+      // ehr_status item tags exist on both servers (FerroEHR under the
+      // openEHR tree, EHRbase under its experimental Item Tag API); EHR-level
+      // tags belong to FerroEHR alone and stay last, so the shared methods
+      // keep their index on both platforms
+      methods['methods'].push(
+        { label: 'Retrieve EHRStatus Tags', type: ['Get'], what: ['ehrstatus'] },//18
+        { label: 'Replace EHRStatus Tags', type: ['Put'], what: ['ehrstatus'] },//19
+        { label: 'Delete EHRStatus Tag', type: ['Del'], what: ['ehrstatus'] },//20
+      );
       if (getPlatform() === 'ferroehr') {
         methods['methods'].push(
-          { label: 'Retrieve EHR Tags', type: ['Get'], what: ['ehr'] },//18
-          { label: 'Retrieve EHRStatus Tags', type: ['Get'], what: ['ehrstatus'] },//19
-          { label: 'Replace EHRStatus Tags', type: ['Put'], what: ['ehrstatus'] },//20
-          { label: 'Delete EHRStatus Tag', type: ['Del'], what: ['ehrstatus'] },//21
+          { label: 'Retrieve EHR Tags', type: ['Get'], what: ['ehr'] },//21
         );
       }
       return methods['methods'] || [];
@@ -454,10 +459,10 @@ export default defineComponent({
         [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_folder_get_at_time' }],//15
         [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_folder_get_by_version' }],//16        
         [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_folder_delete' }],//17
-        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_ehr_tags' }],//18
-        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_ehrstatus_tags_get' }],//19
-        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_ehrstatus_tags_put' }],//20
-        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_ehrstatus_tag_delete' }],//21
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_ehrstatus_tags_get' }],//18
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_ehrstatus_tags_put' }],//19
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_ehrstatus_tag_delete' }],//20
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_ehr_tags' }],//21
 
       ];
       return actions[index] || [];
@@ -543,9 +548,7 @@ export default defineComponent({
         ],
         [//18
           { label: 'EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" },
-          { label: 'Tag Key (optional)', value: '', type: 'text', placeholder: "ccv" },
-          { label: 'Tag Value (optional)', value: '', type: 'text' },
-          { label: 'Tag Target Path (optional)', value: '', type: 'text', placeholder: "/context" },
+          { label: 'EHRStatus Id', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646::local.ferroehr.org::1" },
         ],
         [//19
           { label: 'EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" },
@@ -554,11 +557,13 @@ export default defineComponent({
         [//20
           { label: 'EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" },
           { label: 'EHRStatus Id', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646::local.ferroehr.org::1" },
+          { label: 'Tag Key', value: '', type: 'text', placeholder: "ccv" },
         ],
         [//21
           { label: 'EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" },
-          { label: 'EHRStatus Id', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646::local.ferroehr.org::1" },
-          { label: 'Tag Key', value: '', type: 'text', placeholder: "ccv" },
+          { label: 'Tag Key (optional)', value: '', type: 'text', placeholder: "ccv" },
+          { label: 'Tag Value (optional)', value: '', type: 'text' },
+          { label: 'Tag Target Path (optional)', value: '', type: 'text', placeholder: "/context" },
         ],
 
       ];
@@ -1072,7 +1077,7 @@ export default defineComponent({
           this.results = `Error: ${error.message}`;
         }
       }
-      else if (action == 'submit_ehrstatus_tags_get') //get ehr_status tags (FerroEHR)
+      else if (action == 'submit_ehrstatus_tags_get') //get ehr_status tags (both platforms)
       {
         console.log('inside submit_ehrstatus_tags_get')
         this.resultsOK = false;
@@ -1091,7 +1096,7 @@ export default defineComponent({
           this.results = `Error: ${error.message}`;
         }
       }
-      else if (action == 'submit_ehrstatus_tags_put') //replace ehr_status tags (FerroEHR)
+      else if (action == 'submit_ehrstatus_tags_put') //replace ehr_status tags (both platforms)
       {
         console.log('inside submit_ehrstatus_tags_put')
         this.resultsOK = false;
@@ -1114,7 +1119,7 @@ export default defineComponent({
           this.results = `Error: ${error.message}`;
         }
       }
-      else if (action == 'submit_ehrstatus_tag_delete') //delete one ehr_status tag (FerroEHR)
+      else if (action == 'submit_ehrstatus_tag_delete') //delete one ehr_status tag (both platforms)
       {
         console.log('inside submit_ehrstatus_tag_delete')
         this.resultsOK = false;

@@ -32,7 +32,29 @@ def setEHRbasepaths(input_url):
     url_base_admin = input_url + "rest/admin/"
     url_base_management = input_url + "management/"
     url_base_status = input_url + "rest/status"
-    return url_base, url_base_ecis, url_base_admin, url_base_management, url_base_status
+    # Item Tag experimental API, served when the server runs with
+    # ehrbase.rest.experimental.tags.enabled=true
+    url_base_tags = input_url + "rest/experimental/tags/"
+    return (
+        url_base,
+        url_base_ecis,
+        url_base_admin,
+        url_base_management,
+        url_base_status,
+        url_base_tags,
+    )
+
+
+def get_url_base_tags(session) -> str:
+    """Base of the EHRbase experimental Item Tag API for this session.
+
+    Sessions stored before the key existed derive it from the openEHR base,
+    so tag calls keep working without forcing a new login.
+    """
+    tags_base = session.get("url_base_tags")
+    if tags_base:
+        return tags_base
+    return session["url_base"].replace("rest/openehr/v1/", "rest/experimental/tags/")
 
 
 def setFerroEHRpaths(input_url):
