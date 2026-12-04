@@ -70,7 +70,7 @@ describe('ADMINPage admin extensions (integration)', () => {
     resetStorage();
     localStorage.setItem('authToken', 'tok-1');
     localStorage.setItem('username', 'tester');
-    axios.get = vi.fn(async (url, config = {}) => responseFor(url));
+    axios.get = vi.fn(async (url) => responseFor(url));
     axios.post = vi.fn(async () => ({ status: 200, data: { mark: { action: 'Restriction set' } } }));
     axios.put = vi.fn(async () => ({ status: 200, data: { mark: { action: 'Retention policy set' } } }));
     axios.delete = vi.fn(async () => ({ status: 200, data: { party: { party: 'ok' } } }));

@@ -56,7 +56,7 @@ describe('TerminologyPage (integrazione)', () => {
     localStorage.setItem('platform', 'ferroehr');
     localStorage.setItem('authToken', 'tok-1');
     localStorage.setItem('username', 'tester');
-    axios.get = vi.fn(async (url, config = {}) => responseFor(url));
+    axios.get = vi.fn(async (url) => responseFor(url));
   });
 
   it('mostra i metodi terminology solo con sessione ferroehr', async () => {

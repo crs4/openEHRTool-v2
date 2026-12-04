@@ -78,7 +78,7 @@ describe('HomePage (integration)', () => {
       if (url.endsWith('/dashboard')) throw httpError(401, { detail: 'Unauthorized' });
       return responseFor(url);
     });
-    const { wrapper, router } = makeWrapper();
+    const { router } = makeWrapper();
     await flush();
     await router.isReady();
 

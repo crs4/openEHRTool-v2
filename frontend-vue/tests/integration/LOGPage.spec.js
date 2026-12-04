@@ -125,7 +125,7 @@ describe('LOGPage (integration)', () => {
       if (url.endsWith('/log')) throw httpError(401, { detail: 'Unauthorized' });
       return sidebarResponse(url);
     });
-    const { wrapper, router } = makeWrapper();
+    const { router } = makeWrapper();
     await flush();
     await router.isReady();
 

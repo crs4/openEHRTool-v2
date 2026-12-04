@@ -113,7 +113,7 @@ function formDocument(values = { 'ctx/language': 'en' }) {
   };
 }
 
-function responseFor(url, config = {}) {
+function responseFor(url) {
   if (url.includes('/rsidebar/')) {
     return { status: 200, data: { ehrs: [], templates: [], compositions: [], queries: [] } };
   }
