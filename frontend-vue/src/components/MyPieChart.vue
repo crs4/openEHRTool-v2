@@ -1,5 +1,5 @@
 <template>
-  <div>
+  <div class="chart-wrap">
     <Pie :data="chartData" :options="chartOptions" />
   </div>
 </template>
@@ -19,6 +19,11 @@ export default defineComponent({
   },
   props: {
     data: Object, // Accept the data as a prop
+    // where the legend sits: the dashboard cards are wide, so bottom fits better
+    legendPosition: {
+      type: String,
+      default: 'bottom',
+    },
   },
   computed: {
     chartData() {
@@ -27,17 +32,25 @@ export default defineComponent({
     chartOptions() {
       return {
         responsive: true,
+        // the card gives the height: without this the canvas grows past it
         maintainAspectRatio: false,
+        layout: {
+          padding: 4,
+        },
         plugins: {
           legend: {
-            position: 'right',
+            position: this.legendPosition,
+            labels: {
+              boxWidth: 12,
+              font: { size: 11 },
+            },
           },
           tooltip: {
             enabled: true,
             mode: 'index',
             callbacks: {
               label: function (tooltipItem) {
-                return tooltipItem.label+ ': ' + tooltipItem.raw + '%'; // Customize the tooltip
+                return tooltipItem.label + ': ' + tooltipItem.formattedValue + '%';
               },
             },
           },
@@ -47,3 +60,12 @@ export default defineComponent({
   },
 });
 </script>
+
+<style scoped>
+.chart-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+</style>

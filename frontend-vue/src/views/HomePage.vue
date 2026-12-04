@@ -15,61 +15,101 @@
       <div v-if="isLoadingDashboard" class="flex justify-center items-center dashboard-spinner">
         <RotateSquare2 :size="'100px'" :background="'#ff5733'"></RotateSquare2>
       </div>
-      <div class='gridt grid-cols-6 gap-6 p-6'>
-        <!-- Info Panel -->
-        <MyCardComponent class='card3 col-span-6 bg-green-100 p-6'>
-          <!-- <h2 class='text-green-800 font-semibold'>Info</h2> -->
+      <!-- Server panel: the same labelled rows on EHRbase and on FerroEHR -->
+      <MyCardComponent class='server-card'>
+        <CardContent>
+          <div class="server-head">
+            <span class="status-pill" :class="statusClass">{{ serverStatus }}</span>
+            <span class="server-platform">{{ platformLabel }} server</span>
+            <button type="button" class="details-toggle" v-if="serverDetails.length"
+              @click="showServerDetails = !showServerDetails">
+              {{ showServerDetails ? 'Hide details' : detailsLabel }}
+            </button>
+          </div>
+          <dl class="server-facts">
+            <div class="fact" v-for="row in serverInfo" :key="row.label">
+              <dt>{{ row.label }}</dt>
+              <dd>{{ row.value }}</dd>
+            </div>
+          </dl>
+          <dl class="server-facts" v-if="showServerDetails">
+            <div class="fact" v-for="row in serverDetails" :key="row.label">
+              <dt>{{ row.label }}</dt>
+              <dd>{{ row.value }}</dd>
+            </div>
+          </dl>
+        </CardContent>
+      </MyCardComponent>
+      <!-- Metrics -->
+      <div class="kpi-grid">
+        <MyStatTile label="EHR" :value="metrics.ehrsCount" :sub="ehrSub" />
+        <MyStatTile label="Compositions" :value="metrics.compositionsCount" :sub="compositionSub" />
+        <MyStatTile label="Templates" :value="metrics.templatesCount" :sub="templateSub"
+          :ratio="templateRatio" />
+        <MyStatTile label="Archetypes" :value="metrics.archetypesCount" />
+        <MyStatTile label="AQL queries" :value="metrics.aqlsCount" />
+      </div>
+      <!-- Charts -->
+      <div class="chart-grid">
+        <MyCardComponent class='chart-card'>
           <CardContent>
-            <div class="grid-container">
-              <div v-for="(value, key) in info" :key="key" class="grid-item">
-                <div class="key">{{ key }}</div>
-                <div class="value">{{ value }}</div>
-              </div>
+            <h2 class='chart-title'>EHRs by number of compositions</h2>
+            <div class="chart-frame">
+              <MyBarChart v-if="hasData(barData)" :data="barChartData" :key="barChartKey" />
+              <p v-else class="chart-empty">{{ emptyChartMessage }}</p>
             </div>
           </CardContent>
         </MyCardComponent>
-      </div>
-      <div class='grid grid-cols-1 gap-4 p-4'>
-        <!-- Metrics Cards -->
-        <MyCardComponent class='p-2'>
+
+        <MyCardComponent class='chart-card'>
           <CardContent>
-            <h2 class='text-1-large'>EHRs in Use/EHRS</h2>
-            <p class='text-normal font-bold'>{{ metrics.ehrsInUse }}/{{ metrics.ehrsCount }}</p>
-          </CardContent>
-        </MyCardComponent>
-        <MyCardComponent class='p-2'>
-          <CardContent>
-            <h2 class='text-2-large'>Compositions</h2>
-            <p class='text-2xl font-bold'>{{ metrics.compositionsCount }}</p>
-          </CardContent>
-        </MyCardComponent>
-        <MyCardComponent class='p-2'>
-          <CardContent>
-            <h2 class='text-3-large'>Templates in Use/Templates</h2>
-            <p class='text-2xl font-bold'>{{ metrics.templatesInUse }}/{{ metrics.templatesCount }}</p>
-          </CardContent>
-        </MyCardComponent>
-        <MyCardComponent class='p-2'>
-          <CardContent>
-            <h2 class='text-4-large'>AQL Queries Stored</h2>
-            <p class='text-2xl font-bold'>{{ metrics.aqlsCount }}</p>
-          </CardContent>
-        </MyCardComponent>
-      </div>
-      <div class='grid2 grid-cols-4 gap-4 p-4'>
-        <!-- BarChart -->
-        <MyCardComponent class='col-span-2 p-2 card2'>
-          <CardContent>
-            <h2 class='text-bar font-semibold'>EHR frequency per #Compositions</h2>
-            <MyBarChart :data="barChartData" :key="barChartKey" />
+            <h2 class='chart-title'>Compositions over time</h2>
+            <div class="chart-frame">
+              <MyBarChart v-if="hasData(timeData)" :data="timeChartData" :key="timeChartKey" />
+              <p v-else class="chart-empty">{{ emptyChartMessage }}</p>
+            </div>
           </CardContent>
         </MyCardComponent>
 
-        <!-- PieChart -->
-        <MyCardComponent class='col-span-2 p-2 card2'>
+        <MyCardComponent class='chart-card'>
           <CardContent>
-            <h2 class='text-pie font-semibold'>Compositions per Template</h2>
-            <MyPieChart :data="pieChartData" :key="pieChartKey" />
+            <h2 class='chart-title'>Compositions per template</h2>
+            <div class="chart-frame">
+              <MyPieChart v-if="hasData(pieData)" :data="pieChartData" :key="pieChartKey" />
+              <p v-else class="chart-empty">{{ emptyChartMessage }}</p>
+            </div>
+          </CardContent>
+        </MyCardComponent>
+
+        <MyCardComponent class='chart-card'>
+          <CardContent>
+            <h2 class='chart-title'>Compositions per type</h2>
+            <div class="chart-frame">
+              <MyPieChart v-if="hasData(nameData)" :data="nameChartData" :key="nameChartKey" />
+              <p v-else class="chart-empty">{{ emptyChartMessage }}</p>
+            </div>
+          </CardContent>
+        </MyCardComponent>
+
+        <MyCardComponent class='chart-card'>
+          <CardContent>
+            <h2 class='chart-title'>Top EHR by compositions</h2>
+            <div class="chart-frame">
+              <MyBarChart v-if="hasData(topEhrs)" :data="topEhrChartData" horizontal
+                :key="topEhrChartKey" />
+              <p v-else class="chart-empty">{{ emptyChartMessage }}</p>
+            </div>
+          </CardContent>
+        </MyCardComponent>
+
+        <MyCardComponent class='chart-card'>
+          <CardContent>
+            <h2 class='chart-title'>EHR activity</h2>
+            <div class="chart-frame">
+              <MyDoughnutChart v-if="hasData(activityData)" :data="activityChartData"
+                :key="activityChartKey" />
+              <p v-else class="chart-empty">{{ emptyChartMessage }}</p>
+            </div>
           </CardContent>
         </MyCardComponent>
       </div>
@@ -103,11 +143,13 @@ import MyCardComponent from "@/components/ui/MyCardComponent.vue";
 import CardContent from "@/components/ui/CardContent.vue";
 import MyBarChart from '@/components/MyBarChart.vue'; // Import the chart compone
 import MyPieChart from '@/components/MyPieChart.vue'; // Import the PieChart component
+import MyDoughnutChart from '@/components/MyDoughnutChart.vue';
+import MyStatTile from '@/components/ui/MyStatTile.vue';
 import RotateSquare2 from '@/components/ui/RotateSquare2.vue'; // Import the RotateSquare2 
 import { BACKEND_HOST } from '@/config';
 import { clearAuth } from '@/auth';
+import { colorsFor } from '@/components/chartPalette';
 // component
-
 
 export default defineComponent({
   name: 'HomePage',
@@ -121,6 +163,8 @@ export default defineComponent({
     AQLInfoModal,
     MyBarChart,
     MyPieChart,
+    MyDoughnutChart,
+    MyStatTile,
     MyCardComponent,
     CardContent,
     RotateSquare2,
@@ -152,25 +196,60 @@ export default defineComponent({
       aqlData: [],
       metrics: {
         ehrsCount: "",
-        ehrInUse: "",
+        ehrsInUse: "",
+        emptyEhrs: "",
         compositionsCount: "",
         templatesCount: "",
         templatesInUse: "",
+        archetypesCount: "",
         aqlsCount: "",
       },
+      // the raw maps the backend sends, kept so a card can show an empty state
+      barData: {},
+      timeData: {},
+      pieData: {},
+      nameData: {},
+      topEhrs: {},
+      activityData: {},
       barChartData: {
         labels: [],
         datasets: [
           {
             type: 'bar',
-            label: "EHR frequency per #Compositions",
+            label: 'EHR',
             data: [],
-            backgroundColor: "rgba(54, 162, 235, 0.2)",
-            borderColor: "rgba(54, 162, 235, 1)",
+            backgroundColor: 'rgba(30, 86, 150, 0.75)',
+            borderColor: '#1e5696',
             borderWidth: 1,
-            hoverBackgroundColor: "rgba(54, 162, 235, 0.4)",
-            hoverBorderColor: "rgba(54, 162, 235, 1)",
-            hoverBorderWidth: 2,
+            borderRadius: 3,
+          },
+        ],
+      },
+      timeChartData: {
+        labels: [],
+        datasets: [
+          {
+            type: 'bar',
+            label: 'Compositions',
+            data: [],
+            backgroundColor: 'rgba(186, 212, 137, 0.9)',
+            borderColor: '#8fae5d',
+            borderWidth: 1,
+            borderRadius: 3,
+          },
+        ],
+      },
+      topEhrChartData: {
+        labels: [],
+        datasets: [
+          {
+            type: 'bar',
+            label: 'Compositions',
+            data: [],
+            backgroundColor: 'rgba(111, 168, 220, 0.8)',
+            borderColor: '#1e5696',
+            borderWidth: 1,
+            borderRadius: 3,
           },
         ],
       },
@@ -181,17 +260,48 @@ export default defineComponent({
             type: 'pie', // Add this line to specify the chart type
             data: [],
             label: "Compositions per Template",
-            backgroundColor: ["#FF6384", "#36A2EB", "#FFCE56"],
-            hoverBackgroundColor: ["#FF6384", "#36A2EB", "#FFCE56"],
-            hoverBorderColor: ["#FF6384", "#36A2EB", "#FFCE56"],
-            hoverBorderWidth: 0,
+            backgroundColor: [],
+            hoverBackgroundColor: [],
+            borderWidth: 1,
+          },
+        ],
+      },
+      nameChartData: {
+        labels: [],
+        datasets: [
+          {
+            type: 'pie',
+            data: [],
+            label: "Compositions per type",
+            backgroundColor: [],
+            hoverBackgroundColor: [],
+            borderWidth: 1,
+          },
+        ],
+      },
+      activityChartData: {
+        labels: [],
+        datasets: [
+          {
+            type: 'doughnut',
+            data: [],
+            label: "EHR",
+            backgroundColor: [],
+            hoverBackgroundColor: [],
             borderWidth: 1,
           },
         ],
       },
       info: {},
+      serverInfo: [],
+      serverDetails: [],
+      showServerDetails: false,
       barChartKey: 0,
       pieChartKey: 0,
+      timeChartKey: 0,
+      nameChartKey: 0,
+      topEhrChartKey: 0,
+      activityChartKey: 0,
     };
   },
   mounted() {
@@ -204,7 +314,97 @@ export default defineComponent({
   },
   watch: {
   },
+  computed: {
+    platformLabel() {
+      return this.user.platform === 'ferroehr' ? 'FerroEHR' : 'EHRbase';
+    },
+    serverStatus() {
+      const row = this.serverInfo.find((item) => item.label === 'Status');
+      return row ? row.value : 'Unknown';
+    },
+    statusClass() {
+      const status = String(this.serverStatus).toLowerCase();
+      if (status === 'up') {
+        return 'status-up';
+      }
+      if (status === 'unavailable' || status === 'down') {
+        return 'status-down';
+      }
+      return 'status-unknown';
+    },
+    emptyChartMessage() {
+      return 'Nothing stored on this server yet';
+    },
+    detailsLabel() {
+      const count = this.serverDetails.length;
+      return `${count} more ${count === 1 ? 'field' : 'fields'}`;
+    },
+    ehrSub() {
+      const inUse = this.numberOrNull(this.metrics.ehrsInUse);
+      const empty = this.numberOrNull(this.metrics.emptyEhrs);
+      if (inUse === null || empty === null) {
+        return '';
+      }
+      return `${inUse} in use · ${empty} without compositions`;
+    },
+    compositionSub() {
+      const total = this.numberOrNull(this.metrics.compositionsCount);
+      const ehrs = this.numberOrNull(this.metrics.ehrsCount);
+      if (total === null || !ehrs) {
+        return '';
+      }
+      return `${(total / ehrs).toFixed(1)} per EHR`;
+    },
+    templateSub() {
+      const inUse = this.numberOrNull(this.metrics.templatesInUse);
+      if (inUse === null) {
+        return '';
+      }
+      return `${inUse} in use`;
+    },
+    templateRatio() {
+      const inUse = this.numberOrNull(this.metrics.templatesInUse);
+      const total = this.numberOrNull(this.metrics.templatesCount);
+      if (inUse === null || !total) {
+        return null;
+      }
+      return inUse / total;
+    },
+  },
   methods: {
+    numberOrNull(value) {
+      return typeof value === 'number' ? value : null;
+    },
+    hasData(source) {
+      return !!source && Object.keys(source).length > 0;
+    },
+    // ehr ids and template ids are long: the chart labels stay readable
+    shortLabel(text, max) {
+      const label = String(text);
+      return label.length > max ? `${label.slice(0, max - 1)}…` : label;
+    },
+    // one {label: value} map into one chart.js dataset, then force a redraw
+    applySeries(chart, source, { key, maxLabel = 0, perSlice = false }) {
+      const entries = Object.entries(source || {});
+      chart.labels = entries.map(([label]) =>
+        maxLabel ? this.shortLabel(label, maxLabel) : label
+      );
+      chart.datasets[0].data = entries.map(([, value]) => value);
+      const colors = perSlice
+        ? colorsFor(entries.length)
+        : [chart.datasets[0].backgroundColor];
+      chart.datasets[0].backgroundColor = perSlice ? colors : chart.datasets[0].backgroundColor;
+      chart.datasets[0].hoverBackgroundColor = colors;
+      this[key] += 1;
+    },
+    activitySource() {
+      const inUse = this.numberOrNull(this.metrics.ehrsInUse);
+      const empty = this.numberOrNull(this.metrics.emptyEhrs);
+      if (inUse === null || empty === null) {
+        return {};
+      }
+      return { 'With compositions': inUse, 'Without compositions': empty };
+    },
     async fetchDashboardData() {
       try {
         this.isLoadingDashboard = true;
@@ -214,26 +414,23 @@ export default defineComponent({
         if (response.status != 200) {
           throw new Error(`Request failed with status ${response.status}`);
         }
-        // Assuming the backend returns data in this structure
-        console.log(response)
-        this.metrics = response.data.dashboard_data.metrics;
-        console.log('this.metrics', this.metrics);
-        const barData = response.data.dashboard_data.barData;
-        const pieData = response.data.dashboard_data.pieData;
-        if (Object.keys(barData).length > 0) {
-          this.barChartData.labels = Object.keys(barData);
-          this.barChartData.datasets[0].data = Object.values(barData);
-          this.barChartKey += 1;
-          console.log('this.barChartData', this.barChartData);
-        }
-        if (Object.keys(pieData).length > 0) {
-          this.pieChartData.labels = Object.keys(pieData);
-          this.pieChartData.datasets[0].data = Object.values(pieData);
-          this.pieChartKey += 1;
-          console.log('this.pieChartData', this.pieChartData);
-        }
-        this.info = Object(response.data.dashboard_data.info);
-        console.log('this.info', this.info);
+        const data = response.data.dashboard_data || {};
+        this.metrics = data.metrics || {};
+        this.info = Object(data.info);
+        this.serverInfo = data.serverInfo || [];
+        this.serverDetails = data.serverDetails || [];
+        this.barData = data.barData || {};
+        this.timeData = data.timeData || {};
+        this.pieData = data.pieData || {};
+        this.nameData = data.nameData || {};
+        this.topEhrs = data.topEhrs || {};
+        this.activityData = this.activitySource();
+        this.applySeries(this.barChartData, this.barData, { key: 'barChartKey', maxLabel: 10 });
+        this.applySeries(this.timeChartData, this.timeData, { key: 'timeChartKey' });
+        this.applySeries(this.pieChartData, this.pieData, { key: 'pieChartKey', maxLabel: 26, perSlice: true });
+        this.applySeries(this.nameChartData, this.nameData, { key: 'nameChartKey', maxLabel: 26, perSlice: true });
+        this.applySeries(this.topEhrChartData, this.topEhrs, { key: 'topEhrChartKey', maxLabel: 14 });
+        this.applySeries(this.activityChartData, this.activityData, { key: 'activityChartKey', perSlice: true });
         // keep the user modal in sync with the server the dashboard talks to
         this.user.version = this.info.ehrbase_version || this.info.server_version || "";
         this.user.platform = this.info.platform || this.user.platform;
@@ -493,55 +690,25 @@ export default defineComponent({
 });
 </script>
 
-
 <style scoped>
 #app {
   display: flex;
   margin-top: 0px;
 }
 
-/* .sidebar {
-  width: 250px;
-} */
-.grid-container {
-  display: grid;
-  /*grid-template-columns: repeat(6, 1fr);*/
-  /* Create 6 columns */
-  grid-template-columns: 1fr 1fr 2fr 1fr 2fr 4fr;
-  gap: 20px;
-  text-align: center;
-  overflow: visible
-}
-
-.key {
-  font-weight: bold;
-  margin-bottom: 8px;
-}
-
-.value {
-  margin-top: 8px;
-}
-
-.grid-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
-
 h1 {
-  margin-top: 0;
-  /* Ensure the title has no space from the top */
+  margin: 0 0 14px;
   color: #333;
-  font-size: 32px;
-  font-weight: bold;
-  text-align: center;
+  font-size: 26px;
+  font-weight: 700;
   padding-top: 0px;
-  /* Add some padding on top if needed */
 }
 
 .main-content {
-  /* flex-grow: 1; */
+  /* the sidebars are fixed: the page owns the rest of the width, and
+     min-width lets the grids below actually shrink instead of overflowing */
+  flex: 1;
+  min-width: 0;
   padding-top: 0px;
   padding-left: 60px;
   padding-right: 60px;
@@ -550,218 +717,143 @@ h1 {
   margin-right: 20px;
 }
 
-.card {
-  height: 100px;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-  align-items: top;
-  padding: 5px;
-  margin: 5px;
-  /* background-color: #f8f8f8;
-  padding: 1rem;
-  border: 1px solid #ddd;
+/* Every card sizes to its content: the fixed heights the old rules gave the
+   cards are what made the info panel spill over the tiles below it */
+.card.server-card {
+  padding: 14px 18px;
+  margin: 0 0 16px;
+  border: 1px solid #e3e3e3;
   border-radius: 10px;
-  margin: 1rem; */
+  background-color: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
 }
 
-.card2 {
-  height: 350px;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-  align-items: bottom;
-  padding: 5px;
-  margin: 5px;
-  /* background-color: #f8f8f8;
-  padding: 1rem;
-  border: 1px solid #ddd;
+.card.chart-card {
+  padding: 12px 14px;
+  margin: 0;
+  border: 1px solid #e3e3e3;
   border-radius: 10px;
-  margin: 1rem; */
+  background-color: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
 }
 
-.card3 {
-  height: 130px;
-  /* background-color: #b7ddd2; */
+.server-head {
   display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-  align-items: top;
-  padding: 5px;
-  margin: 5px;
-  /* background-color: #f8f8f8;
-  padding: 1rem;
-  border: 1px solid #ddd;
-  border-radius: 10px;
-  margin: 1rem; */
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
 }
-</style>
 
+.status-pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
 
-<style scoped>
-/* .dashboard-container {
-  display: flex;
-  height: 100vh;
-} */
-/* 
-.sidebar {
-  width: 250px;
+.status-up {
+  background-color: #bad489;
+  color: #2f4a12;
+}
+
+.status-down {
+  background-color: #f3c0bd;
+  color: #7d2a26;
+}
+
+.status-unknown {
+  background-color: #e8e8e8;
+  color: #5e5d5d;
+}
+
+.server-platform {
+  font-size: 15px;
+  font-weight: 600;
+  color: #1e5696;
+}
+
+.details-toggle {
+  margin-left: auto;
+  padding: 4px 10px;
+  border: 1px solid #d5d5d5;
+  border-radius: 6px;
   background-color: #f8f8f8;
-  padding: 1rem;
-  border-right: 1px solid #ddd;
-} */
-/* 
-.sidebar ul {
-  list-style: none;
-  padding: 0;
-}
-
-.sidebar li {
-  padding: 10px;
+  color: #5e5d5d;
+  font-size: 12px;
   cursor: pointer;
 }
 
-.sidebar li:hover {
-  background-color: #f0f0f0;
-} */
+.details-toggle:hover {
+  background-color: #eef2e4;
+}
 
-/* .content {
-  flex-grow: 1;
-  padding: 2rem;
-} */
+.server-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px 18px;
+  margin: 0;
+}
 
-/* .main-content {
+.fact {
   display: flex;
   flex-direction: column;
-  padding: 20px;
-} */
-.grid {
+  padding: 4px 0;
+  border-bottom: 1px dashed #eeeeee;
+}
+
+.fact dt {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #5e5d5d;
+}
+
+.fact dd {
+  margin: 2px 0 0;
+  font-size: 14px;
+  color: #333;
+  word-break: break-word;
+}
+
+.kpi-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  /* 2 equal-width columns */
-  gap: 10px;
-  /* Adjust the gap between cards */
-  overflow: visible
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
 }
 
-.grid>* {
-  background-color: #b4b3b3;
-  /* Add background to cards */
-  border-radius: 20px;
-  /* Rounded corners for the cards */
-  box-shadow: 0 20px 20px rgba(0, 0, 0, 0.1);
-  /* Optional shadow for better appearance */
-}
-
-
-.text-1-large {
-  font-size: 15px;
-  /* Adjust the font size */
-  color: aqua
-}
-
-.text-1-normal {
-  font-size: 10px;
-  /* Adjust the font size */
-  color: aqua
-}
-
-.text-2-large {
-  font-size: 15px;
-  /* Adjust the font size */
-  color: rgb(201, 126, 29)
-}
-
-.text-2-normal {
-  font-size: 10px;
-  /* Adjust the font size */
-  color: rgb(201, 126, 29)
-}
-
-.text-3-large {
-  font-size: 15px;
-  /* Adjust the font size */
-  color: rgb(89, 0, 255)
-}
-
-.text-3-normal {
-  font-size: 10px;
-  /* Adjust the font size */
-  color: rgb(89, 0, 255)
-}
-
-.text-4-large {
-  font-size: 15px;
-  /* Adjust the font size */
-  color: rgb(235, 27, 27)
-}
-
-.text-4-normal {
-  /* Dark grey text color */
-  font-size: 10px;
-  /* Adjust the font size */
-  color: rgb(235, 27, 27)
-}
-
-.text-bar {
-  /* Dark grey text color */
-  font-size: 25px;
-  /* Adjust the font size */
-  color: black;
-}
-
-.text-pie {
-  /* Dark grey text color */
-  font-size: 25px;
-  /* Adjust the font size */
-  color: black;
-}
-
-.grid2 {
+.chart-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  /* 2 equal-width columns */
-  gap: 10px;
-  /* Adjust the gap between cards */
-  overflow: visible
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 14px;
+  margin-bottom: 24px;
 }
 
-.grid2>* {
-  /* background-color: #b4b3b3; */
-  /* Add background to cards */
-  border-radius: 20px;
-  /* Rounded corners for the cards */
-  box-shadow: 0 20px 20px rgba(0, 0, 0, 0.1);
-  /* Optional shadow for better appearance */
+.chart-title {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #333;
 }
 
-gridt {
-  display: grid;
-  /* grid-template-columns: repeat(4, 1fr); */
-  /* grid-template-columns: 1fr 1fr 2fr 1fr 2fr 4fr; */
-  /* 2 equal-width columns */
-  /* gap: 10px; */
-  /* Adjust the gap between cards */
-  /* overflow: visible */
-}
-
-.gridt>* {
-  background-color: #b4b3b3;
-  /* Add background to cards */
-  border-radius: 20px;
-  /* Rounded corners for the cards */
-  box-shadow: 0 20px 20px rgba(0, 0, 0, 0.1);
-  /* Optional shadow for better appearance */
-}
-
-.MyBarChart {
-  height: 100%;
+/* the frame, not the canvas, owns the height: this is what keeps a chart
+   inside its card at every window size */
+.chart-frame {
+  position: relative;
   width: 100%;
+  height: 240px;
 }
 
-.MyPieChart {
-  height: 50%;
-  width: 100%;
+.chart-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 240px;
+  margin: 0;
+  color: #8a8a8a;
+  font-size: 13px;
 }
 
 .dashboard-spinner {

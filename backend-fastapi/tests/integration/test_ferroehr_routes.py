@@ -325,18 +325,27 @@ def test_dashboard_route_chiama_la_routine_ferroehr(client, ferroehr_auth_header
         monkeypatch,
         dashboard_route,
         "get_dashboard_data_ferroehr",
-        result=([], [], [], {"status": "UP", "server_version": "5.7.1-rc1"}),
+        result={
+            "metrics": {},
+            "barData": [],
+            "pieData": [],
+            "timeData": [],
+            "nameData": [],
+            "topEhrs": [],
+            "info": {"status": "UP", "server_version": "5.7.1-rc1"},
+        },
     )
 
     response = client.get("/dashboard", headers=ferroehr_auth_headers)
 
     assert response.status_code == 200
-    info = response.json()["dashboard_data"]["info"]
+    payload = response.json()["dashboard_data"]
     # la route arricchisce il pannello info con piattaforma e specifiche openEHR
-    assert info["status"] == "UP"
-    assert info["platform"] == "ferroehr"
-    assert info["restapi_specs_version"] == "1.1.0"
-    assert info["conformance_profile"] == "BASE+OPTIONS"
+    assert {"label": "Platform", "value": "FerroEHR"} in payload["serverInfo"]
+    assert {"label": "Status", "value": "UP"} in payload["serverInfo"]
+    assert {"label": "Server version", "value": "5.7.1-rc1"} in payload["serverInfo"]
+    assert {"label": "REST API spec", "value": "1.1.0"} in payload["serverInfo"]
+    assert {"label": "Conformance", "value": "BASE+OPTIONS"} in payload["serverInfo"]
 
 
 def test_admin_status_ferroehr_usa_la_routine_ferroehr(client, ferroehr_auth_headers, monkeypatch):
