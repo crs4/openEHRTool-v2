@@ -256,4 +256,24 @@ describe('EHRPage: tag EHR ed ehr_status (integrazione)', () => {
     expect(url).toContain(`/ehr/${EHR_ID}/directory`);
     expect(config.params).toEqual({ directoryversionedId: DIRECTORY_VID });
   });
+
+  it("l'icona del popup degli EHR resta verde finché il popup è aperto", async () => {
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    const icon = () => wrapper.findAll('.rsidebar li')[0];
+    expect(icon().classes()).not.toContain('active');
+
+    await icon().trigger('click');
+    await flush();
+
+    expect(icon().classes()).toContain('active');
+    expect(wrapper.find('.modal h2').text()).toBe('Stored EHRs:');
+
+    // il popup non ha pulsante: lo richiude lo stesso click che lo apre
+    await icon().trigger('click');
+    await flush();
+
+    expect(icon().classes()).not.toContain('active');
+  });
 });

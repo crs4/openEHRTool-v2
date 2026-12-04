@@ -4,7 +4,8 @@
     <div class="rsidebar">
       <ul>
         <div class="ricons">
-          <li v-for="(item, index) in menuItems" :key="index" @click="selectIcon(index)">
+          <li v-for="(item, index) in menuItems" :key="index" :class="{ active: openPopups[item.name] }"
+            @click="selectIcon(index)">
             <i :class="item.icon"></i>
             <img v-if="item.iconType === 'svg'" :src="item.icon" alt="icon" width="25" height="25" />
           </li>
@@ -102,9 +103,36 @@ export default {
       },
     };
   },
+  props: {
+    // The four upper popups are opened from here but belong to the page: the
+    // page reads their data and closes them, so it hands their state back and
+    // the icon can show which popup is on screen.
+    ehrOpen: { type: Boolean, default: false },
+    templateOpen: { type: Boolean, default: false },
+    compositionOpen: { type: Boolean, default: false },
+    aqlOpen: { type: Boolean, default: false },
+  },
   components: {
     PartyInfoModal,
     DefinitionListModal,
+  },
+  computed: {
+    // The icon of an open popup carries the green background: the four upper
+    // popups report their state through the props above, the four FerroEHR
+    // ones are opened and closed here. A name that is not open maps to false,
+    // and its icon keeps no class.
+    openPopups() {
+      return {
+        ehr: this.ehrOpen,
+        template: this.templateOpen,
+        composition: this.compositionOpen,
+        aql: this.aqlOpen,
+        party: this.isPartyInfoVisible,
+        templatesAdl2: this.definitionLists.templatesAdl2.visible,
+        archetypesAdl14: this.definitionLists.archetypesAdl14.visible,
+        archetypesAdl2: this.definitionLists.archetypesAdl2.visible,
+      };
+    },
   },
   created() {
     // EHRbase exposes no demographic domain, so there is no party list to ask
@@ -340,13 +368,11 @@ export default {
   margin-left: 3px;
 }
 
-li.active {
-  background-color: #dd1bad;
-  color: white;
-}
-
-li.active i {
-  font-weight: bold;
+/* The same green the left sidebar puts behind the icon of the page you are
+   on: here it goes behind the icon whose popup is open, so the popup on
+   screen and the icon that opened it read as one thing. */
+.rsidebar li.active {
+  background-color: #bad489;
 }
 
 li a:hover {

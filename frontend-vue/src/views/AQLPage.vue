@@ -3,7 +3,9 @@
     <!-- You can have a global navbar, footer, or other common layout elements here -->
     <Sidebar @open-user-info="openUserInfo" />
     <rsidebar @open-ehr-info="openEHRInfo" @open-template-info="openTemplateInfo"
-      @open-composition-info="openCompositionInfo" @open-aql-info="openAQLInfo" />
+      @open-composition-info="openCompositionInfo" @open-aql-info="openAQLInfo"
+      :ehr-open="isEHRInfoVisible" :template-open="isTemplateInfoVisible"
+      :composition-open="isCompositionInfoVisible" :aql-open="isAQLInfoVisible" />
     <UserInfoModal v-if="isUserInfoVisible" :isVisible="isUserInfoVisible" :user="user" @close-modal="closeModal"
       @logout="logout" />
 

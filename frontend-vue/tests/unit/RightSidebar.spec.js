@@ -286,3 +286,68 @@ describe('RightSidebar (le due icone dei template)', () => {
     }
   });
 });
+
+describe("RightSidebar (lo sfondo verde sull'icona del popup aperto)", () => {
+  beforeEach(() => {
+    resetStorage();
+    localStorage.setItem('authToken', 'tok-1');
+    localStorage.setItem('platform', 'ferroehr');
+    axios.get = vi.fn(async () => ({
+      status: 200,
+      data: { parties: [], templates: [], archetypes: [] },
+    }));
+  });
+
+  function makeSidebar(props = {}) {
+    const router = makeRouter(blankRoutes(SIDEBAR_PATHS));
+    return mount(RightSidebar, { global: { plugins: [router] }, props });
+  }
+
+  it("il click che apre il popup accende l'icona, il click che lo richiude la spegne", async () => {
+    const wrapper = makeSidebar();
+    const icons = () => wrapper.findAll('.rsidebar li');
+
+    expect(icons()[5].classes()).not.toContain('active');
+
+    await icons()[5].trigger('click');
+    await flush();
+
+    expect(icons()[5].classes()).toContain('active');
+    expect(wrapper.find('.modal h2').text()).toBe('Stored ADL2.0 templates:');
+
+    await icons()[5].trigger('click');
+    await flush();
+
+    expect(icons()[5].classes()).not.toContain('active');
+    expect(wrapper.find('.modal').exists()).toBe(false);
+  });
+
+  it("l'icona dei party si accende insieme al suo popup", async () => {
+    const wrapper = makeSidebar();
+
+    await wrapper.findAll('.rsidebar li')[4].trigger('click');
+    await flush();
+
+    expect(wrapper.findAll('.rsidebar li')[4].classes()).toContain('active');
+  });
+
+  it("solo l'icona del popup aperto porta lo sfondo", async () => {
+    const wrapper = makeSidebar();
+
+    await wrapper.findAll('.rsidebar li')[7].trigger('click');
+    await flush();
+
+    const lit = wrapper.findAll('.rsidebar li').filter((li) => li.classes().includes('active'));
+    expect(lit).toHaveLength(1);
+  });
+
+  it('le quattro icone alte seguono lo stato che arriva dalla pagina', () => {
+    const wrapper = makeSidebar({ ehrOpen: true, compositionOpen: true });
+    const icons = wrapper.findAll('.rsidebar li');
+
+    expect(icons[0].classes()).toContain('active');
+    expect(icons[2].classes()).toContain('active');
+    expect(icons[1].classes()).not.toContain('active');
+    expect(icons[3].classes()).not.toContain('active');
+  });
+});
