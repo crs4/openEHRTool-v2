@@ -1,6 +1,6 @@
 # openEHRTool
 
-A tool meant to make it easier to interact with an **openEHR** server. This is the version 2 of openEHRTool. The old one can be found at https://github.com/crs4/openEHR-tool
+A tool meant to make it easier to interact with an **openEHR** server API. This is the version 2 of openEHRTool. The old one can be found at https://github.com/crs4/openEHR-tool
 
 | Version | Sync/Async | Frontend | Backend | Redis use | Authorization |
 | ------  | ---- | -------- | ------- | ----- | --------- |
