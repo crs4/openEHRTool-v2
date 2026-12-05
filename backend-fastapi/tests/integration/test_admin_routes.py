@@ -136,5 +136,40 @@ def test_delete_admin_ehr_id_non_valido_restituisce_422(client, auth_headers):
     assert response.status_code == 422
 
 
+def test_put_admin_ehr_success(client, auth_headers, fake_redis, monkeypatch):
+    install(
+        monkeypatch,
+        admin_route,
+        "update_ehr_admin_ehrbase",
+        result={"ehr": {"updated": 0}},
+    )
+
+    response = client.put(f"/admin/ehr/{EHR_ID}", headers=auth_headers)
+
+    assert response.status_code == 200
+    assert response.json() == {"ehr": {"updated": 0}}
+    assert any("updated successfully" in line for line in log_lines(fake_redis))
+
+
+def test_put_admin_ehr_4xx_restituisce_lo_status(client, auth_headers, monkeypatch):
+    install(
+        monkeypatch,
+        admin_route,
+        "update_ehr_admin_ehrbase",
+        error=HTTPException(status_code=404, detail="EHR does not exist"),
+    )
+
+    response = client.put(f"/admin/ehr/{EHR_ID}", headers=auth_headers)
+
+    assert response.status_code == 404
+    assert response.json()["ehr"]["detail"] == "EHR does not exist"
+
+
+def test_put_admin_ehr_id_non_valido_restituisce_422(client, auth_headers):
+    response = client.put("/admin/ehr/non-un-uuid", headers=auth_headers)
+
+    assert response.status_code == 422
+
+
 def test_admin_senza_token_restituisce_401(client):
     assert client.get("/admin/status").status_code == 401

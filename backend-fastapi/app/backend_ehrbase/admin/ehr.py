@@ -13,8 +13,38 @@ from app.backend_ehrbase import (
     fetch_post_data,
     fetch_put_data,
     fetch_delete_data,
+    parse_json_response,
 )
 from lxml import etree
+
+
+async def update_ehr_admin_ehrbase(
+    request: Request,
+    auth: str,
+    url_base_admin: str,
+    ehrid: str,
+):
+    logger = get_logger(request)
+    logger.debug("inside update_ehr_admin_ehrbase")
+    async with shared_http_client(request) as client:
+        myurl = url_normalize(url_base_admin + "ehr/" + ehrid)
+        myresp = {}
+        # EHRbase requires a JSON or XML content type but ignores the body:
+        # the endpoint checks the EHR exists and answers {"updated": n}
+        headers = {
+            "Authorization": auth,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        }
+        response = await fetch_put_data(
+            client=client, url=myurl, headers=headers, timeout=get_http_timeout(request)
+        )
+        response.raise_for_status()
+        myresp["status_code"] = response.status_code
+        if 200 <= response.status_code < 210:
+            myresp["status"] = "success"
+            myresp["ehr"] = parse_json_response(response)
+        return myresp
 
 
 async def delete_ehr_admin_ehrbase(

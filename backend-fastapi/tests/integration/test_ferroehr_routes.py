@@ -396,6 +396,23 @@ def test_admin_status_ferroehr_usa_la_routine_ferroehr(client, ferroehr_auth_hea
     assert response.json() == {"status": "OK"}
 
 
+def test_admin_put_ehr_ferroehr_usa_la_routine_ferroehr(
+    client, ferroehr_auth_headers, monkeypatch
+):
+    assert_ehrbase_never_called(monkeypatch, admin_route, ["update_ehr_admin_ehrbase"])
+    install(
+        monkeypatch,
+        admin_route,
+        "update_ehr_admin_ferroehr",
+        result={"ehr": {"updated": 2}},
+    )
+
+    response = client.put(f"/admin/ehr/{EHR_ID}", headers=ferroehr_auth_headers)
+
+    assert response.status_code == 200
+    assert response.json() == {"ehr": {"updated": 2}}
+
+
 def test_admin_put_contribution_ferroehr_restituisce_400(
     client, ferroehr_auth_headers, monkeypatch
 ):

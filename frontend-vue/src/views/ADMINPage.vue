@@ -453,7 +453,7 @@ export default defineComponent({
         { file: true, label: 'Choose Template File' },//1
         { file: false, label: '' },//2
         { file: false, label: '' },//3
-        { file: true, label: 'Choose EHR File' },//4
+        { file: false, label: '' },//4
         { file: false, label: '' },//5
         { file: false, label: '' },//6
         { file: false, label: '' },//7
@@ -481,10 +481,6 @@ export default defineComponent({
         { file: false, label: '' },//29
         { file: false, label: '' },//30
         { file: false, label: '' },//31
-        { file: false, label: '' },//32
-        { file: false, label: '' },//33
-        { file: false, label: '' },//34
-        { file: false, label: '' },//35
       ];
       return needFile[index] || { file: false, label: '' };
     },
@@ -529,10 +525,7 @@ export default defineComponent({
           { label: 'Delete Composition', type: ['Del'], what: ['composition'] },//9
           { label: 'Update Contribution', type: ['Put'], what: ['contribution'] },//9
           // { label: 'Delete Contribution', type: ['Del'], what: ['contribution'] },//10 not supported since 2.0.0
-          { label: 'Merge source EHR into target EHR', type: ['Post'], what: ['ehr'] },//11
-          { label: 'Retrieve target EHR', type: ['Get'], what: ['ehr'] },//12
-          { label: 'Retrieve merging status of source EHR/target EHR', type: ['Get'], what: ['ehr'] },//13
-          { label: 'Retrieve merging details', type: ['Get'], what: ['ehr'] },//14
+          // merge methods removed: EHRbase merge endpoints are Enterprise-only
         ]
       };
       if (getPlatform() === 'ferroehr') {
@@ -577,31 +570,27 @@ export default defineComponent({
         [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_delete_composition' }],//8
         [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_update_contribution' }],//9
         // [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_delete_contribution' }],//10 not supported since 2.0.0
-        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_merge' }],//11
-        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_get_target_ehr' }],//12
-        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_folder_get_merging_status' }],//13
-        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_get_merging_details' }],//14
-        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_delete_party' }],//15
-        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_report_composition_version_count' }],//16
-        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_report_contribution' }],//17
-        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_report_contribution_count' }],//18
-        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_report_versioned_composition_count' }],//19
-        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_get_access_delay' }],//20
-        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_post_access_delay' }],//21
-        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_post_access_delay_release' }],//22
-        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_get_access_opt_out' }],//23
-        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_post_access_opt_out' }],//24
-        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_post_access_opt_out_reverse' }],//25
-        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_get_access_restriction' }],//26
-        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_post_access_restriction' }],//27
-        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_post_access_restriction_lift' }],//28
-        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_get_restriction' }],//29
-        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_post_restriction' }],//30
-        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_post_restriction_lift' }],//31
-        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_get_retention_policy' }],//32
-        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_put_retention_policy' }],//33
-        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_dump' }],//34
-        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_load' }],//35
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_delete_party' }],//11
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_report_composition_version_count' }],//12
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_report_contribution' }],//13
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_report_contribution_count' }],//14
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_report_versioned_composition_count' }],//15
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_get_access_delay' }],//16
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_post_access_delay' }],//17
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_post_access_delay_release' }],//18
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_get_access_opt_out' }],//19
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_post_access_opt_out' }],//20
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_post_access_opt_out_reverse' }],//21
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_get_access_restriction' }],//22
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_post_access_restriction' }],//23
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_post_access_restriction_lift' }],//24
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_get_restriction' }],//25
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_post_restriction' }],//26
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_post_restriction_lift' }],//27
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_get_retention_policy' }],//28
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_put_retention_policy' }],//29
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_dump' }],//30
+        [{ label: 'Clear Input', action: 'clear_all' }, { label: 'Submit', action: 'submit_load' }],//31
 
 
       ];
@@ -640,10 +629,6 @@ export default defineComponent({
         [],//29
         [],//30
         [],//31
-        [],//32
-        [],//33
-        [],//34
-        [],//35
       ];
       return radioParams[index] || [];
     },
@@ -652,17 +637,17 @@ export default defineComponent({
         false,//1
         false,//2
         false,//3
-        true,//4
+        false,//4
         false,//5  
         false,//6
         false,//7
         false,//8
         false,//9
         // false,//10
-        true,//11
-        true,//12
-        true,//13
-        true,//14
+        false,//11
+        false,//12
+        false,//13
+        false,//14
         false,//15
         false,//16
         false,//17
@@ -680,10 +665,6 @@ export default defineComponent({
         false,//29
         false,//30
         false,//31
-        false,//32
-        false,//33
-        false,//34
-        false,//35
       ];
       return working[index] || false;
     },
@@ -725,56 +706,46 @@ export default defineComponent({
         // [//10
         //   { label: 'EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" }, { label: 'Contribution id', value: '', type: 'text', placeholder: "afe46cce-88c1-1bf5-9993-ee11b170a710" }],
         [//11
-          { label: 'source EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" }, { label: 'target EHRid', value: '', type: 'text', placeholder: "a8e46cce-d8c9-4db8-940b-ee3db170a646" }, { label: 'Detail Level (optional)', value: '', type: 'text', placeholder: "BASIC" }, { label: 'Reversible', value: '', type: 'Boolean', placeholder: "true" }, { label: 'Dry Run (optional)', value: '', type: 'Boolean', placeholder: "true" }, { label: 'Folder Merge (optional)', value: '', type: 'text', placeholder: "BASIC" }, { label: 'Composition Merge (optional)', value: '', type: 'text', placeholder: "BASIC" }],
-        [//12
-          { label: 'Source EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" }],
-        [//13
-          { label: 'Source EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" }, { label: 'target EHRid', value: '', type: 'text', placeholder: "a8e46cce-d8c9-4db8-940b-ee3db170a646" },
-          { label: 'Cascaded (optional)', value: '', type: 'Boolean', placeholder: "true" }],
-        [//14
-          { label: 'Source EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" }, { label: 'target EHRid', value: '', type: 'text', placeholder: "a8e46cce-d8c9-4db8-940b-ee3db170a646" }, { label: 'Unmerge data (optional)', value: '', type: 'Boolean', placeholder: "true" },
-        ],
-        [//15
           { label: 'Party id', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" }],
+        [//12
+          { label: 'Service (optional)', value: '', type: 'text', placeholder: "openEHR Tool" }, { label: 'Time interval (optional)', value: '', type: 'text', placeholder: "2024-01-01T00:00:00Z/2024-02-01T00:00:00Z" }],
+        [//13
+          { label: 'Service (optional)', value: '', type: 'text', placeholder: "openEHR Tool" }, { label: 'Time interval (optional)', value: '', type: 'text', placeholder: "2024-01-01T00:00:00Z/2024-02-01T00:00:00Z" }],
+        [//14
+          { label: 'Service (optional)', value: '', type: 'text', placeholder: "openEHR Tool" }, { label: 'Time interval (optional)', value: '', type: 'text', placeholder: "2024-01-01T00:00:00Z/2024-02-01T00:00:00Z" }],
+        [//15
+          { label: 'Service (optional)', value: '', type: 'text', placeholder: "openEHR Tool" }, { label: 'Time interval (optional)', value: '', type: 'text', placeholder: "2024-01-01T00:00:00Z/2024-02-01T00:00:00Z" }],
         [//16
-          { label: 'Service (optional)', value: '', type: 'text', placeholder: "openEHR Tool" }, { label: 'Time interval (optional)', value: '', type: 'text', placeholder: "2024-01-01T00:00:00Z/2024-02-01T00:00:00Z" }],
-        [//17
-          { label: 'Service (optional)', value: '', type: 'text', placeholder: "openEHR Tool" }, { label: 'Time interval (optional)', value: '', type: 'text', placeholder: "2024-01-01T00:00:00Z/2024-02-01T00:00:00Z" }],
-        [//18
-          { label: 'Service (optional)', value: '', type: 'text', placeholder: "openEHR Tool" }, { label: 'Time interval (optional)', value: '', type: 'text', placeholder: "2024-01-01T00:00:00Z/2024-02-01T00:00:00Z" }],
-        [//19
-          { label: 'Service (optional)', value: '', type: 'text', placeholder: "openEHR Tool" }, { label: 'Time interval (optional)', value: '', type: 'text', placeholder: "2024-01-01T00:00:00Z/2024-02-01T00:00:00Z" }],
-        [//20
           { label: 'EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" }],
+        [//17
+        ],
+        [//18
+        ],
+        [//19
+          { label: 'EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" }],
+        [//20
+        ],
         [//21
         ],
         [//22
-        ],
-        [//23
           { label: 'EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" }],
+        [//23
+        ],
         [//24
         ],
         [//25
-        ],
-        [//26
           { label: 'EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" }],
+        [//26
+        ],
         [//27
         ],
         [//28
         ],
         [//29
-          { label: 'EHRid', value: '', type: 'text', placeholder: "56e46cce-d8c9-4db8-940b-ee3db170a646" }],
+        ],
         [//30
         ],
         [//31
-        ],
-        [//32
-        ],
-        [//33
-        ],
-        [//34
-        ],
-        [//35
         ],
       ];
       return params[index] || [];
@@ -797,25 +768,21 @@ export default defineComponent({
         { body: false, label: '' },//14
         { body: false, label: '' },//15
         { body: false, label: '' },//16
-        { body: false, label: '' },//17
-        { body: false, label: '' },//18
+        { body: true, label: 'Access Delay JSON' },//17
+        { body: true, label: 'Access Delay Release JSON' },//18
         { body: false, label: '' },//19
-        { body: false, label: '' },//20
-        { body: true, label: 'Access Delay JSON' },//21
-        { body: true, label: 'Access Delay Release JSON' },//22
-        { body: false, label: '' },//23
-        { body: true, label: 'Access Opt-Out JSON' },//24
-        { body: true, label: 'Access Opt-Out Reverse JSON' },//25
-        { body: false, label: '' },//26
-        { body: true, label: 'Access Restriction JSON' },//27
-        { body: true, label: 'Access Restriction Lift JSON' },//28
-        { body: false, label: '' },//29
-        { body: true, label: 'Restriction JSON' },//30
-        { body: true, label: 'Restriction Lift JSON' },//31
-        { body: false, label: '' },//32
-        { body: true, label: 'Retention Policy JSON' },//33
-        { body: true, label: 'Dump Selection JSON' },//34
-        { body: true, label: 'Load Document JSON' },//35
+        { body: true, label: 'Access Opt-Out JSON' },//20
+        { body: true, label: 'Access Opt-Out Reverse JSON' },//21
+        { body: false, label: '' },//22
+        { body: true, label: 'Access Restriction JSON' },//23
+        { body: true, label: 'Access Restriction Lift JSON' },//24
+        { body: false, label: '' },//25
+        { body: true, label: 'Restriction JSON' },//26
+        { body: true, label: 'Restriction Lift JSON' },//27
+        { body: false, label: '' },//28
+        { body: true, label: 'Retention Policy JSON' },//29
+        { body: true, label: 'Dump Selection JSON' },//30
+        { body: true, label: 'Load Document JSON' },//31
       ];
       return needBody[index] || { body: false, label: '' };
     },
@@ -896,34 +863,14 @@ export default defineComponent({
           this.results = 'EHRid is required';
           return;
         }
-        if (!this.selectedFile) {
-          this.results = 'Please select a EHR file'
-          return;
-        }
         try {
-          const reader = new FileReader();
-          reader.onload = async () => {
-            try {
-              const parser = new DOMParser();
-              const ehrData = parser.parseFromString(reader.result, "application/xml");
-              console.log('ehrData is', ehrData);
-              const ehrResults = await this.updateehr(ehrid.value, ehrData);
-              console.log('results', ehrResults);
-              this.results = JSON.stringify(ehrResults, null, 2);
-            }
-            catch (error) {
-              console.error("Error uploading EHR file:", error);
-              this.results = `Error: ${error.message}`;
-            }
-          };
-          reader.onerror = () => {
-            console.error("Error reading file:", reader.error);
-            this.results = "Error: could not read the selected file";
-          };
-          reader.readAsText(this.selectedFile);
+          const ehrResults = await this.updateehr(ehrid.value);
+          console.log('results', ehrResults);
+          this.results = JSON.stringify(ehrResults, null, 2);
         }
-        catch (error2) {
-          console.error("Error in updateehr:", error2);
+        catch (error) {
+          console.error("Error in updateehr:", error);
+          this.results = `Error: ${error.message}`;
         }
       }
       else if (action == 'submit_delete_ehr') {
@@ -1707,6 +1654,39 @@ export default defineComponent({
       }
       catch (error) {
         console.error("Error in deleteehr:", error);
+        if (error?.response?.status) {
+          if (error.response.status === 401) {
+            console.error("Unauthorized access. Please login again.");
+            this.logout();
+            return
+          }
+          if (error.response.status >= 400 && error.response.status <= 500) {
+            return error.response.data;
+          }
+
+          throw { status: 500, message: `An unexpected error occurred ${error.response.status}` };
+        }
+      } finally {
+        this.isLoading = false;
+      }
+    }, async updateehr(ehrid) {
+      console.log('inside updateehr')
+      console.log('ehrid=', ehrid)
+      this.isLoading = true;
+      this.resultsOK = false;
+      try {
+        const response = await axios.put(`http://${BACKEND_HOST}/admin/ehr/${ehrid}`, null,
+          {
+            headers: {
+              'Authorization': `Bearer ${localStorage.getItem("authToken")}`
+            },
+            timeout: 2000000,
+          });
+        this.resultsOK = true;
+        return response.data.ehr;
+      }
+      catch (error) {
+        console.error("Error in updateehr:", error);
         if (error?.response?.status) {
           if (error.response.status === 401) {
             console.error("Unauthorized access. Please login again.");

@@ -12,6 +12,7 @@ import httpx
 import pytest
 from fastapi import HTTPException
 
+from app.backend_ehrbase.admin import ehr as admin_ehr_mod
 from app.backend_ehrbase.composition import composition as comp
 from app.backend_ehrbase.ehr import ehr as ehr_mod
 from app.backend_ehrbase.query import query as query_mod
@@ -562,3 +563,42 @@ async def test_post_template_adl2_ehrbase_501_diventa_leggibile(monkeypatch, fak
 
     assert excinfo.value.status_code == 400
     assert "501 Not Implemented" in excinfo.value.detail
+
+
+# ---------------------------------------------------------------------------
+# ADMIN EHR
+# ---------------------------------------------------------------------------
+async def test_update_ehr_admin_ehrbase_put_sulla_base_admin(monkeypatch, fake_request):
+    http = install(monkeypatch, admin_ehr_mod)
+    http.add("put", json_response(200, {"updated": 0}))
+
+    result = await admin_ehr_mod.update_ehr_admin_ehrbase(
+        fake_request,
+        "Basic x",
+        "http://ehrbase.test/rest/admin/",
+        "123e4567-e89b-12d3-a456-426614174000",
+    )
+
+    assert result["status"] == "success"
+    assert result["ehr"] == {"updated": 0}
+    call = http.calls[0]
+    assert call["url"] == "http://ehrbase.test/rest/admin/ehr/123e4567-e89b-12d3-a456-426614174000"
+    # EHRbase risponde 415 senza Content-Type: va sempre inviato
+    assert call["headers"]["Content-Type"] == "application/json"
+
+
+async def test_update_ehr_admin_ehrbase_404_del_server_propaga(monkeypatch, fake_request):
+    # la conversione in HTTPException leggibile è dei fetch helper (test_fetch_helpers)
+    http = install(monkeypatch, admin_ehr_mod)
+    http.add(
+        "put",
+        json_response(404, {"error": "Not Found", "message": "EHR does not exist"}),
+    )
+
+    with pytest.raises(httpx.HTTPStatusError):
+        await admin_ehr_mod.update_ehr_admin_ehrbase(
+            fake_request,
+            "Basic x",
+            "http://ehrbase.test/rest/admin/",
+            "123e4567-e89b-12d3-a456-426614174000",
+        )

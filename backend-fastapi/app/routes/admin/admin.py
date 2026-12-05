@@ -13,6 +13,7 @@ from app.backend_ehrbase.admin.template import (
 from app.backend_ehrbase.admin.ehr import (
     delete_ehr_admin_ehrbase,
     delete_directory_admin_ehrbase,
+    update_ehr_admin_ehrbase,
 )
 from app.backend_ehrbase.admin.status import (
     get_status_admin_ehrbase,
@@ -34,6 +35,7 @@ from app.backend_ferroehr.admin.template import (
 from app.backend_ferroehr.admin.ehr import (
     delete_ehr_admin_ferroehr,
     delete_directory_admin_ferroehr,
+    update_ehr_admin_ferroehr,
 )
 from app.backend_ferroehr.admin.status import (
     get_status_admin_ferroehr,
@@ -261,6 +263,44 @@ async def delete_admin_templates(
             print(f"An exception occurred during delete_admin_templates: {e}")
             raise HTTPException(
                 status_code=500, detail="Server error during delete_admin_templates"
+            )
+
+
+@router.put("/ehr/{ehrid}")
+async def put_admin_ehr(
+    request: Request,
+    ehrid: UUID,
+    redis_client: redis.StrictRedis = Depends(get_redis_client),
+    session: dict = Depends(get_session_dep),
+):
+    auth = session["auth"]
+    logger = get_logger(request)
+    logger.debug("inside put_admin_ehr")
+
+    try:
+        ehrid = str(ehrid)
+        url_base_admin = session["url_base_admin"]
+        if is_ferroehr(session):
+            response = await update_ehr_admin_ferroehr(request, auth, url_base_admin, ehrid)
+        else:
+            response = await update_ehr_admin_ehrbase(request, auth, url_base_admin, ehrid)
+        insertlogline(
+            redis_client,
+            f"Update admin ehr: ehr with {ehrid} updated successfully",
+        )
+        return JSONResponse(content={"ehr": response["ehr"]}, status_code=200)
+    except Exception as e:
+        logger.error(f"An exception occurred during put_admin_ehr: {e}")
+        if 400 <= get_exception_status_code(e) < 500:
+            insertlogline(
+                redis_client,
+                f"Update admin ehr: ehr with {ehrid} could not be updated",
+            )
+            return JSONResponse(content={"ehr": e.__dict__}, status_code=get_exception_status_code(e))
+        else:
+            print(f"An exception occurred during put_admin_ehr: {e}")
+            raise HTTPException(
+                status_code=500, detail="Server error during put_admin_ehr"
             )
 
 

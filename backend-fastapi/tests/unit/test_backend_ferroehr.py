@@ -657,6 +657,19 @@ async def test_delete_ehr_admin_usa_admin_sotto_openehr(fake_request, monkeypatc
     assert http.calls[0]["url"] == f"{URL_BASE}admin/ehr/{EHR_ID}"
 
 
+async def test_update_ehr_admin_usa_admin_sotto_openehr(fake_request, monkeypatch):
+    http = install_http(monkeypatch, admin_ehr)
+    http.add("put", json_response(200, {"updated": 0}))
+
+    result = await admin_ehr.update_ehr_admin_ferroehr(
+        fake_request, AUTH, URL_BASE + "admin/", EHR_ID
+    )
+
+    assert result["status"] == "success"
+    assert result["ehr"] == {"updated": 0}
+    assert http.calls[0]["url"] == f"{URL_BASE}admin/ehr/{EHR_ID}"
+
+
 # ---------------------------------------------------------------------------
 # demographic: dominio FerroEHR-only, update con If-Match, id uid-based
 # ---------------------------------------------------------------------------

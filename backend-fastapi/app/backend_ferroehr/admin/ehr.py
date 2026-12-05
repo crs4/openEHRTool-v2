@@ -5,7 +5,38 @@ from app.backend_ferroehr import (
     get_http_timeout,
     shared_http_client,
     fetch_delete_data,
+    fetch_put_data,
+    parse_json_response,
 )
+
+
+async def update_ehr_admin_ferroehr(
+    request: Request,
+    auth: str,
+    url_base_admin: str,
+    ehrid: str,
+):
+    logger = get_logger(request)
+    logger.debug("inside update_ehr_admin_ferroehr")
+    async with shared_http_client(request) as client:
+        # Same admin sub-path as EHRbase: {base}/admin/ehr/{id}; whatever the
+        # server answers (updated count or its own error) is surfaced as-is
+        myurl = url_normalize(url_base_admin + "ehr/" + ehrid)
+        myresp = {}
+        headers = {
+            "Authorization": auth,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        }
+        response = await fetch_put_data(
+            client=client, url=myurl, headers=headers, timeout=get_http_timeout(request)
+        )
+        response.raise_for_status()
+        myresp["status_code"] = response.status_code
+        if 200 <= response.status_code < 210:
+            myresp["status"] = "success"
+            myresp["ehr"] = parse_json_response(response)
+        return myresp
 
 
 async def delete_ehr_admin_ferroehr(

@@ -99,6 +99,31 @@ describe('ADMINPage admin extensions (integration)', () => {
     expect(buttonByText(wrapper, 'Delete EHR')).toBeTruthy();
   });
 
+  it('i metodi merge non sono più proposti su nessuna piattaforma', async () => {
+    const { wrapper } = makeWrapper();
+    await flush();
+    await setFilters(wrapper, { methodType: 'All', onwhat: 'All' });
+
+    expect(buttonByText(wrapper, 'Merge source EHR into target EHR')).toBeFalsy();
+    expect(buttonByText(wrapper, 'Retrieve target EHR')).toBeFalsy();
+    expect(buttonByText(wrapper, 'Retrieve merging status of source EHR/target EHR')).toBeFalsy();
+    expect(buttonByText(wrapper, 'Retrieve merging details')).toBeFalsy();
+  });
+
+  it('Update EHR chiama PUT /admin/ehr/{id}', async () => {
+    const { wrapper } = makeWrapper();
+    await flush();
+    await setFilters(wrapper, { methodType: 'Put', onwhat: 'ehr' });
+
+    await selectMethod(wrapper, 'Update EHR');
+    await paramInput(wrapper, 'EHRid').setValue(EHR_ID);
+    await buttonByText(wrapper, 'Submit').trigger('click');
+    await flush();
+
+    const call = axios.put.mock.calls.find(([url]) => url.includes('/admin/ehr/'));
+    expect(call[0]).toBe(`http://localhost:5000/admin/ehr/${EHR_ID}`);
+  });
+
   it('il filtro onwhat report mostra solo i metodi report', async () => {
     localStorage.setItem('platform', 'ferroehr');
     const { wrapper } = makeWrapper();
