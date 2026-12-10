@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 
+import httpx
 import pytest
 from fastapi import HTTPException
 
@@ -63,6 +64,30 @@ def forms_dir(tmp_path, monkeypatch):
     return tmp_path
 
 
+@pytest.fixture(autouse=True)
+def template_on_the_platform(monkeypatch):
+    """La piattaforma ha il template: Run e Update lo verificano prima di agire."""
+
+    async def fake_list(request, auth, url_base):
+        return {
+            "status_code": 200,
+            "status": "success",
+            "template": [{"template_id": "ePrescription"}],
+        }
+
+    monkeypatch.setattr(form_route, "get_templates_ehrbase", fake_list)
+    monkeypatch.setattr(form_route, "get_templates_ferroehr", fake_list)
+
+
+def template_list_gone(monkeypatch, platform):
+    """Fa rispondere la piattaforma che di quel template non c'e' nulla."""
+
+    async def fake_list(request, auth, url_base):
+        return {"status_code": 200, "status": "success", "template": []}
+
+    monkeypatch.setattr(form_route, f"get_templates_{platform}", fake_list)
+
+
 @pytest.fixture
 def webtemplate(monkeypatch):
     """Il WebTemplate che FerroEHR serve per il template."""
@@ -108,6 +133,55 @@ def test_post_form_genera_e_salva_il_file(
     assert saved["template_version"] == "2.3"
     assert any("Create form: form ePrescription generated and saved" in line
              for line in log_lines(fake_redis))
+
+
+def test_post_form_di_un_template_non_piu_sulla_piattaforma_dice_che_manca(
+    client, ferroehr_auth_headers, fake_redis, forms_dir, monkeypatch
+):
+    """La lista dei template della pagina puo' essere vecchia: il 404 del
+    server diventa la stessa frase usata per Run e Update."""
+
+    async def missing(request, auth, url_base, url_ecis, template_id, fmt, version):
+        http_request = httpx.Request(
+            "GET", "http://platform/definition/template/adl1.4/gone"
+        )
+        raise httpx.HTTPStatusError(
+            "404 Not Found",
+            request=http_request,
+            response=httpx.Response(404, request=http_request),
+        )
+
+    monkeypatch.setattr(ferroehr_form_backend, "get_template_ferroehr", missing)
+
+    response = client.post("/form/?templateid=gone", headers=ferroehr_auth_headers)
+
+    assert response.status_code == 400
+    detail = response.json()["form"]["detail"]
+    assert "Template gone is not stored on this platform" in detail
+    assert not (forms_dir / "gone.json").exists()
+
+
+def test_post_form_un_404_della_piattaforma_diventa_template_assente(
+    client, auth_headers, fake_redis, forms_dir, monkeypatch
+):
+    """EHRbase risponde il suo 404 nel formato dell'helper di fetch: la route
+    lo traduce nella stessa frase usata per Run e Update."""
+
+    async def missing(request, auth, url_base, url_ecis, template_id, fmt, version):
+        raise HTTPException(
+            status_code=404,
+            detail="HTTP Error: {'error': 'Not Found', 'message': \"Template with "
+                   "template_id 'gone' does not exist\"}",
+        )
+
+    monkeypatch.setattr(ehrbase_form_backend, "get_template_ehrbase", missing)
+
+    response = client.post("/form/?templateid=gone", headers=auth_headers)
+
+    assert response.status_code == 400
+    detail = response.json()["form"]["detail"]
+    assert "Template gone is not stored on this platform" in detail
+    assert not (forms_dir / "gone.json").exists()
 
 
 def test_post_form_di_un_template_adl2_spiega_il_motivo(
@@ -215,6 +289,99 @@ def test_get_form_inesistente_e_un_400_leggibile(
 
     assert response.status_code == 400
     assert "No form saved for template nope" in response.json()["form"]["detail"]
+
+
+def test_run_di_un_form_senza_piu_il_template_dice_che_manca(
+    client, ferroehr_auth_headers, fake_redis, forms_dir, webtemplate, monkeypatch
+):
+    """Il file del form resta, il template e' della piattaforma: senza quello
+    il form non si puo' compilare, e il messaggio deve dirlo."""
+    client.post("/form/?templateid=ePrescription", headers=ferroehr_auth_headers)
+    template_list_gone(monkeypatch, "ferroehr")
+
+    response = client.get("/form/?templateid=ePrescription", headers=ferroehr_auth_headers)
+
+    assert response.status_code == 400
+    detail = response.json()["form"]["detail"]
+    assert "Template ePrescription is not stored on this platform" in detail
+    assert "uploaded again" in detail
+
+
+def test_update_di_un_form_senza_piu_il_template_lascia_il_file_stare(
+    client, auth_headers, fake_redis, forms_dir, webtemplate_ehrbase, monkeypatch
+):
+    client.post("/form/?templateid=ePrescription", headers=auth_headers)
+    template_list_gone(monkeypatch, "ehrbase")
+
+    response = client.put("/form/?templateid=ePrescription", headers=auth_headers)
+
+    assert response.status_code == 400
+    assert ("Template ePrescription is not stored on this platform"
+            in response.json()["form"]["detail"])
+    assert (forms_dir / "ePrescription.json").exists()
+
+
+def test_get_forms_segna_il_form_cui_manca_il_template(
+    client, ferroehr_auth_headers, fake_redis, forms_dir, webtemplate, monkeypatch
+):
+    client.post("/form/?templateid=ePrescription", headers=ferroehr_auth_headers)
+    template_list_gone(monkeypatch, "ferroehr")
+
+    response = client.get("/form/forms", headers=ferroehr_auth_headers)
+
+    assert response.status_code == 200
+    assert response.json()["form"]["forms"][0]["template_present"] is False
+
+
+def test_l_elenco_dei_form_usa_il_nome_del_file(
+    client, ferroehr_auth_headers, fake_redis, forms_dir, webtemplate
+):
+    """Il nome del file e' l'id che le route si aspettano: un documento che
+    dentro porta un altro id non puo' offrire una voce che non funziona."""
+    client.post("/form/?templateid=ePrescription", headers=ferroehr_auth_headers)
+    saved = json.loads((forms_dir / "ePrescription.json").read_text())
+    saved["template_id"] = "altro"
+    (forms_dir / "rinominato.json").write_text(json.dumps(saved))
+
+    response = client.get("/form/forms", headers=ferroehr_auth_headers)
+
+    forms = {item["template_id"]: item for item in response.json()["form"]["forms"]}
+    assert sorted(forms) == ["ePrescription", "rinominato"]
+    # la piattaforma cerca `rinominato` e non ce l'ha: la voce e' marcata
+    assert forms["rinominato"]["template_present"] is False
+    assert forms["ePrescription"]["template_present"] is True
+
+
+def test_get_forms_elenco_anche_se_i_template_non_si_possono_leggere(
+    client, ferroehr_auth_headers, fake_redis, forms_dir, webtemplate, monkeypatch
+):
+    client.post("/form/?templateid=ePrescription", headers=ferroehr_auth_headers)
+
+    async def broken(request, auth, url_base):
+        raise HTTPException(status_code=500, detail="server down")
+
+    monkeypatch.setattr(form_route, "get_templates_ferroehr", broken)
+
+    response = client.get("/form/forms", headers=ferroehr_auth_headers)
+
+    assert response.status_code == 200
+    forms = response.json()["form"]["forms"]
+    assert [item["template_id"] for item in forms] == ["ePrescription"]
+    # nessuna bandiera: il motivo vero lo dicono le route d'azione
+    assert "template_present" not in forms[0]
+
+
+def test_cancellare_un_form_non_chiede_il_template_alla_piattaforma(
+    client, ferroehr_auth_headers, fake_redis, forms_dir, webtemplate, monkeypatch
+):
+    """Il template serve per compilare e rigenerare, non per togliere un file."""
+    client.post("/form/?templateid=ePrescription", headers=ferroehr_auth_headers)
+    template_list_gone(monkeypatch, "ferroehr")
+
+    response = client.delete("/form/?templateid=ePrescription", headers=ferroehr_auth_headers)
+
+    assert response.status_code == 200
+    assert not (forms_dir / "ePrescription.json").exists()
 
 
 def test_put_form_rigenera_e_mantiene_i_valori_ancora_validi(

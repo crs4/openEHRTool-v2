@@ -100,6 +100,29 @@ def select_backend(session, fn_ehrbase, fn_ferroehr):
     return fn_ferroehr if is_ferroehr(session) else fn_ehrbase
 
 
+def template_ids(payload) -> set:
+    """The template ids of a template-list response.
+
+    EHRbase lists ``[{"template_id": ..., "concept": ...}]``, FerroEHR spells
+    the same key ``templateId``: both are read, so a check never reports a
+    stored template as missing because of a spelling. A response that wraps
+    the list in an object is unwrapped, and a list of plain ids is accepted.
+    """
+    if isinstance(payload, dict):
+        payload = payload.get("templates") or payload.get("template") or []
+    ids = set()
+    for item in payload or []:
+        if isinstance(item, dict):
+            for key in ("template_id", "templateId", "template-id"):
+                value = item.get(key)
+                if value:
+                    ids.add(value)
+                    break
+        elif isinstance(item, str):
+            ids.add(item)
+    return ids
+
+
 def insertlogline(redis_client, line):
     if get_redis_status(redis_client) == "ok":
         now = datetime.now()

@@ -369,7 +369,10 @@ def list_forms() -> list:
             continue
         forms.append(
             {
-                "template_id": document.get("template_id", template_id),
+                # the file name is the id the action routes take, so it is the
+                # id the page must offer: an id read out of the document could
+                # name another file
+                "template_id": template_id,
                 "template_version": document.get("template_version"),
                 "updated_at": document.get("updated_at"),
                 "fields": len(form_field_keys(document.get("root") or {})),

@@ -10,9 +10,14 @@ one step dispatched between the two backends.
 Posting a composition built from a form goes through the existing
 ``POST /composition/?format=flat`` route, which is already tested against
 both platforms, so there is no second insert path here.
+
+A form file outlives the template it was built from, so Run and Update ask
+the platform of the session whether that template is still stored and say
+so when it is not: without it there is nothing to fill or to regenerate.
 """
 
 from fastapi import APIRouter, HTTPException, Request, Depends, Query
+import httpx
 import redis
 from fastapi.responses import JSONResponse
 
@@ -20,8 +25,11 @@ from app.utils import get_logger
 from app.utils import insertlogline
 from app.utils import get_exception_status_code
 from app.utils import select_backend
+from app.utils import template_ids
 from app.backend_ehrbase.form.form import generate_form_ehrbase
+from app.backend_ehrbase.template.template import get_templates_ehrbase
 from app.backend_ferroehr.form.form import generate_form_ferroehr
+from app.backend_ferroehr.template.template import get_templates_ferroehr
 from app.formdoc import (
     check_template_id,
     keep_surviving_values,
@@ -38,7 +46,36 @@ router = APIRouter()
 
 
 async def _generate_form(session: dict, request: Request, templateid: str) -> dict:
-    """Generate a form from the WebTemplate the session's platform serves."""
+    """Generate a form from the WebTemplate the session's platform serves.
+
+    A 404 from that fetch is the platform saying it has no such template, so
+    it is reported in the same words as the check made on Run and Update: the
+    template dropdown of the page can be stale, and the server's own answer
+    (``Template with template_id 'x' does not exist`` wrapped in the fetch
+    helper's text) would reach the user as a 404 without saying what to do.
+    """
+    try:
+        return await _generate_form_from_platform(session, request, templateid)
+    except (httpx.HTTPStatusError, HTTPException) as exc:
+        status = (
+            exc.response.status_code
+            if isinstance(exc, httpx.HTTPStatusError)
+            else exc.status_code
+        )
+        if status == 404:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"Template {templateid} is not stored on this platform: "
+                    "there is no WebTemplate to build the form from"
+                ),
+            ) from exc
+        raise
+
+
+async def _generate_form_from_platform(
+    session: dict, request: Request, templateid: str
+) -> dict:
     return await select_backend(
         session, generate_form_ehrbase, generate_form_ferroehr
     )(
@@ -48,6 +85,35 @@ async def _generate_form(session: dict, request: Request, templateid: str) -> di
         session["url_base_ecis"],
         templateid,
         session["ehrbase_version"],
+    )
+
+
+async def _stored_template_ids(session: dict, request: Request) -> set:
+    """The templates the platform of the session currently stores."""
+    response = await select_backend(
+        session, get_templates_ehrbase, get_templates_ferroehr
+    )(request, session["auth"], session["url_base"])
+    return template_ids(response.get("template"))
+
+
+async def _require_template_stored(
+    session: dict, request: Request, templateid: str, action: str
+) -> None:
+    """Refuse a form action whose template is no longer on the platform.
+
+    A form is a file of the tool, so it outlives the template it was built
+    from: a template deleted or a different server makes Run and Update
+    impossible, and saying "no WebTemplate returned" would hide that the
+    template itself is gone.
+    """
+    if templateid in await _stored_template_ids(session, request):
+        return
+    raise HTTPException(
+        status_code=400,
+        detail=(
+            f"Template {templateid} is not stored on this platform: the form "
+            f"cannot be {action} until the template is uploaded again"
+        ),
     )
 
 
@@ -62,6 +128,18 @@ async def get_forms(
     logger.debug("inside get_forms")
     try:
         forms = list_forms()
+        # Run and Update need the template the form was built from: the listing
+        # says which of the saved files the platform still has, so the page can
+        # warn before the click. When the platform cannot be asked, the flag is
+        # left out and the action routes give the real reason.
+        try:
+            stored = await _stored_template_ids(session, request)
+        except Exception as exc:
+            logger.warning(f"Templates could not be listed while listing forms: {exc}")
+            stored = None
+        if stored is not None:
+            for entry in forms:
+                entry["template_present"] = entry["template_id"] in stored
         insertlogline(redis_client, "Get forms: saved forms listed")
         return JSONResponse(content={"form": {"status": "success", "forms": forms}}, status_code=200)
     except Exception as e:
@@ -87,6 +165,9 @@ async def get_form(
     logger.debug("inside get_form")
     try:
         form = load_form(templateid)
+        # the file is the tool's, the template is the platform's: filling the
+        # form only makes sense while the platform still has that template
+        await _require_template_stored(session, request, templateid, "opened")
         insertlogline(redis_client, f"Get form: form {templateid} read")
         return JSONResponse(content={"form": form}, status_code=200)
     except Exception as e:
@@ -149,6 +230,7 @@ async def put_form(
     try:
         check_template_id(templateid)
         old = load_form(templateid)
+        await _require_template_stored(session, request, templateid, "updated")
         response = await _generate_form(session, request, templateid)
         form = response["form"]
         form["values"] = keep_surviving_values(old.get("values"), form["root"])

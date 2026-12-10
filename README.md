@@ -264,6 +264,22 @@ The user chooses what happens to a form, the tool never decides on its own:
 server stores and the forms the tool stores — are filled from what already
 exists rather than asking for a name to type.
 
+A form file outlives the template it was built from, and the two are not on
+the same side of the line: the file belongs to the tool, the template to the
+platform. **Run Form** and **Update Form** therefore ask the platform whether
+that template is still stored and refuse when it is not, with
+`Template <id> is not stored on this platform: the form cannot be opened
+until the template is uploaded again`. The listing already says which saved
+forms have no template on the platform (`template_present: false`), so the
+page marks the entry *template missing*, disables the button and shows that
+sentence before any request is sent; the route refuses anyway in case the
+listing went stale. Deleting a form and saving its values touch only the
+tool's own file, so they work without the template. **Create Form** needs the
+template too, and there the platform's own 404 is reported in the same words:
+`Template <id> is not stored on this platform: there is no WebTemplate to
+build the form from`. The listing names a form by its file name, because that
+is the id the routes take.
+
 A form is a file of the tool, not of the CDR: one JSON document per template at
 `forms/<template_id>.json` (next to `backend-fastapi`), holding the field
 tree, the template id and version and the current values. Both platforms

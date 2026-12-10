@@ -69,27 +69,34 @@
                 <button @click="generateForm" :disabled="!selectedTemplate || isLoading">Generate form</button>
               </div>
 
-              <div class="form-group" v-else-if="mode === 'update'">
-                <label>Saved form:</label>
-                <select v-model="selectedForm">
-                  <option value="">-</option>
-                  <option v-for="saved in savedForms" :key="saved.template_id" :value="saved.template_id">
-                    {{ saved.template_id }}
-                  </option>
-                </select>
-                <button @click="regenerateForm" :disabled="!selectedForm || isLoading">Update form</button>
-              </div>
+              <template v-else-if="mode === 'update'">
+                <div class="form-group">
+                  <label>Saved form:</label>
+                  <select v-model="selectedForm">
+                    <option value="">-</option>
+                    <option v-for="saved in savedForms" :key="saved.template_id" :value="saved.template_id">
+                      {{ saved.template_id }}{{ missingTemplateMark(saved) }}
+                    </option>
+                  </select>
+                  <button @click="regenerateForm"
+                    :disabled="!selectedForm || isLoading || templateMissing">Update form</button>
+                </div>
+                <p class="form-warning" v-if="templateMissing">{{ missingTemplateNote }}</p>
+              </template>
 
-              <div class="form-group" v-else-if="mode === 'run'">
-                <label>Saved form:</label>
-                <select v-model="selectedForm">
-                  <option value="">-</option>
-                  <option v-for="saved in savedForms" :key="saved.template_id" :value="saved.template_id">
-                    {{ saved.template_id }}
-                  </option>
-                </select>
-                <button @click="loadForm" :disabled="!selectedForm || isLoading">Get form</button>
-              </div>
+              <template v-else-if="mode === 'run'">
+                <div class="form-group">
+                  <label>Saved form:</label>
+                  <select v-model="selectedForm">
+                    <option value="">-</option>
+                    <option v-for="saved in savedForms" :key="saved.template_id" :value="saved.template_id">
+                      {{ saved.template_id }}{{ missingTemplateMark(saved) }}
+                    </option>
+                  </select>
+                  <button @click="loadForm" :disabled="!selectedForm || isLoading || templateMissing">Get form</button>
+                </div>
+                <p class="form-warning" v-if="templateMissing">{{ missingTemplateNote }}</p>
+              </template>
 
               <div class="form-group" v-else-if="mode === 'delete'">
                 <label>Saved form:</label>
@@ -289,6 +296,24 @@ export default defineComponent({
       }
       return conflictingFields(this.form.root, this.values, this.counts);
     },
+    // A saved form outlives the template it was built from, and Run and Update
+    // need that template on the platform of the session: the listing says which
+    // forms still have it, so the page can say so before the click. The backend
+    // refuses the same way, in case the listing went stale.
+    selectedSaved() {
+      return this.savedForms.find(saved => saved.template_id === this.selectedForm) || null;
+    },
+    templateMissing() {
+      return !!this.selectedSaved && this.selectedSaved.template_present === false;
+    },
+    missingTemplateNote() {
+      if (!this.templateMissing) {
+        return '';
+      }
+      const action = this.mode === 'update' ? 'updated' : 'opened';
+      return `Template ${this.selectedForm} is not stored on this platform: `
+        + `the form cannot be ${action} until the template is uploaded again`;
+    },
   },
   provide() {
     // The values and the occurrence counters the form nodes write into. They
@@ -385,6 +410,10 @@ export default defineComponent({
         this.handleError(error);
       }
       return this.savedForms;
+    },
+    missingTemplateMark(saved) {
+      // the dropdown names the saved forms the platform can no longer serve
+      return saved.template_present === false ? ' (template missing)' : '';
     },
 
     // -----------------------------------------------------------------

@@ -23,6 +23,7 @@ from app.utils import (
     is_ferroehr,
     select_backend,
     setFerroEHRpaths,
+    template_ids,
     convert_duration_to_days,
     convertcase,
     duration_to_days,
@@ -123,6 +124,17 @@ def test_select_backend_sceglie_la_funzione_giusta():
     assert chosen() == "ehrbase"
     chosen = select_backend({}, ehrbase_fn, ferroehr_fn)
     assert chosen() == "ehrbase"
+
+
+def test_template_ids_legge_le_due_ortografie_dei_template():
+    # EHRbase risponde template_id, FerroEHR templateId: un check non puo'
+    # chiamare assente un template solo perche' la chiave e' scritta diversa
+    assert template_ids([{"template_id": "a", "concept": "a"}]) == {"a"}
+    assert template_ids([{"templateId": "b"}]) == {"b"}
+    assert template_ids({"templates": [{"template_id": "c"}]}) == {"c"}
+    assert template_ids({"template": ["d"]}) == {"d"}
+    assert template_ids([]) == set()
+    assert template_ids(None) == set()
 
 
 # ---------------------------------------------------------------------------

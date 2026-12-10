@@ -121,7 +121,10 @@ function responseFor(url) {
     return { status: 200, data: { template: [{ template_id: 'ePrescription' }] } };
   }
   if (url.includes('/form/forms')) {
-    return { status: 200, data: { form: { forms: [{ template_id: 'ePrescription' }] } } };
+    return {
+      status: 200,
+      data: { form: { forms: [{ template_id: 'ePrescription', template_present: true }] } },
+    };
   }
   if (url.includes('/form/values/')) {
     return { status: 200, data: { form: { status: 'success', values: 3 } } };
@@ -461,6 +464,57 @@ describe('FORMPage (integration)', () => {
       expect.objectContaining({ params: { templateid: 'ePrescription' } }),
     );
     expect(wrapper.find('.form-editor').exists()).toBe(false);
+  });
+
+  it('Run Form di un form senza template sulla piattaforma e bloccato', async () => {
+    axios.get = vi.fn(async (url, config = {}) => {
+      if (url.includes('/form/forms')) {
+        return {
+          status: 200,
+          data: { form: { forms: [{ template_id: 'ePrescription', template_present: false }] } },
+        };
+      }
+      return responseFor(url, config);
+    });
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'Run Form');
+    await wrapper.find('.form-group select').setValue('ePrescription');
+    await flush();
+
+    // il file del form c'e', il template della piattaforma no: la pagina lo
+    // dice e non fa partire una chiamata che il backend rifiuterebbe
+    expect(buttonByText(wrapper, 'Get form').attributes('disabled')).toBeDefined();
+    expect(wrapper.find('.form-warning').text())
+      .toContain('Template ePrescription is not stored on this platform');
+    expect(axios.get.mock.calls.filter(([url]) => url.endsWith('/form/'))).toEqual([]);
+  });
+
+  it('Update Form senza template e bloccato, Delete Form no', async () => {
+    axios.get = vi.fn(async (url, config = {}) => {
+      if (url.includes('/form/forms')) {
+        return {
+          status: 200,
+          data: { form: { forms: [{ template_id: 'ePrescription', template_present: false }] } },
+        };
+      }
+      return responseFor(url, config);
+    });
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'Update Form');
+    await wrapper.find('.form-group select').setValue('ePrescription');
+    await flush();
+    expect(buttonByText(wrapper, 'Update form').attributes('disabled')).toBeDefined();
+    expect(wrapper.find('.form-warning').text()).toContain('cannot be updated');
+
+    await selectMethod(wrapper, 'Delete Form');
+    await wrapper.find('.form-group select').setValue('ePrescription');
+    await flush();
+    // togliere un file dello strumento non ha bisogno del template
+    expect(buttonByText(wrapper, 'Delete form').attributes('disabled')).toBeUndefined();
   });
 
   it('il filtro Del lascia vedere gli input di Delete Form', async () => {
