@@ -461,6 +461,8 @@ manifest), e.g. `platform: ferroehr`, `restapi_specs_version: 1.1.0`.
 - [Running the tests](#running-the-tests)
 - [Project structure](#project-structure)
 - [Screenshots](#screenshots)
+  - [EHRbase](#ehrbase)
+  - [FerroEHR](#ferroehr)
 - [Acknowledgments](#acknowledgments)
 
 # How to install and run
@@ -964,6 +966,8 @@ openEHRTool-v2/
 │   ├── src/router/                         routes + auth guard
 │   └── tests/                              unit + integration tests (vitest)
 ├── redis/redis.conf        Redis configuration
+├── screenshots/ehrbase/    the screenshots of the tool on an EHRbase server
+├── screenshots/ferroehr/   the screenshots of the tool on a FerroEHR server
 ├── traefik/traefik.yml     reverse proxy used by the compose files
 ├── openehrtool-compose.yml         openEHRTool only (Traefik, frontend, backend,
 │                                   Redis; the CDR is external: EHRbase or FerroEHR)
@@ -975,17 +979,116 @@ openEHRTool-v2/
 ```
 
 # Screenshots
-![Login](./screenshots/Login.png?raw=true "Login")
-![Dashboard/Homepage](./screenshots/Dashboard.png?raw=true "Dashboard/Homepage")
-![EHR Methods](./screenshots/EHRMethods.png?raw=true "EHR Methods")
-![Template Methods](./screenshots/TemplateMethods.png?raw=true "Template Methods")
-![Composition Methods](./screenshots/CompositionMethods.png?raw=true "Post a Composition")
-![Query Methods](./screenshots/QueryMethods.png?raw=true "Query Methods")
-<!-- ![Form Methods](./screenshots/FormMethods.png?raw=true "Form Methods")
-![Admin Methods](./screenshots/AdminMethods.png?raw=true "Admin Methods")
-![Contribution Methods](./screenshots/ContributionMethods.png?raw=true "Contribution Methods") -->
-![Data Windows](./screenshots/DataWindows.png?raw=true "Data Windows")
-<!-- ![sessionlog](/../screenshots/screenshots/sessionlog.png?raw=true "Session Activities") -->
+
+The same tool, photographed on both supported platforms: the first set on an
+EHRbase 2.38.0 server, the second on FerroEHR 5.7.0 as started by
+`ferroehr-compose.yml`. Each set starts from the same login mask, where the
+platform is chosen; the pages that answer differently are noted below.
+
+## EHRbase
+
+The login mask with the platform left on its default, EHRbase:
+
+![Login](./screenshots/ehrbase/Login.png?raw=true "Login")
+
+The dashboard reads the server status and counts what it holds. EHRbase keeps
+no archetype storage, so that count is reported as unanswered rather than as
+zero:
+
+![Dashboard](./screenshots/ehrbase/Dashboard.png?raw=true "Dashboard")
+
+The four methods of the EHR domain:
+
+![EHR Methods](./screenshots/ehrbase/EHRMethods.png?raw=true "EHR Methods")
+
+The Template domain, which on EHRbase works on ADL 1.4 templates only:
+
+![Template Methods](./screenshots/ehrbase/TemplateMethods.png?raw=true "Template Methods")
+
+The Composition domain:
+
+![Composition Methods](./screenshots/ehrbase/CompositionMethods.png?raw=true "Composition Methods")
+
+The Query domain, ad-hoc and stored AQL:
+
+![Query Methods](./screenshots/ehrbase/QueryMethods.png?raw=true "Query Methods")
+
+The Form domain, one saved form per template, built from the WebTemplate the
+server returns:
+
+![Form Methods](./screenshots/ehrbase/FormMethods.png?raw=true "Form Methods")
+
+The Admin domain, the same methods re-run outside a login:
+
+![Admin Methods](./screenshots/ehrbase/AdminMethods.png?raw=true "Admin Methods")
+
+The session log, every call the backend made for this session:
+
+![Session Log](./screenshots/ehrbase/LogPage.png?raw=true "Session Log")
+
+The user popup, opened from the top of the left sidebar, which carries the
+Logout button:
+
+![Logout](./screenshots/ehrbase/Logout.png?raw=true "Logout")
+
+The four stored-item popups of the right sidebar: EHRs, ADL 1.4 templates,
+compositions and AQL queries, as the tool has seen them:
+
+![Data Windows](./screenshots/ehrbase/DataWindows.png?raw=true "Data Windows")
+
+## FerroEHR
+
+The same login mask, with the platform switched to FerroEHR:
+
+![Login](./screenshots/ferroehr/Login.png?raw=true "Login")
+
+The dashboard of a FerroEHR server, which also answers the archetype count:
+
+![Dashboard](./screenshots/ferroehr/Dashboard.png?raw=true "Dashboard")
+
+The EHR domain, where a subject id and namespace can be given because
+FerroEHR asks for them:
+
+![EHR Methods](./screenshots/ferroehr/EHRMethods.png?raw=true "EHR Methods")
+
+The Template domain, which on FerroEHR also reads and writes ADL 2.0
+templates:
+
+![Template Methods](./screenshots/ferroehr/TemplateMethods.png?raw=true "Template Methods")
+
+The Composition domain:
+
+![Composition Methods](./screenshots/ferroehr/CompositionMethods.png?raw=true "Composition Methods")
+
+The Query domain, where a stored query name may drop the namespace:
+
+![Query Methods](./screenshots/ferroehr/QueryMethods.png?raw=true "Query Methods")
+
+The Form domain, on the same saved forms:
+
+![Form Methods](./screenshots/ferroehr/FormMethods.png?raw=true "Form Methods")
+
+The Admin domain:
+
+![Admin Methods](./screenshots/ferroehr/AdminMethods.png?raw=true "Admin Methods")
+
+The session log:
+
+![Session Log](./screenshots/ferroehr/LogPage.png?raw=true "Session Log")
+
+The user popup with the Logout button:
+
+![Logout](./screenshots/ferroehr/Logout.png?raw=true "Logout")
+
+The four stored-item popups, here holding FerroEHR ids:
+
+![Data Windows](./screenshots/ferroehr/DataWindows.png?raw=true "Data Windows")
+
+The four popups only FerroEHR offers, which is why their icons appear on a
+FerroEHR session: ADL 2.0 templates, the party list, ADL 1.4 archetypes and
+ADL 2.0 archetypes:
+
+![Definition Windows](./screenshots/ferroehr/DefinitionWindows.png?raw=true "Definition Windows")
 
 
 # Acknowledgments
