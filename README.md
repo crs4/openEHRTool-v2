@@ -542,12 +542,17 @@ Add to /etc/hosts the following lines:
 ```
 Build the images. From the root directory of the project run:
 ```
-docker buildx bake -f ehrbase-compose-total.yml
+docker compose -f ehrbase-compose-total.yml build
 ```
 then start the services:
 ```
 docker compose -f ehrbase-compose-total.yml up -d
 ```
+`docker compose ... build` is what tags the images the `up` command starts.
+`docker buildx bake -f <file>` compiles the same targets but leaves them in
+the build cache **untagged**, so `up -d` silently starts whatever image of
+that name was built last time - an old one, with old pages in it. The same
+applies to every setup below.
 Now open the browser and type the address:
 ```
 http://frontend.localhost
@@ -594,7 +599,7 @@ Add to /etc/hosts the following lines:
 ```
 Build the images. From the root directory of the project run:
 ```
-docker buildx bake -f openehrtool-compose.yml
+docker compose -f openehrtool-compose.yml build
 ```
 then start the services:
 ```
@@ -643,7 +648,7 @@ Add to /etc/hosts the following lines:
 ```
 Build the images. From the root directory of the project run:
 ```
-docker buildx bake -f ferroehr-compose-total.yml
+docker compose -f ferroehr-compose-total.yml build
 ```
 then start the services:
 ```
@@ -687,7 +692,7 @@ Add to /etc/hosts the following lines:
 ```
 Build the images. From the root directory of the project run:
 ```
-docker buildx bake -f openehrtool-compose.yml
+docker compose -f openehrtool-compose.yml build
 ```
 then start the services:
 ```
