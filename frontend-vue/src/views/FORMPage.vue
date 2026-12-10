@@ -44,15 +44,11 @@
     </div>
 
     <div class="main-content">
-      <!-- A form is generated from the template's WebTemplate and posted in the
-           flat representation: the EHRbase backend of the tool does not serve
-           that combination yet, so the page says so instead of offering
-           methods that would only answer 400. -->
-      <div v-if="!isFerroEHR" class="no-method">
-        <p>FORMS ARE ONLY AVAILABLE ON A FERROEHR SESSION</p>
-        <p class="no-method-note">Log in with platform FerroEHR to create, update and run forms.</p>
-      </div>
-      <div v-else-if="selectedMethod !== null" class="actions">
+      <!-- A form is generated from the template's WebTemplate and posted in
+           the flat representation. Both platforms serve the WebTemplate the
+           same way and both accept the same flat keys, so the page works
+           unchanged on an EHRbase session and on a FerroEHR one. -->
+      <div v-if="selectedMethod !== null" class="actions">
         <div class="method-title">
           <h2>{{ filteredMethods[selectedMethod].label }}</h2>
         </div>
@@ -204,7 +200,7 @@ import { defineComponent } from "vue";
 import axios from 'axios';
 import Circle4Spinner from '@/components/ui/Circle4Spinner.vue';
 import { BACKEND_HOST } from '@/config';
-import { clearAuth, getPlatform, authHeaders } from '@/auth';
+import { clearAuth, authHeaders } from '@/auth';
 import { buildFlatPayload, missingRequired, conflictingFields } from '@/formspec';
 import { applyTerminology } from '@/terminology';
 
@@ -264,9 +260,6 @@ export default defineComponent({
     };
   },
   computed: {
-    isFerroEHR() {
-      return getPlatform() === 'ferroehr';
-    },
     filteredMethods() {
       if (this.methodType === 'All') {
         return this.currentMethods;
@@ -363,8 +356,8 @@ export default defineComponent({
           timeout: 2000000,
         });
         // A form needs a WebTemplate, and only the ADL 1.4 templates have
-        // one: FerroEHR answers application/openehr.wt+json on the adl2
-        // route with a 406, so the ADL 2 ids are not offered here.
+        // one: neither platform serves application/openehr.wt+json for an
+        // ADL 2 template, so the ADL 2 ids are not offered here.
         this.templates = (response.data.template || [])
           .map(template => template.template_id);
       } catch (error) {
@@ -1049,12 +1042,6 @@ h1 {
   font-style: italic;
   color: #cfcfcf;
   margin: 4px 0;
-}
-
-.no-method-note {
-  font-size: 0.75em;
-  font-style: italic;
-  color: #cfcfcf;
 }
 
 .form-editor {

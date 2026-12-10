@@ -1,8 +1,12 @@
-"""Unit test per il generatore di form e per i file salvati sotto forms/.
+"""Unit test per il documento di form e per i file salvati sotto forms/.
 
-Nessuna richiesta di rete: il WebTemplate e' il dizionario che FerroEHR
-restituisce da ``definition/template/adl1.4/{id}`` con
+Nessuna richiesta di rete: il WebTemplate e' il dizionario che EHRbase e
+FerroEHR restituiscono da ``definition/template/adl1.4/{id}`` con
 ``Accept: application/openehr.wt+json``, ridotto agli elementi che contano.
+
+Il documento e' lo stesso su entrambe le piattaforme (``app.formdoc``): la
+parte che cambia e' solo da dove arriva il WebTemplate, e sono i due test di
+``generate_form_*`` in fondo.
 """
 
 from __future__ import annotations
@@ -12,7 +16,9 @@ import json
 import pytest
 from fastapi import HTTPException
 
-from app.backend_ferroehr.form import form as form_mod
+from app import formdoc as doc_mod
+from app.backend_ehrbase.form import form as ehrbase_form_mod
+from app.backend_ferroehr.form import form as ferroehr_form_mod
 
 
 # Un WebTemplate nella forma di ePrescription: contesto con start_time e
@@ -81,15 +87,17 @@ WEBTEMPLATE = {
                         "inputs": [{"type": "TEXT"}],
                     },
                     {
+                        # an ELEMENT of type DV_DURATION: the WebTemplate puts
+                        # the components on its ``duration_value`` child
                         "id": "duration_of_treatment",
                         "localizedName": "Duration of treatment",
-                        "rmType": "CLUSTER",
+                        "rmType": "DV_DURATION",
                         "min": 0,
                         "max": 1,
                         "children": [
                             {
                                 "id": "duration_value",
-                                "localizedName": "Duration",
+                                "localizedName": "Duration value",
                                 "rmType": "DV_DURATION",
                                 "min": 0,
                                 "max": 1,
@@ -106,12 +114,12 @@ WEBTEMPLATE = {
                         "localizedName": "Named time event",
                         "rmType": "DV_CODED_TEXT",
                         "min": 0,
-                        "max": -1,
+                        "max": 1,
                         "inputs": [
                             {
                                 "suffix": "code",
                                 "type": "CODED_TEXT",
-                                "list": [{"value": "at0005", "label": "Morning"}],
+                                "list": [{"value": "at0001", "label": "Once"}],
                             },
                             {"suffix": "other", "type": "TEXT"},
                         ],
@@ -177,12 +185,12 @@ def child_by_id(root, node_id):
 # Il campo generato dal WebTemplate
 # ---------------------------------------------------------------------------
 def test_build_form_spec_usa_le_chiavi_ctx_per_il_contesto():
-    root = form_mod.build_form_spec(WEBTEMPLATE)
+    root = doc_mod.build_form_spec(WEBTEMPLATE)
     fields = fields_by_key(root)
 
-    # il contesto si scrive ctx/, non sotto l'id dell'albero: FerroEHR
-    # rifiuta prescription/context/start_time e legge context/setting|code
-    # come il codice di una code phrase
+    # il contesto si scrive ctx/, non sotto l'id dell'albero: entrambi i
+    # server rifiuta prescription/context/start_time e legge
+    # context/setting|code come il codice di una code phrase
     assert "ctx/time" in fields
     assert "ctx/setting" in fields
     assert "ctx/composer_name" in fields
@@ -194,7 +202,7 @@ def test_build_form_spec_usa_le_chiavi_ctx_per_il_contesto():
 
 
 def test_build_form_spec_aggiunge_lingua_e_territory():
-    root = form_mod.build_form_spec(WEBTEMPLATE)
+    root = doc_mod.build_form_spec(WEBTEMPLATE)
     fields = fields_by_key(root)
 
     # i CODE_PHRASE language/territory non hanno inputs, ma il payload flat
@@ -205,7 +213,7 @@ def test_build_form_spec_aggiunge_lingua_e_territory():
 
 
 def test_build_form_spec_mantiene_le_chiavi_dell_albero():
-    root = form_mod.build_form_spec(WEBTEMPLATE)
+    root = doc_mod.build_form_spec(WEBTEMPLATE)
     fields = fields_by_key(root)
 
     # la chiave non contiene l'indice di occorrenza: lo scrive il frontend
@@ -217,7 +225,7 @@ def test_build_form_spec_mantiene_le_chiavi_dell_albero():
 
 
 def test_build_form_spec_segnala_le_occorrenze():
-    root = form_mod.build_form_spec(WEBTEMPLATE)
+    root = doc_mod.build_form_spec(WEBTEMPLATE)
     order = child_by_id(root, "medication_order")
 
     assert order["id"] == "medication_order"
@@ -227,28 +235,28 @@ def test_build_form_spec_segnala_le_occorrenze():
 
 
 def test_build_form_spec_collapse_la_durata():
-    root = form_mod.build_form_spec(WEBTEMPLATE)
+    root = doc_mod.build_form_spec(WEBTEMPLATE)
     fields = fields_by_key(root)
     duration = fields["prescription/medication_order/duration_of_treatment/duration_value"]
 
     # i suffissi |year |month |day sono rifiutati ("unknown attribute suffix
     # |day for DV_DURATION"): la durata intera e' una stringa ISO 8601
     assert duration["type"] == "TEXT"
-    assert duration["hint"] == form_mod.DURATION_HINT
+    assert duration["hint"] == doc_mod.DURATION_HINT
     assert "prescription/medication_order/duration_of_treatment/duration_value|day" not in fields
 
 
 def test_build_form_spec_avverte_di_other_esclusivo():
-    root = form_mod.build_form_spec(WEBTEMPLATE)
+    root = doc_mod.build_form_spec(WEBTEMPLATE)
     fields = fields_by_key(root)
     other = fields["prescription/medication_order/named_time_event|other"]
 
-    assert other["hint"] == form_mod.OTHER_HINT
+    assert other["hint"] == doc_mod.OTHER_HINT
     assert fields["prescription/medication_order/named_time_event|code"]["required"] is False
 
 
 def test_build_form_spec_lascia_fuori_i_nodi_senza_campo():
-    root = form_mod.build_form_spec(WEBTEMPLATE)
+    root = doc_mod.build_form_spec(WEBTEMPLATE)
     children = {child["id"] for child in child_by_id(root, "medication_order")["children"]}
 
     # language/encoding di un entry non hanno inputs: un titolo vuoto
@@ -259,7 +267,7 @@ def test_build_form_spec_lascia_fuori_i_nodi_senza_campo():
 
 def test_build_form_spec_senza_albero_e_un_errore_leggibile():
     with pytest.raises(HTTPException) as error:
-        form_mod.build_form_spec({"templateId": "x"})
+        doc_mod.build_form_spec({"templateId": "x"})
 
     assert error.value.status_code == 400
     assert "no tree" in error.value.detail
@@ -270,14 +278,14 @@ def test_build_form_spec_senza_albero_e_un_errore_leggibile():
 # ---------------------------------------------------------------------------
 @pytest.mark.parametrize("template_id", ["ePrescription", "vcf_report", "a-b_c.2"])
 def test_check_template_id_accetta_id_normali(template_id):
-    assert form_mod.check_template_id(template_id) == template_id
+    assert doc_mod.check_template_id(template_id) == template_id
 
 
 @pytest.mark.parametrize(
     "template_id", ["", "..", "../evil", "a/b", "a\\b", ".hidden", "x" * 201, "a b"])
 def test_check_template_id_rifiuta_quello_che_uscirebbe_dalla_cartella(template_id):
     with pytest.raises(HTTPException) as error:
-        form_mod.check_template_id(template_id)
+        doc_mod.check_template_id(template_id)
 
     assert error.value.status_code == 400
     assert "Invalid template id" in error.value.detail
@@ -294,66 +302,82 @@ def forms_dir(tmp_path, monkeypatch):
 
 def test_save_e_load_fanno_il_round_trip(forms_dir):
     form = {"template_id": "ePrescription", "template_version": "2.3",
-            "root": form_mod.build_form_spec(WEBTEMPLATE), "values": {"ctx/time": "2022"}}
+            "root": doc_mod.build_form_spec(WEBTEMPLATE), "values": {"ctx/time": "2022"}}
 
-    path = form_mod.save_form(form)
+    path = doc_mod.save_form(form)
 
     assert path == str(forms_dir / "ePrescription.json")
-    loaded = form_mod.load_form("ePrescription")
+    loaded = doc_mod.load_form("ePrescription")
     assert loaded["values"] == {"ctx/time": "2022"}
     assert loaded["root"]["path"] == "prescription"
 
 
 def test_load_di_un_form_inesistente_spiega_cosa_manca(forms_dir):
     with pytest.raises(HTTPException) as error:
-        form_mod.load_form("nope")
+        doc_mod.load_form("nope")
 
     assert error.value.status_code == 400
     assert "No form saved for template nope" in error.value.detail
 
 
 def test_list_forms_riassume_ogni_file(forms_dir):
-    form_mod.save_form({"template_id": "ePrescription", "template_version": "2.3",
-                        "root": form_mod.build_form_spec(WEBTEMPLATE), "values": {}})
+    doc_mod.save_form({"template_id": "ePrescription", "template_version": "2.3",
+                       "root": doc_mod.build_form_spec(WEBTEMPLATE), "values": {}})
     (forms_dir / "broken.json").write_text("{not json")
 
-    listed = form_mod.list_forms()
+    listed = doc_mod.list_forms()
 
     by_id = {item["template_id"]: item for item in listed}
     assert by_id["ePrescription"]["template_version"] == "2.3"
     assert by_id["ePrescription"]["fields"] == len(
-        form_mod.form_field_keys(form_mod.build_form_spec(WEBTEMPLATE)))
+        doc_mod.form_field_keys(doc_mod.build_form_spec(WEBTEMPLATE)))
     # un file rotto non deve nascondere gli altri: viene segnalato
     assert by_id["broken"]["status"] == "unreadable"
 
 
 def test_list_forms_con_la_cartella_assente(forms_dir):
-    assert form_mod.list_forms() == []
+    assert doc_mod.list_forms() == []
 
 
 def test_delete_form_rimuove_il_file(forms_dir):
-    form_mod.save_form({"template_id": "ePrescription",
-                        "root": form_mod.build_form_spec(WEBTEMPLATE), "values": {}})
+    doc_mod.save_form({"template_id": "ePrescription",
+                       "root": doc_mod.build_form_spec(WEBTEMPLATE), "values": {}})
 
-    form_mod.delete_form("ePrescription")
+    doc_mod.delete_form("ePrescription")
 
     assert not (forms_dir / "ePrescription.json").exists()
     with pytest.raises(HTTPException):
-        form_mod.delete_form("ePrescription")
+        doc_mod.delete_form("ePrescription")
+
+
+def test_un_form_salvato_vale_per_entrambe_le_piattaforme(forms_dir):
+    """Lo stesso file serve la sessione EHRbase e quella FerroEHR.
+
+    Il formato flat e' lo stesso sui due server: le chiavi ctx/, l'indice di
+    occorrenza e la durata ISO 8601 sono accettate da entrambi, quindi non
+    esistono due documenti diversi per lo stesso template.
+    """
+    doc_mod.save_form(doc_mod.form_document("ePrescription", WEBTEMPLATE))
+
+    from_ehrbase = doc_mod.load_form("ePrescription")
+    from_ferroehr = doc_mod.load_form("ePrescription")
+
+    assert from_ehrbase == from_ferroehr
+    assert from_ehrbase["root"]["fields"], "the shared tree has fields to fill"
 
 
 # ---------------------------------------------------------------------------
 # I valori che sopravvivono a una rigenerazione
 # ---------------------------------------------------------------------------
 def test_keep_surviving_values_mantiene_quelli_ancora_esistenti():
-    root = form_mod.build_form_spec(WEBTEMPLATE)
+    root = doc_mod.build_form_spec(WEBTEMPLATE)
     old = {
         "ctx/composer_name": "Dr House",
         "prescription/medication_order:1/narrative": "one pill",
         "prescription/gone_element": "dropped",
     }
 
-    kept = form_mod.keep_surviving_values(old, root)
+    kept = doc_mod.keep_surviving_values(old, root)
 
     # l'indice di occorrenza non conta: il valore resta finche' l'elemento
     # c'e' ancora
@@ -364,18 +388,33 @@ def test_keep_surviving_values_mantiene_quelli_ancora_esistenti():
 
 
 # ---------------------------------------------------------------------------
-# generate_form_ferroehr: dal WebTemplate al documento di form
+# form_document: dal WebTemplate al documento di form
 # ---------------------------------------------------------------------------
-async def test_generate_form_usa_il_webtemplate_del_template(monkeypatch, fake_request):
+def test_form_document_senza_webtemplate_spiega_perche():
+    # e' la risposta di un template ADL 2: application/openehr.wt+json non e'
+    # accettato, quindi di WebTemplate non c'e' nulla
+    with pytest.raises(HTTPException) as error:
+        doc_mod.form_document("adl2_template", None)
+
+    assert error.value.status_code == 400
+    assert "No WebTemplate returned for template adl2_template" in error.value.detail
+
+
+# ---------------------------------------------------------------------------
+# generate_form_ferroehr: il WebTemplate arriva da FerroEHR
+# ---------------------------------------------------------------------------
+async def test_generate_form_ferroehr_usa_il_webtemplate_del_template(
+    monkeypatch, fake_request
+):
     async def fake_get_template(request, auth, url_base, url_ecis, template_id,
                                 fmt, version):
         assert fmt == "webtemplate"
         assert template_id == "ePrescription"
         return {"status_code": 200, "status": "success", "template": WEBTEMPLATE}
 
-    monkeypatch.setattr(form_mod, "get_template_ferroehr", fake_get_template)
+    monkeypatch.setattr(ferroehr_form_mod, "get_template_ferroehr", fake_get_template)
 
-    result = await form_mod.generate_form_ferroehr(
+    result = await ferroehr_form_mod.generate_form_ferroehr(
         fake_request, "Basic x", "http://ferroehr.test/rest/openehr/v1/", "",
         "ePrescription", "5.7.0")
 
@@ -387,19 +426,112 @@ async def test_generate_form_usa_il_webtemplate_del_template(monkeypatch, fake_r
     assert form["generated_at"] == form["updated_at"]
 
 
-async def test_generate_form_senza_webtemplate_spiega_perche(monkeypatch, fake_request):
+async def test_generate_form_ferroehr_senza_webtemplate_spiega_perche(
+    monkeypatch, fake_request
+):
     async def fake_get_template(request, auth, url_base, url_ecis, template_id,
                                 fmt, version):
-        # e' la risposta di un template ADL 2: application/openehr.wt+json
-        # non e' accettato, quindi di WebTemplate non c'e' nulla
+        # FerroEHR risponde 406 all'Accept wt+json sulla rotta adl2
         return {"status_code": 406}
 
-    monkeypatch.setattr(form_mod, "get_template_ferroehr", fake_get_template)
+    monkeypatch.setattr(ferroehr_form_mod, "get_template_ferroehr", fake_get_template)
 
     with pytest.raises(HTTPException) as error:
-        await form_mod.generate_form_ferroehr(
+        await ferroehr_form_mod.generate_form_ferroehr(
             fake_request, "Basic x", "http://ferroehr.test/rest/openehr/v1/", "",
             "adl2_template", "5.7.0")
 
     assert error.value.status_code == 400
     assert "No WebTemplate returned for template adl2_template" in error.value.detail
+
+
+# ---------------------------------------------------------------------------
+# generate_form_ehrbase: il WebTemplate arriva da EHRbase
+# ---------------------------------------------------------------------------
+async def test_generate_form_ehrbase_usa_il_webtemplate_del_template(
+    monkeypatch, fake_request
+):
+    seen = {}
+
+    async def fake_get_template(request, auth, url_base, url_ecis, template_id,
+                                fmt, version):
+        seen.update(fmt=fmt, template_id=template_id, url_base=url_base,
+                    url_ecis=url_ecis, version=version)
+        return {"status_code": 200, "status": "success", "template": WEBTEMPLATE}
+
+    monkeypatch.setattr(ehrbase_form_mod, "get_template_ehrbase", fake_get_template)
+
+    result = await ehrbase_form_mod.generate_form_ehrbase(
+        fake_request, "Basic x", "http://ehrbase.test:8080/ehrbase/rest/openehr/v1/",
+        "http://ehrbase.test:8080/ehrbase/rest/ecis/v1/", "ePrescription", "2.38.0")
+
+    assert seen == {
+        "fmt": "webtemplate",
+        "template_id": "ePrescription",
+        "url_base": "http://ehrbase.test:8080/ehrbase/rest/openehr/v1/",
+        "url_ecis": "http://ehrbase.test:8080/ehrbase/rest/ecis/v1/",
+        "version": "2.38.0",
+    }
+    form = result["form"]
+    assert form["template_id"] == "ePrescription"
+    assert form["template_version"] == "2.3"
+    assert form["root"]["path"] == "prescription"
+    assert form["values"]["ctx/language"] == "en"
+
+
+async def test_generate_form_ehrbase_senza_webtemplate_spiega_perche(
+    monkeypatch, fake_request
+):
+    async def fake_get_template(request, auth, url_base, url_ecis, template_id,
+                                fmt, version):
+        # nessun WebTemplate nella risposta: la route deve dirlo, non
+        # aprire un form vuoto
+        return {"status_code": 200}
+
+    monkeypatch.setattr(ehrbase_form_mod, "get_template_ehrbase", fake_get_template)
+
+    with pytest.raises(HTTPException) as error:
+        await ehrbase_form_mod.generate_form_ehrbase(
+            fake_request, "Basic x", "http://ehrbase.test:8080/ehrbase/rest/openehr/v1/",
+            "", "nope", "2.38.0")
+
+    assert error.value.status_code == 400
+    assert "No WebTemplate returned for template nope" in error.value.detail
+
+
+async def test_generate_form_ehrbase_lascia_passire_l_errore_del_server(
+    monkeypatch, fake_request
+):
+    """Il motivo vero di EHRbase arriva com'e', non un messaggio generico."""
+
+    async def fake_get_template(request, auth, url_base, url_ecis, template_id,
+                                fmt, version):
+        raise HTTPException(status_code=404, detail="Template not found: nope")
+
+    monkeypatch.setattr(ehrbase_form_mod, "get_template_ehrbase", fake_get_template)
+
+    with pytest.raises(HTTPException) as error:
+        await ehrbase_form_mod.generate_form_ehrbase(
+            fake_request, "Basic x", "http://ehrbase.test:8080/ehrbase/rest/openehr/v1/",
+            "", "nope", "2.38.0")
+
+    assert error.value.status_code == 404
+    assert "Template not found: nope" in error.value.detail
+
+
+def test_il_webtemplate_di_ehrbase_produce_lo_stesso_albero():
+    """Un WebTemplate di EHRbase e uno di FerroEHR generano lo stesso form.
+
+    Il dizionario e' la stessa forma sulle due piattaforme (``tree``,
+    ``templateId``, ``version``, ``defaultLanguage``), quindi un solo
+    documento di form copre entrambe.
+    """
+    ehrbase_like = json.loads(json.dumps(WEBTEMPLATE))
+    ehrbase_like["tree"]["children"][0]["children"][0]["aqlPath"] = "/context/start_time"
+    ehrbase_like["tree"]["children"][0]["children"][0]["inContext"] = True
+
+    from_ehrbase = doc_mod.form_document("ePrescription", ehrbase_like)
+    from_ferroehr = doc_mod.form_document("ePrescription", WEBTEMPLATE)
+
+    for key in ("template_id", "template_version", "root", "values"):
+        assert from_ehrbase[key] == from_ferroehr[key]

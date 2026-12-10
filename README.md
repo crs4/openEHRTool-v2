@@ -234,7 +234,7 @@ never loaded. EHRbase stores no archetype and keeps no ADL 2 template source —
 only the OPT XML an upload carried — so the icons are not offered there and the
 three routes answer 400.
 
-### Forms built from the template (FerroEHR)
+### Forms built from the template (both platforms)
 
 The **Form** page turns a template into a data-entry form and posts the
 composition the form describes. The field tree comes from the template's
@@ -246,7 +246,8 @@ candidates, and a `+` / `−` pair on every repeatable element or group (`+`
 adds an occurrence, `−` drops the last one together with its values, because
 renumbering a middle occurrence would silently move its data). Only the
 **ADL 1.4** templates are offered: the WebTemplate JSON exists only for them,
-and an ADL 2 template refuses that content type, which the page reports as
+and neither platform serves it for an ADL 2 template (FerroEHR refuses the
+content type, EHRbase's ADL 2 route answers 501), which the page reports as
 `No WebTemplate returned for template <id>`.
 
 The user chooses what happens to a form, the tool never decides on its own:
@@ -264,10 +265,14 @@ server stores and the forms the tool stores — are filled from what already
 exists rather than asking for a name to type.
 
 A form is a file of the tool, not of the CDR: one JSON document per template at
-`backend-fastapi/forms/<template_id>.json`, holding the field tree, the
-template id and version and the current values. `OPENEHRTOOL_FORMS_DIR`
-relocates that folder. A template id doubles as a file name, so it is checked
-against a strict allowlist before it is used.
+`forms/<template_id>.json` (next to `backend-fastapi`), holding the field
+tree, the template id and version and the current values. Both platforms
+speak the same flat representation, so **one file serves the same template on
+EHRbase and on FerroEHR**: only reading the WebTemplate to generate the tree
+depends on the platform. `OPENEHRTOOL_FORMS_DIR` relocates that folder, and
+the compose files point it at a named volume (`openehrtool-forms`) so the
+saved forms survive a rebuild. A template id doubles as a file name, so it is
+checked against a strict allowlist before it is used.
 
 Under the generated form, two buttons:
 
@@ -275,7 +280,7 @@ Under the generated form, two buttons:
 - **insert composition** posts the composition through the existing
   `POST /composition/?ehrid=&templateid=&format=flat`, so the form page and
   the Composition page send the same request and get the same answer: the
-  composition id on success, the reason FerroEHR gave on a refusal.
+  composition id on success, the reason the server gave on a refusal.
 
 The flat composition the fields currently describe is printed below the form,
 and it is the very object that gets posted. Occurrence indices are written
@@ -288,8 +293,15 @@ Two flat-format rules are handled while generating: a `DV_DURATION` becomes
 one ISO 8601 field instead of its `|year` / `|month` / `|day` components (the
 converter refuses those), and a code phrase's `|other` is marked as mutually
 exclusive with `|code`, so filling both warns before the POST instead of
-showing the 400 afterwards. Forms are FerroEHR-only: with an EHRbase session
-the page says so, and the six `/form` routes answer 400.
+showing the 400 afterwards. Both rules, and the `ctx/` keys above, were
+probed against both servers with the same payload (FerroEHR 5.7 and EHRbase
+2.38.0): the tree-path spelling of the context is refused by both, so the
+form writes the keys the flat grammar names. One element type is out of
+reach on EHRbase: its flat converter refuses every spelling of a
+`DV_STATE` — the plain path, `|code`, `|value` and `|other` all answer
+`Could not consume Parts` — so a template carrying one, as `vcf_report`'s
+*Test method / State* does, cannot store that element there. The form still
+shows the field, and the refusal says which key the server could not read.
 
 ### Terminology domain (FerroEHR)
 
@@ -839,7 +851,7 @@ After logging in, the left sidebar gives access to the sections, each organized 
 - **Contribution** – post/get contributions (JSON or XML), audit metadata.
 - **Admin** – administrative operations: update/delete templates, update/delete EHRs, delete stored queries and directories, delete contributions.
 - **Log** – browse the activity log recorded in Redis, filterable by user/outcome/order.
-- **Form** – generates a data-entry form from a template's WebTemplate, saves it under `forms/` and posts the flat composition it describes (FerroEHR only, see [Forms built from the template](#forms-built-from-the-template-ferroehr)).
+- **Form** – generates a data-entry form from a template's WebTemplate, saves it under `forms/` and posts the flat composition it describes (both platforms, see [Forms built from the template](#forms-built-from-the-template-both-platforms)).
 
 The right sidebar caches the ids of the artefacts (EHRs, templates, compositions, queries, and on a FerroEHR session the demographic parties, each shown with its kind, plus the definitions the server stores: ADL 2 templates and ADL 1.4 / ADL 2 archetypes) seen in the current session, and the info modals (the "i" buttons) list them. Results are shown in a window where you can copy or download them as a file.
 
@@ -919,10 +931,11 @@ openEHRTool-v2/
 │   │   ├── backend_ehrbase/                EHRBase HTTP client
 │   │   ├── backend_redis/                  Redis client
 │   │   ├── config.py                       env/cfg configuration (SECRET_KEY, ...)
+│   │   ├── formdoc.py                      the form document: shared by both platforms
 │   │   ├── security.py                     JWT creation/validation
 │   │   └── utils.py                        log filters, search parser, helpers
-│   ├── forms/                              one JSON file per saved form (runtime)
 │   └── tests/                              unit + integration tests (pytest)
+├── forms/                                  one JSON file per saved form (runtime)
 ├── frontend-vue/           Vue 3 frontend (Vite)
 │   ├── src/views/                          one view per sidebar section
 │   ├── src/components/                     modals, sidebar, charts, form node

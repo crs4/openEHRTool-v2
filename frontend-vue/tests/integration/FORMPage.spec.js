@@ -188,13 +188,46 @@ describe('FORMPage (integration)', () => {
     axios.delete = vi.fn(async (url, config = {}) => responseFor(url, config));
   });
 
-  it('su una sessione ehrbase dice che i form non ci sono, invece di offeringli', async () => {
+  it('su una sessione ehrbase offre gli stessi metodi dei form', async () => {
     localStorage.setItem('platform', 'ehrbase');
     const { wrapper } = makeWrapper();
     await flush();
 
-    expect(wrapper.text()).toContain('FORMS ARE ONLY AVAILABLE ON A FERROEHR SESSION');
-    expect(wrapper.find('.form-editor').exists()).toBe(false);
+    // i form non sono una risorsa della piattaforma: le route e i file sono
+    // gli stessi, cambia solo da quale server arriva il WebTemplate
+    expect(wrapper.text()).not.toContain('ONLY AVAILABLE ON A FERROEHR SESSION');
+    expect(wrapper.findAll('.method-item button').map((b) => b.text())).toEqual([
+      'Create Form', 'Update Form', 'Run Form', 'Delete Form',
+    ]);
+  });
+
+  it('su una sessione ehrbase crea il form e posta la stessa flat', async () => {
+    localStorage.setItem('platform', 'ehrbase');
+    const { wrapper } = makeWrapper();
+    await flush();
+    await selectMethod(wrapper, 'Create Form');
+    await wrapper.find('.form-group select').setValue('ePrescription');
+    await buttonByText(wrapper, 'Generate form').trigger('click');
+    await flush();
+
+    await wrapper.find('.form-group input[placeholder^="01a237f2"]').setValue('ehr-1');
+    await fieldByTitle(wrapper, 'prescription/category|code').setValue('433');
+    await buttonByText(wrapper, 'insert composition').trigger('click');
+    await until(() => wrapper.find('.results-content pre').text().includes('compositionid'));
+
+    // la stessa flat, la stessa route: EHRbase accetta ctx/ e gli indici di
+    // occorrenza esattamente come FerroEHR
+    const [, postedBody, postedConfig] = axios.post.mock.calls
+      .find(([url]) => url.includes('/composition/'));
+    expect(JSON.parse(postedBody.composition)).toEqual({
+      'ctx/language': 'en',
+      'prescription/category|code': '433',
+    });
+    expect(postedConfig.params).toEqual({
+      ehrid: 'ehr-1',
+      templateid: 'ePrescription',
+      format: 'flat',
+    });
   });
 
   it('Create Form offre i template che il server conserva', async () => {

@@ -45,6 +45,11 @@ services:
       # The frontend origin carries the Traefik port: it must match the address
       # you open in the browser, or the browser blocks every call to the backend.
       - CORS_ORIGINS=http://frontend.localhost:8088
+      # The folder of the form files: the named volume below keeps the saved
+      # forms across a rebuild instead of leaving them in the image.
+      - OPENEHRTOOL_FORMS_DIR=/app/forms
+    volumes:
+      - openehrtool-forms:/app/forms
     # ports:
     #   - 5000:5000
     depends_on:
@@ -106,6 +111,10 @@ services:
     volumes:
       - ./.pgdata:/var/lib/postgresql/data    
 
+
+volumes:
+  # The tool's form files: one JSON document per saved form.
+  openehrtool-forms:
 
 networks:
   traefik-net:

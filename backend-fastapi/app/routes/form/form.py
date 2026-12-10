@@ -2,7 +2,12 @@
 
 A form is not a server resource: it is a file under ``forms/`` holding the
 field tree generated from a template's WebTemplate plus the values typed
-into it. Posting a composition built from a form goes through the existing
+into it. Both platforms speak the same flat representation, so one file
+serves the same template on EHRbase and on FerroEHR: only reading the
+WebTemplate to generate the tree depends on the platform, and that is the
+one step dispatched between the two backends.
+
+Posting a composition built from a form goes through the existing
 ``POST /composition/?format=flat`` route, which is already tested against
 both platforms, so there is no second insert path here.
 """
@@ -14,10 +19,11 @@ from fastapi.responses import JSONResponse
 from app.utils import get_logger
 from app.utils import insertlogline
 from app.utils import get_exception_status_code
-from app.utils import is_ferroehr
-from app.backend_ferroehr.form.form import (
+from app.utils import select_backend
+from app.backend_ehrbase.form.form import generate_form_ehrbase
+from app.backend_ferroehr.form.form import generate_form_ferroehr
+from app.formdoc import (
     check_template_id,
-    generate_form_ferroehr,
     keep_surviving_values,
     load_form,
     save_form,
@@ -31,19 +37,18 @@ from app.models.form.form import FormValuesPost
 router = APIRouter()
 
 
-def _require_ferroehr(session: dict, what: str) -> None:
-    """Refuse a FerroEHR-only form operation on an EHRbase session.
-
-    A form is generated from the WebTemplate and posted in the flat
-    representation; the EHRbase backend of the tool does not serve that
-    combination yet, so the request is refused with the reason instead of
-    building a form that cannot be posted.
-    """
-    if not is_ferroehr(session):
-        raise HTTPException(
-            status_code=400,
-            detail=f"{what} is only supported on FerroEHR",
-        )
+async def _generate_form(session: dict, request: Request, templateid: str) -> dict:
+    """Generate a form from the WebTemplate the session's platform serves."""
+    return await select_backend(
+        session, generate_form_ehrbase, generate_form_ferroehr
+    )(
+        request,
+        session["auth"],
+        session["url_base"],
+        session["url_base_ecis"],
+        templateid,
+        session["ehrbase_version"],
+    )
 
 
 @router.get("/forms")
@@ -52,10 +57,10 @@ async def get_forms(
     redis_client: redis.StrictRedis = Depends(get_redis_client),
     session: dict = Depends(get_session_dep),
 ):
+    """The forms the tool has saved: files of the tool, not of the platform."""
     logger = get_logger(request)
     logger.debug("inside get_forms")
     try:
-        _require_ferroehr(session, "Listing saved forms")
         forms = list_forms()
         insertlogline(redis_client, "Get forms: saved forms listed")
         return JSONResponse(content={"form": {"status": "success", "forms": forms}}, status_code=200)
@@ -81,7 +86,6 @@ async def get_form(
     logger = get_logger(request)
     logger.debug("inside get_form")
     try:
-        _require_ferroehr(session, "Reading a saved form")
         form = load_form(templateid)
         insertlogline(redis_client, f"Get form: form {templateid} read")
         return JSONResponse(content={"form": form}, status_code=200)
@@ -105,23 +109,14 @@ async def post_form(
     session: dict = Depends(get_session_dep),
 ):
     """Generate the field tree of a form from the template and save it."""
-    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside post_form")
     try:
-        _require_ferroehr(session, "Creating a form")
         # Checked before the WebTemplate is requested: the id is also the name
         # of the file the form is saved under, and asking the platform for
         # `../evil` would report its own 404 instead of the real reason.
         check_template_id(templateid)
-        response = await generate_form_ferroehr(
-            request,
-            auth,
-            session["url_base"],
-            session["url_base_ecis"],
-            templateid,
-            session["ehrbase_version"],
-        )
+        response = await _generate_form(session, request, templateid)
         save_form(response["form"])
         insertlogline(
             redis_client, f"Create form: form {templateid} generated and saved"
@@ -149,20 +144,12 @@ async def put_form(
     session: dict = Depends(get_session_dep),
 ):
     """Regenerate a saved form from the template, keeping surviving values."""
-    auth = session["auth"]
     logger = get_logger(request)
     logger.debug("inside put_form")
     try:
-        _require_ferroehr(session, "Updating a form")
+        check_template_id(templateid)
         old = load_form(templateid)
-        response = await generate_form_ferroehr(
-            request,
-            auth,
-            session["url_base"],
-            session["url_base_ecis"],
-            templateid,
-            session["ehrbase_version"],
-        )
+        response = await _generate_form(session, request, templateid)
         form = response["form"]
         form["values"] = keep_surviving_values(old.get("values"), form["root"])
         form["generated_at"] = old.get("generated_at") or form["generated_at"]
@@ -195,7 +182,6 @@ async def put_form_values(
     logger = get_logger(request)
     logger.debug("inside put_form_values")
     try:
-        _require_ferroehr(session, "Saving form values")
         form = load_form(templateid)
         form["values"] = data.values
         save_form(form)
@@ -241,7 +227,6 @@ async def delete_form_route(
     logger = get_logger(request)
     logger.debug("inside delete_form")
     try:
-        _require_ferroehr(session, "Deleting a form")
         delete_form(templateid)
         insertlogline(redis_client, f"Delete form: form {templateid} deleted")
         return JSONResponse(

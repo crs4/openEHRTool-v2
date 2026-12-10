@@ -1,8 +1,9 @@
 """Integration test per le route dei form.
 
 Un form e' un file dello strumento sotto ``forms/``, generato dal WebTemplate
-del template: per questo le route vivono solo su una sessione FerroEHR, e la
-generazione ha bisogno del WebTemplate (i template ADL 2 non ce l'hanno).
+del template. Le route funzionano su entrambe le piattaforme: solo la
+generazione dipende dal server da cui arriva il WebTemplate (i template ADL 2
+non ce l'hanno), mentre il documento e i suoi valori sono gli stessi.
 """
 
 from __future__ import annotations
@@ -10,8 +11,10 @@ from __future__ import annotations
 import json
 
 import pytest
+from fastapi import HTTPException
 
-from app.backend_ferroehr.form import form as form_backend
+from app.backend_ehrbase.form import form as ehrbase_form_backend
+from app.backend_ferroehr.form import form as ferroehr_form_backend
 from app.routes.form import form as form_route
 from tests.integration.support import log_lines
 
@@ -71,7 +74,24 @@ def webtemplate(monkeypatch):
         assert fmt == "webtemplate"
         return {"status_code": 200, "status": "success", "template": WEBTEMPLATE}
 
-    monkeypatch.setattr(form_backend, "get_template_ferroehr", fake_get_template)
+    monkeypatch.setattr(ferroehr_form_backend, "get_template_ferroehr", fake_get_template)
+
+
+@pytest.fixture
+def webtemplate_ehrbase(monkeypatch):
+    """Il WebTemplate che EHRbase serve per il template."""
+
+    async def fake_get_template(request, auth, url_base, url_ecis, template_id,
+                                fmt, version):
+        if template_id == "adl2_only":
+            # EHRbase dichiara la rotta adl2 e risponde 501: di WebTemplate
+            # non c'e' nulla
+            raise HTTPException(status_code=400, detail="EHRbase does not implement "
+                                "the ADL2.0 template API: the server answers 501")
+        assert fmt == "webtemplate"
+        return {"status_code": 200, "status": "success", "template": WEBTEMPLATE}
+
+    monkeypatch.setattr(ehrbase_form_backend, "get_template_ehrbase", fake_get_template)
 
 
 def test_post_form_genera_e_salva_il_file(
@@ -100,14 +120,51 @@ def test_post_form_di_un_template_adl2_spiega_il_motivo(
     assert not (forms_dir / "adl2_only.json").exists()
 
 
-def test_post_form_su_sessione_ehrbase_e_rifiutato(
-    client, auth_headers, fake_redis, forms_dir, webtemplate
+def test_post_form_su_sessione_ehrbase_genera_lo_stesso_file(
+    client, auth_headers, fake_redis, forms_dir, webtemplate_ehrbase
 ):
+    """EHRbase ha le stesse route dei form: il file salvato e' identico."""
     response = client.post("/form/?templateid=ePrescription", headers=auth_headers)
 
+    assert response.status_code == 200
+    form = response.json()["form"]
+    assert form["root"]["path"] == "prescription"
+    assert form["values"]["ctx/language"] == "en"
+    saved = json.loads((forms_dir / "ePrescription.json").read_text())
+    assert saved["template_id"] == "ePrescription"
+    assert any("Create form: form ePrescription generated and saved" in line
+             for line in log_lines(fake_redis))
+
+
+def test_post_form_ehrbase_senza_webtemplate_lascia_passire_il_motivo(
+    client, auth_headers, fake_redis, forms_dir, webtemplate_ehrbase
+):
+    """Il motivo vero del server, non un messaggio generico del tool."""
+    response = client.post("/form/?templateid=adl2_only", headers=auth_headers)
+
     assert response.status_code == 400
-    assert "FerroEHR" in response.json()["form"]["detail"]
-    assert list(forms_dir.iterdir()) == []
+    detail = response.json()["form"]["detail"]
+    assert "ADL2.0 template API" in detail
+    assert not any(path.name == "adl2_only.json" for path in forms_dir.iterdir())
+
+
+def test_un_form_creato_su_una_piattaforma_si_legge_sull_altra(
+    client, auth_headers, ferroehr_auth_headers, fake_redis, forms_dir,
+    webtemplate_ehrbase
+):
+    """Un solo documento per template: le due piattaforme condividono i file."""
+    created = client.post("/form/?templateid=ePrescription", headers=auth_headers)
+    assert created.status_code == 200
+    client.put("/form/values/?templateid=ePrescription",
+               json={"values": {"ctx/composer_name": "Dr House"}},
+               headers=auth_headers)
+
+    response = client.get("/form/?templateid=ePrescription",
+                          headers=ferroehr_auth_headers)
+
+    assert response.status_code == 200
+    assert response.json()["form"]["values"] == {"ctx/composer_name": "Dr House"}
+    assert response.json()["form"]["root"] == created.json()["form"]["root"]
 
 
 def test_get_forms_elenco_i_form_salvati(
@@ -123,11 +180,19 @@ def test_get_forms_elenco_i_form_salvati(
     assert forms[0]["template_version"] == "2.3"
 
 
-def test_get_forms_su_sessione_ehrbase_e_rifiutato(client, auth_headers, fake_redis):
+def test_get_forms_su_sessione_ehrbase_elenco_gli_stessi_file(
+    client, auth_headers, ferroehr_auth_headers, fake_redis, forms_dir, webtemplate
+):
+    """I form salvati sono file dello strumento: la lista non dipende dalla
+    piattaforma con cui sono stati creati."""
+    client.post("/form/?templateid=ePrescription", headers=ferroehr_auth_headers)
+
     response = client.get("/form/forms", headers=auth_headers)
 
-    assert response.status_code == 400
-    assert "FerroEHR" in response.json()["form"]["detail"]
+    assert response.status_code == 200
+    assert [item["template_id"] for item in response.json()["form"]["forms"]] == [
+        "ePrescription"
+    ]
 
 
 def test_get_form_riporta_il_file_salvato(
@@ -172,6 +237,20 @@ def test_put_form_rigenera_e_mantiene_i_valori_ancora_validi(
              for line in log_lines(fake_redis))
 
 
+def test_put_form_su_sessione_ehrbase_rigenera(
+    client, auth_headers, fake_redis, forms_dir, webtemplate_ehrbase
+):
+    client.post("/form/?templateid=ePrescription", headers=auth_headers)
+    client.put("/form/values/?templateid=ePrescription",
+               json={"values": {"ctx/composer_name": "Dr House", "prescription/gone": "x"}},
+               headers=auth_headers)
+
+    response = client.put("/form/?templateid=ePrescription", headers=auth_headers)
+
+    assert response.status_code == 200
+    assert response.json()["form"]["values"] == {"ctx/composer_name": "Dr House"}
+
+
 def test_put_form_values_salva_solo_i_valori(
     client, ferroehr_auth_headers, fake_redis, forms_dir, webtemplate
 ):
@@ -204,6 +283,18 @@ def test_delete_form_rimuove_il_file(
              for line in log_lines(fake_redis))
 
 
+def test_delete_form_su_sessione_ehrbase_rimuove_il_file(
+    client, auth_headers, ferroehr_auth_headers, fake_redis, forms_dir, webtemplate
+):
+    """Un form creato da FerroEHR si elimina anche da una sessione EHRbase."""
+    client.post("/form/?templateid=ePrescription", headers=ferroehr_auth_headers)
+
+    response = client.delete("/form/?templateid=ePrescription", headers=auth_headers)
+
+    assert response.status_code == 200
+    assert list(forms_dir.iterdir()) == []
+
+
 @pytest.mark.parametrize("templateid", ["..", "../evil", "a/b"])
 def test_un_template_id_che_sarebbe_un_percorso_e_rifiutato(
     client, ferroehr_auth_headers, fake_redis, forms_dir, webtemplate, templateid
@@ -226,6 +317,22 @@ def test_generare_un_form_non_chiede_il_webtemplate_di_un_id_sospetto(
     monkeypatch.setattr(form_route, "generate_form_ferroehr", fail)
 
     response = client.post(f"/form/?templateid={templateid}", headers=ferroehr_auth_headers)
+
+    assert response.status_code == 400
+    assert "Invalid template id" in response.json()["form"]["detail"]
+    assert list(forms_dir.iterdir()) == []
+
+
+@pytest.mark.parametrize("templateid", ["..", "../evil", "a/b"])
+def test_generare_un_form_su_ehrbase_non_chiede_il_webtemplate_di_un_id_sospetto(
+    client, auth_headers, fake_redis, forms_dir, monkeypatch, templateid
+):
+    async def fail(*args, **kwargs):  # pragma: no cover - la route non deve arrivarci
+        raise AssertionError("the platform must not be asked for this id")
+
+    monkeypatch.setattr(form_route, "generate_form_ehrbase", fail)
+
+    response = client.post(f"/form/?templateid={templateid}", headers=auth_headers)
 
     assert response.status_code == 400
     assert "Invalid template id" in response.json()["form"]["detail"]
