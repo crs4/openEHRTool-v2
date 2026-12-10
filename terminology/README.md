@@ -7,7 +7,7 @@ the form editor can offer a dropdown instead of asking for a code number.
 | --- | --- |
 | `OpenEHRTerminologyRelease3.0.xml` | the release as the openEHR foundation publishes it (version 3.0.0, 2023-03-05) |
 | `build_terminology_table.py` | reads that XML and writes the table below; run it again for a new release |
-| `openehr-terminology-3.0.json` | the table: one row per codeset, with its codes |
+| `frontend-vue/terminology/openehr-terminology-3.0.json` | the table the page reads: one row per codeset, with its codes, written into the frontend so its Docker image carries it |
 
 ## The table
 

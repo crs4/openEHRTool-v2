@@ -1,7 +1,9 @@
 // The openEHR common terminology, for the dropdowns of the form editor.
 //
-// The table lives in the repository's terminology/ folder, built from the
-// openEHR terminology release XML by terminology/build_terminology_table.py.
+// The table lives in this project's terminology/ folder, next to the code
+// that reads it, so the Docker image builds from this folder alone; it is
+// written by terminology/build_terminology_table.py from the release XML kept
+// in the repository's terminology/ folder.
 // One row per common codeset: the property of a composition it answers for
 // (`category`, `setting`, ...) and the codes behind it (`433` = event).
 //
@@ -11,7 +13,7 @@
 // the template does offer its own list (the archetype `category` usually
 // allows one code only), that list wins: it is narrower than the common
 // codeset, and a code outside it is refused by the server.
-import release from '../../terminology/openehr-terminology-3.0.json';
+import release from '../terminology/openehr-terminology-3.0.json';
 
 // The RM types that hold a code phrase: only these properties are answered by
 // a common codeset, so a free-text element that happens to be called "reason"

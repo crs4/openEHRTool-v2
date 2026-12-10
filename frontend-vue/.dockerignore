@@ -1,0 +1,9 @@
+# The image installs its own dependencies with `npm ci`: a node_modules copied
+# from the host would replace those, and one built for another platform or
+# architecture would break the build.
+node_modules
+
+# Output of a local `npm run build` or `npm run test:coverage`: the image
+# builds its own.
+dist
+coverage

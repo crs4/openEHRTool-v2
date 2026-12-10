@@ -13,6 +13,10 @@ Run it again whenever a new release XML arrives:
 
     python3 terminology/build_terminology_table.py <release.xml>
 
+The table is written to ``frontend-vue/terminology/``, where the form editor
+reads it from: the frontend builds its Docker image from its own folder, so a
+table the page imports has to sit inside that folder.
+
 The mapping below is the RM attribute each common codeset answers for, taken
 from the openEHR RM (``COMPOSITION.category``, ``EVENT_CONTEXT.setting``,
 ``PARTICIPATION.mode``, ...). Two names are deliberately spelled the way the
@@ -186,7 +190,8 @@ def main() -> None:
     source = Path(sys.argv[1]) if len(sys.argv) > 1 else here / "OpenEHRTerminologyRelease3.0.xml"
     release = read_release(source)
     table = build_table(release)
-    out = here / "openehr-terminology-3.0.json"
+    out = here.parent / "frontend-vue" / "terminology" / "openehr-terminology-3.0.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(
         json.dumps(
             {
