@@ -420,7 +420,7 @@ describe('FORMPage (integration)', () => {
       .toContain('ePrescription');
 
     await wrapper.find('.form-group select').setValue('ePrescription');
-    await buttonByText(wrapper, 'Load form').trigger('click');
+    await buttonByText(wrapper, 'Get form').trigger('click');
     await flush();
 
     expect(axios.get).toHaveBeenCalledWith(
@@ -436,7 +436,7 @@ describe('FORMPage (integration)', () => {
 
     await selectMethod(wrapper, 'Update Form');
     await wrapper.find('.form-group select').setValue('ePrescription');
-    await buttonByText(wrapper, 'Regenerate form').trigger('click');
+    await buttonByText(wrapper, 'Update form').trigger('click');
     await flush();
 
     expect(axios.put).toHaveBeenCalledWith(
@@ -460,6 +460,54 @@ describe('FORMPage (integration)', () => {
       expect.stringContaining('/form/'),
       expect.objectContaining({ params: { templateid: 'ePrescription' } }),
     );
+    expect(wrapper.find('.form-editor').exists()).toBe(false);
+  });
+
+  it('il filtro Del lascia vedere gli input di Delete Form', async () => {
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    const radio = wrapper.findAll('.radio-group-container input[type=radio]')
+      .find((input) => input.element.value === 'Del');
+    await radio.setValue('Del');
+    await flush();
+
+    // col filtro Delete Form e' l'unico metodo visibile, quindi il suo indice
+    // nella lista mostrata e' 0: leggerlo per posizione aprirebbe Create Form
+    expect(wrapper.findAll('.method-item button').map((b) => b.text()))
+      .toEqual(['Delete Form']);
+
+    await selectMethod(wrapper, 'Delete Form');
+
+    expect(wrapper.find('.form-group label').text()).toBe('Saved form:');
+    expect(buttonByText(wrapper, 'Delete form')).toBeTruthy();
+    expect(buttonByText(wrapper, 'Generate form')).toBeFalsy();
+  });
+
+  it('Run Form di un form non creato porta il motivo del backend', async () => {
+    axios.get = vi.fn(async (url, config = {}) => {
+      if (url.includes('/form/forms')) {
+        return responseFor(url, config);
+      }
+      if (url.includes('/form/')) {
+        throw httpError(400, {
+          form: { detail: 'No form saved for template ePrescription: create it first' },
+        });
+      }
+      return responseFor(url, config);
+    });
+    const { wrapper } = makeWrapper();
+    await flush();
+
+    await selectMethod(wrapper, 'Run Form');
+    await wrapper.find('.form-group select').setValue('ePrescription');
+    await buttonByText(wrapper, 'Get form').trigger('click');
+    await until(() => wrapper.find('.results-content pre').text().includes('No form saved'));
+
+    // la lista dei form salvati puo' essere vecchia: il motivo lo dice il
+    // backend, e la pagina lo riporta com'e'
+    expect(wrapper.find('.results-content pre').text())
+      .toContain('No form saved for template ePrescription: create it first');
     expect(wrapper.find('.form-editor').exists()).toBe(false);
   });
 

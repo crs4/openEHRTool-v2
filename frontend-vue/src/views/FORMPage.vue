@@ -77,7 +77,7 @@
                     {{ saved.template_id }}
                   </option>
                 </select>
-                <button @click="regenerateForm" :disabled="!selectedForm || isLoading">Regenerate form</button>
+                <button @click="regenerateForm" :disabled="!selectedForm || isLoading">Update form</button>
               </div>
 
               <div class="form-group" v-else-if="mode === 'run'">
@@ -88,7 +88,7 @@
                     {{ saved.template_id }}
                   </option>
                 </select>
-                <button @click="loadForm" :disabled="!selectedForm || isLoading">Load form</button>
+                <button @click="loadForm" :disabled="!selectedForm || isLoading">Get form</button>
               </div>
 
               <div class="form-group" v-else-if="mode === 'delete'">
@@ -316,21 +316,24 @@ export default defineComponent({
     },
     getMethodsForForm() {
       // Create generates the field tree from the template, Update regenerates
-      // a saved form and keeps the values that still exist, Run loads a saved
+      // a saved form and keeps the values that still exist, Run reads a saved
       // form to fill and post. The user picks which one: the tool never
-      // decides on its own whether a form is created or replaced.
+      // decides on its own whether a form is created or replaced. The mode
+      // travels with the method, because index is the position in the list
+      // the radio filter leaves visible, not in this one: reading it by
+      // position shows the Create form input under a filtered Delete Form.
       return [
-        { label: 'Create Form', type: ['Post'], what: ['form'] },
-        { label: 'Update Form', type: ['Put'], what: ['form'] },
-        { label: 'Run Form', type: ['Run'], what: ['form'] },
-        { label: 'Delete Form', type: ['Del'], what: ['form'] },
+        { label: 'Create Form', type: ['Post'], what: ['form'], mode: 'create' },
+        { label: 'Update Form', type: ['Put'], what: ['form'], mode: 'update' },
+        { label: 'Run Form', type: ['Run'], what: ['form'], mode: 'run' },
+        { label: 'Delete Form', type: ['Del'], what: ['form'], mode: 'delete' },
       ];
     },
     selectMethod(index) {
       this.resultsOK = false;
       this.resultsName = 'form.json';
       this.selectedMethod = index;
-      this.mode = ['create', 'update', 'run', 'delete'][index] || null;
+      this.mode = (this.filteredMethods[index] || {}).mode || null;
       this.form = null;
       this.clearStore(this.values);
       this.clearStore(this.counts);
