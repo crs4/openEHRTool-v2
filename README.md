@@ -22,425 +22,17 @@ root URL). A few operations that FerroEHR does not expose — contribution
 update, bulk template delete, admin directory delete, XML contributions —
 return a clear error message instead of being silently skipped.
 
-### ADL generations (FerroEHR)
-
-FerroEHR serves the **ADL 1.4** and **ADL 2** template generations side by
-side. The tool never guesses the generation from the artefact: with a FerroEHR
-session the Template page gains three extra methods — *List Templates (ADL2)*,
-*Retrieve Template by Name (ADL2)* (source or compiled OPT JSON) and *Insert
-Template (ADL2)* (plain ADL 2 source) — and you pick which one to run. The
-*Retrieve Example Composition* method on the Composition page gets the same
-ADL choice when the session is FerroEHR.
-
-### Demographic domain (FerroEHR)
-
-The **Demographic** page (sidebar icon, last entry) covers FerroEHR's
-party endpoints: create, retrieve, update and delete parties of every kind
-(*person*, *organisation*, *role*, *group*, *agent* — the kind is always
-chosen explicitly, never inferred), retrieve/replace/delete party item
-tags, and retrieve versioned parties (latest version, versioned info,
-revision history, at a given time or by version uid). With an EHRbase
-session the page explains that the domain is FerroEHR-only.
-
-The same page also covers the rest of FerroEHR's demographic domain:
-**demographic CONTRIBUTIONs** (create and retrieve under
-`demographic/contribution`) and **party relationships** — create, retrieve,
-update and delete `party_relationship` resources (updates and deletes carry
-the current version id as `If-Match`, retrievals accept an optional
-`version_at_time`), retrieve a party's **reverse relationships**, and
-retrieve the **versioned party relationship** container (latest version,
-versioned info, revision history, at a given time or by version uid).
-
-A party is addressed by the id FerroEHR hands back, which is a *versioned*
-id (`01a23798-f653-71f2-a368-83887e1630b3::ferroehr.local::1`), not a bare
-UUID; a bare UUID is accepted too, since it addresses the same party. That
-id arrives in the `ETag` of the create answer as a weak validator
-(`W/"01a23798-…"`), so the `W/` and the quotes are stripped before the id is
-reported back — keeping them would hand back an id the next request refuses.
-Anything that is neither form is refused by the tool, naming the shape it
-should have.
-
-With a FerroEHR session the right sidebar also gains a **party** icon: the
-popup lists the parties it knows about, each with its kind
-(`01a23798-…::ferroehr.local::1 # person`). FerroEHR exposes no party
-listing endpoint, so the list comes from demographic AQL
-(`SELECT p/uid/value FROM PERSON p`, and the same for `ORGANISATION` and
-`ROLE`), cached in Redis under `key_parties` and kept in step as the tool
-creates and deletes parties. AQL accepts only those three demographic roots,
-so an *agent* or *group* party cannot be listed — it is still reachable by
-id, and one created through the tool appears in the list until the cache is
-rebuilt.
-
-### Composition item tags (FerroEHR)
-
-FerroEHR stores openEHR item tags on compositions; EHRbase does not expose
-them. With a FerroEHR session the Composition page gains *Retrieve
-Composition Tags*, *Replace Composition Tags* and *Delete Composition Tag*.
-
-### EHR and ehr_status tags (FerroEHR)
-
-FerroEHR also attaches item tags to the EHR as a whole and to each
-`ehr_status` version; EHRbase exposes neither. With a FerroEHR session the
-EHR page gains *Retrieve EHR Tags* (the whole-EHR tag index, optionally
-filtered by `tag_key`, `tag_value` and `tag_target_path`), *Retrieve
-EHRStatus Tags*, *Replace EHRStatus Tags* (paste the tag map as JSON) and
-*Delete EHRStatus Tag*. All of them address an `ehr_status` by its full
-versioned id (`uuid::origin::checksum`).
-
-### Loading the payload from a file
-
-Three methods take their payload from a file instead of the keyboard, because
-that payload is usually something you already have on disk: *Store Archetype
-ADL1.4* on the Archetype page (an `.adl` source file), *Replace EHRStatus Tags*
-on the EHR page and *Replace Composition Tags* on the Composition page (a JSON
-tag map). The file is read into the same textarea you would type in, so what
-you see is what gets sent, and you can still edit it before submitting. A tag
-file that is not valid JSON is refused on the spot, naming the parse error,
-before any request leaves the browser; an ADL file is sent as it stands and the
-server has the last word on whether the archetype is valid.
-
-### EHR subject namespaces (FerroEHR)
-
-FerroEHR deployments may declare pseudonymisation domains in
-`[privacy] subject_namespaces`. Once at least one is declared, every
-`EHR_STATUS.subject.external_ref` must name one of them and carry a **UUID**
-as its id — anything else is refused with `422`. The quickstart stacks in
-`ferroehr-compose.yml` and `ferroehr-compose-total.yml` declare the example
-namespace `urn:oid:2.999.7.1`; to create EHRs for subjects of your own
-domains, list them (comma-separated) when starting the stack:
-
-```
-FERROEHR_SUBJECT_NAMESPACES="urn:oid:2.999.7.1,urn:example:mpi" \
-docker compose -f ferroehr-compose.yml up -d
-```
-
-The subject id must still be a UUID in a declared namespace: that is
-FerroEHR's privacy rule (see the [privacy configuration
-reference](https://ferroehr.eu/docs/latest/installation/config-privacy.html)),
-not a limitation of the tool.
-
-### Contribution listing (FerroEHR)
-
-EHRbase has no endpoint to list the CONTRIBUTIONs of an EHR, FerroEHR does.
-With a FerroEHR session the Contribution page gains *List Contributions*:
-give the EHR id and optionally the `offset`/`fetch` paging parameters, and
-the newest contributions come back first.
-
-### Stored queries (FerroEHR)
-
-The AQL page works on both platforms: listing, storing, retrieving and
-running stored queries is dispatched to the right backend automatically.
-On FerroEHR the formalism is declared with the `query_type` parameter, a
-query without an explicit version is stored as `1.0.0`, and named AQL
-parameters are bound one per query-string key on GET (instead of a packed
-`query_parameters` value) while POST keeps the JSON object.
-
-The **name** a stored query may have also differs. EHRbase has always wanted
-the three-part namespace, `org.ehrbase.local::myquery`, and openEHRTool
-enforces it on an EHRbase session. FerroEHR follows the released ITS-REST
-grammar instead, `[{namespace}::]{query-name}` over `a-z A-Z 0-9 _ . -`, where
-the namespace is optional: a plain `query2` is registrable and the server
-files it under its own `misc` namespace, so the tool accepts it there too.
-Both platforms still reject the name `aql`, which ITS-REST reserves for the
-ad-hoc query route, and say so instead of answering with a generic message.
-
-*Insert Query* offers the names already stored in a dropdown (fed by the same
-sidebar cache the other query methods use) while still accepting a new one.
-Picking a name that exists matters more on FerroEHR than on EHRbase: there a
-name and version already stored answers 409 `a stored query 'x' at version
-'1.0.0' already exists`, so updating a query means storing **another version**
-of it. The page says which versions the name holds and fills the version field
-with the next one (`1.0.0` → `1.0.1`), and refreshes the dropdown after a
-successful store.
-
-### Archetype domain (FerroEHR)
-
-The **Archetype** page (sidebar icon, after Demographic) covers FerroEHR's
-raw archetype storage under `rest/extensions/v1/definition/archetype`:
-list, store, retrieve and delete **ADL 1.4** archetypes (the source text is
-posted and served as-is), convert a stored ADL 1.4 archetype to its **ADL 2**
-(AOM2) JSON form, list ADL 2 archetypes and count them. The page also covers
-the generic **ADL 2 artefact store** (`definition/artefact/adl2`): list,
-count and delete ADL 2 artefacts. As everywhere else, the ADL generation is
-never inferred: each generation has its own method. With an EHRbase session
-the page explains that the domain is FerroEHR-only.
-
-Templates follow the same rule: on FerroEHR the Template page can convert a
-stored **ADL 1.4** template into its **ADL 2** (AOM2) JSON form via
-`definition/template/adl1.4/{id}/adl2`. The only input is a dropdown of the
-ADL 1.4 template ids already stored on the server (the same list *List
-Templates* shows, e.g. `vital_signs`) — the template must already be uploaded,
-no file is needed. The conversion routes (archetype and template) are served
-under the extensions root and require **FerroEHR 5.6.0 or newer**; older
-servers answer 404.
-
-The conversion answer is a **report, not an artefact**: `roots` holds one ADL 2
-*archetype* source per archetype root the OPT embeds, and `structure` lists the
-slot fills that joined them. It is not uploadable as it stands. To go ADL 2
-with it: save each `roots[].adl2` to its own `.adls` file and upload them with
-*Insert Template (ADL2)* — FerroEHR's `definition/template/adl2` upload takes
-any ADL 2 artefact, so archetypes go through the same route, leaf clusters
-first — then write the ADL 2 `template` yourself and upload it last. Its id
-names the root archetype class (`openEHR-EHR-COMPOSITION.t_x.v1.0.0`, not
-`openEHR-EHR-TEMPLATE.…`), and its `definition` binds the slots with
-`use_archetype` from the `structure` list. Two refusals are worth expecting:
-a converted archetype whose source OPT had no author is rejected under the
-default `development` validation profile until you add a
-`description / original_author = <["name"] = <"…">>` block, and a template
-naming an archetype you have not uploaded yet is rejected once per missing id
-(`VARXR`).
-
-*Insert Template (ADL2)* asks FerroEHR with `Prefer: return=representation`,
-so a rejected artefact names every failing path instead of only counting
-them: the error reads
-`the content fails validation at 1 path(s); RESOURCE_DESCRIPTION.Original_author_valid: the description's original_author is empty`.
-Note that the root `openEHR-EHR-COMPOSITION.report.v1.0.0` source of such a
-conversion is an *archetype*: uploading it stores an ADL 2 artefact (visible
-under *List ADL2 Artefacts* on the Archetype page) but it never appears in
-*List Templates (ADL2)*, because a template needs its own `t_` id and its own
-`use_archetype` bindings. Re-uploading an id that is already stored answers
-409 with the id in the message.
-
-### Stored definitions on the right sidebar (FerroEHR)
-
-With a FerroEHR session the right sidebar gains three icons after the party
-one, each labelled with what it lists: **ADL2** templates, **1.4** archetypes
-and **2.0** archetypes. The template icon the sidebar already had is labelled
-**1.4** too, since it lists the ADL 1.4 templates an upload carried — the same
-distinction the popup titles make ("Stored ADL 1.4 templates:" against
-"Stored ADL 2 templates:"). The version sits inside the icon rather than
-beside it: at 25 pixels two similar glyphs are not told apart, and the sidebar
-has no room for a caption. They answer the three definition lists FerroEHR keeps
-on file — `GET /rsidebar/templates-adl2` (`definition/template/adl2`),
-`GET /rsidebar/archetypes-adl14` (`definition/archetype/adl1.4`) and
-`GET /rsidebar/archetypes-adl2` (`definition/archetype/adl2`) — cached in
-Redis under `key_templates_adl2`, `key_archetypes_adl14` and
-`key_archetypes_adl2`. The list endpoints are paged, so the tool asks for the
-whole list at once rather than showing the first page and calling it
-everything. A template row carries its concept
-(`openEHR-EHR-COMPOSITION.t_e_prescription.v1.0.0 # t_e_prescription`), an
-archetype row is just its id.
-
-The cache is dropped, not patched, whenever the tool changes a definition:
-*Insert Template* (either ADL flavour), *Store* / *Delete Archetype ADL1.4* and
-*Delete Artefact ADL2*. An ADL 2 artefact can be a template, an archetype or an
-OPT and its id does not say which, so both ADL 2 lists are dropped together.
-That costs one request on the next popup open, and is the only way a deleted
-definition cannot be offered again.
-
-An empty list is shown as *Nothing stored on this server*, and a refusal shows
-the reason FerroEHR gave: an empty popup cannot be told apart from one that
-never loaded. EHRbase stores no archetype and keeps no ADL 2 template source —
-only the OPT XML an upload carried — so the icons are not offered there and the
-three routes answer 400.
-
-### Forms built from the template (both platforms)
-
-The **Form** page turns a template into a data-entry form and posts the
-composition the form describes. The field tree comes from the template's
-**WebTemplate** (`definition/template/adl1.4/{id}` with
-`Accept: application/openehr.wt+json`), because that is what carries the
-labels, the value types, the candidate lists of a code phrase and the
-cardinality: one field per template element, a select for a code phrase with
-candidates, and a `+` / `−` pair on every repeatable element or group (`+`
-adds an occurrence, `−` drops the last one together with its values, because
-renumbering a middle occurrence would silently move its data). Only the
-**ADL 1.4** templates are offered: the WebTemplate JSON exists only for them,
-and neither platform serves it for an ADL 2 template (FerroEHR refuses the
-content type, EHRbase's ADL 2 route answers 501), which the page reports as
-`No WebTemplate returned for template <id>`.
-
-The user chooses what happens to a form, the tool never decides on its own:
-
-| Method | Route | What it does |
-| ------ | ----- | ------------ |
-| *Create Form* (Post) | `POST /form/?templateid=` | generates the field tree from the template and saves it |
-| *Update Form* (Put) | `PUT /form/?templateid=` | regenerates the tree, keeping the values whose element still exists |
-| *Run Form* (Run) | `GET /form/?templateid=` | loads a saved form to fill in and post |
-| *Delete Form* (Del) | `DELETE /form/?templateid=` | removes the saved form |
-
-`PUT /form/values/?templateid=` stores the values typed into a form and
-`GET /form/forms` lists the saved ones, so both dropdowns — the templates the
-server stores and the forms the tool stores — are filled from what already
-exists rather than asking for a name to type.
-
-A form file outlives the template it was built from, and the two are not on
-the same side of the line: the file belongs to the tool, the template to the
-platform. **Run Form** and **Update Form** therefore ask the platform whether
-that template is still stored and refuse when it is not, with
-`Template <id> is not stored on this platform: the form cannot be opened
-until the template is uploaded again`. The listing already says which saved
-forms have no template on the platform (`template_present: false`), so the
-page marks the entry *template missing*, disables the button and shows that
-sentence before any request is sent; the route refuses anyway in case the
-listing went stale. Deleting a form and saving its values touch only the
-tool's own file, so they work without the template. **Create Form** needs the
-template too, and there the platform's own 404 is reported in the same words:
-`Template <id> is not stored on this platform: there is no WebTemplate to
-build the form from`. The listing names a form by its file name, because that
-is the id the routes take.
-
-A form is a file of the tool, not of the CDR: one JSON document per template at
-`forms/<template_id>.json` (next to `backend-fastapi`), holding the field
-tree, the template id and version and the current values. Both platforms
-speak the same flat representation, so **one file serves the same template on
-EHRbase and on FerroEHR**: only reading the WebTemplate to generate the tree
-depends on the platform. `OPENEHRTOOL_FORMS_DIR` relocates that folder, and
-the compose files point it at a named volume (`openehrtool-forms`) so the
-saved forms survive a rebuild. A template id doubles as a file name, so it is
-checked against a strict allowlist before it is used.
-
-Under the generated form, two buttons:
-
-- **save form** stores the values typed into the fields.
-- **insert composition** posts the composition through the existing
-  `POST /composition/?ehrid=&templateid=&format=flat`, so the form page and
-  the Composition page send the same request and get the same answer: the
-  composition id on success, the reason the server gave on a refusal.
-
-The flat composition the fields currently describe is printed below the form,
-and it is the very object that gets posted. Occurrence indices are written
-only on repeatable nodes (`prescription/medication_order:0/narrative`), and
-the composition context is written the way the flat format reads it —
-`ctx/time`, `ctx/setting`, `ctx/composer_name`, `ctx/composer_id` — plus
-`ctx/language` and `ctx/territory`, which the tool always adds because the
-template's own `language` and `territory` nodes carry no input of their own.
-Two flat-format rules are handled while generating: a `DV_DURATION` becomes
-one ISO 8601 field instead of its `|year` / `|month` / `|day` components (the
-converter refuses those), and a code phrase's `|other` is marked as mutually
-exclusive with `|code`, so filling both warns before the POST instead of
-showing the 400 afterwards. Both rules, and the `ctx/` keys above, were
-probed against both servers with the same payload (FerroEHR 5.7 and EHRbase
-2.38.0): the tree-path spelling of the context is refused by both, so the
-form writes the keys the flat grammar names. One element type is out of
-reach on EHRbase: its flat converter refuses every spelling of a
-`DV_STATE` — the plain path, `|code`, `|value` and `|other` all answer
-`Could not consume Parts` — so a template carrying one, as `vcf_report`'s
-*Test method / State* does, cannot store that element there. The form still
-shows the field, and the refusal says which key the server could not read.
-
-### Terminology domain (FerroEHR)
-
-The **Terminology** page (sidebar icon, after Archetype) covers FerroEHR's
-terminology lookup under `rest/extensions/v1/terminology`: list the
-terminologies the server knows, retrieve a terminology descriptor, retrieve
-a single term (optionally at a given date), run a subsumption test between
-two codes (`ref_code` / `candidate`), retrieve a value set and validate a
-candidate code against a value set. With an EHRbase session the page
-explains that the domain is FerroEHR-only.
-
-The page needs the CDR started with its terminology server on, and both
-FerroEHR compose files do that out of the box: they start
-[FerroTERM](https://github.com/FerroHEALTH/FerroTERM), the Ferro family's
-FHIR terminology server, beside the CDR, point the CDR at it
-(`FERROEHR__TERMINOLOGY__ENDPOINT__URL`) and switch on the terminology
-extension API (`FERROEHR__API__TERMINOLOGY=true`) — without that flag every
-route under `rest/extensions/v1/terminology` answers 404 *terminology API is
-disabled*. Out of the box FerroTERM serves the licence-free shaped seed the
-ferroehr image carries (two code systems under the reserved `example.test`
-domain); the openEHR bundle's own terminologies (`openehr`, `ISO_3166-1`,
-...) are served by the CDR itself. FerroTERM's own FHIR API is published at
-`http://localhost:8091` for direct queries — 8091, not the upstream
-overlay's 8090, because in these stacks 8090 is already FerroPIX's.
-
-To serve a real edition you hold a licence for (SNOMED CT, LOINC, ICD, ...)
-instead of the seed, build its index once and start with the index set:
-
-```
-FERROTERM_RF2=/path/to/SnomedCT_Release.zip \
-  docker compose -f ferroehr-compose.yml --profile terminology-build run --rm ferroterm-build
-FERROTERM_INDEX=/data/index \
-  docker compose -f ferroehr-compose.yml up -d --wait
-```
-
-The index lands in the `ferroehr-ferroterm-index` volume. Licensing is the
-operator's: SNOMED CT needs an Affiliate Licence (free in Member countries,
-[snomed.org/get-snomed](https://snomed.org/get-snomed)), and the FerroTERM
-image itself is BUSL-1.1 — non-commercial production use is free, any other
-production use needs a commercial licence.
-
-### Messaging and cohort queries (FerroEHR)
-
-FerroEHR can export and import whole EHRs as openEHR **MESSAGEs** under
-`rest/extensions/v1/message` — its own routes, because the released openEHR
-REST API publishes no extract or message endpoint at all; EHRbase has no
-equivalent. The new **Message**
-page (sidebar icon, after Terminology) offers *Export Message* (POST a
-MESSAGE asking for data), *Retrieve EHR Export* (GET the whole-EHR export
-of an EHR as a MESSAGE), *Import Message* (into a new EHR, or into a given
-one via the `ehr_id` query parameter) and *Import Message into EHR* (the
-target EHR id travels in the path). With an EHRbase session the page
-explains that the domain is FerroEHR-only.
-
-FerroEHR also accepts **cohort AQL**, as its own extension under
-`rest/extensions/v1/query/cohort` — not under the openEHR base, where the
-same path reads as a stored query called `cohort` and answers 404. The AQL
-page gains a *Run Cohort Query* method (FerroEHR sessions only). Its body
-is the ad-hoc AQL body plus the cohort the AQL is scoped to:
-
-```json
-{
-  "q": "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c",
-  "cohort": [{ "name": "city", "value": "Groningen" }],
-  "purpose": "secondary-use",
-  "fetch": 100
-}
-```
-
-`cohort` names predicates the deployment has bound (`city`,
-`postcode_area`, `sex`, `age_band`, `organisation`); `subjects` instead
-names parties as `{"id": …, "namespace": …}`. A body with neither is
-refused by the tool with a message saying what is missing, and anything
-the server refuses arrives in the results panel with the server's reason.
-
-That surface is **off by default**: FerroEHR answers 404 *cohort queries
-are not configured on this server* until its configuration binds at least
-one predicate under `[privacy.cohort.predicates]` or sets
-`[privacy.cohort] subjects = true`. The `ferroehr-compose.yml` and
-`ferroehr-compose-total.yml` stacks here set `subjects = true`: they run an
-IHE patient identity source (`[record] subject_index = "pixm"`), which holds
-no party-to-EHR map, so a predicate is refused there and a cohort names its
-`subjects` instead — FerroEHR resolves each identifier forward through PIXm
-into the pseudonym the EHR's `EHR_STATUS` carries. A stack started from an
-older copy of those files keeps answering 404 until the line is added and the
-server restarted.
-
-The response is an ordinary result set whose `meta.cohort` block adds `size`,
-`served_ehrs`, `suppressed` and the digest of the cohort definition. Below
-`privacy.cohort.small_cell_threshold` served EHRs (5 by default) the rows are
-withheld and `suppressed` says so: on a small test stack that is the normal
-answer for a cohort of one or two EHRs, not a failure. The threshold is a
-deployment setting, and `0` turns suppression off — the two FerroEHR stacks
-here set it to `0`, since they carry a handful of EHRs and their cohort is
-meant to be seen.
-
-### Admin extensions (FerroEHR)
-
-The FerroEHR extensions API adds an administrative surface (swagger tag
-*FerroEHR: Admin*) with no EHRbase equivalent. With a FerroEHR session the
-Admin page shows four extra **On what** filters:
-
-- **Party** — *Delete Party* (`DELETE extensions/v1/admin/party/{id}`),
-  the ADMIN-tag piece missing from the shared admin routes.
-- **Report** — *Retrieve Composition Version Count*, *Retrieve Contribution
-  Report*, *Retrieve Contribution Count* and *Retrieve Versioned
-  Composition Count*, with optional `a_service` and `time_interval`
-  filters (the counts answer `text/plain`).
-- **Marks** — access delay (*Retrieve* / *Set* / *Release*), access
-  opt-out (*Retrieve* / *Set* / *Reverse*), access restriction and
-  restriction (*Retrieve* / *Set* / *Lift*) and the retention policy
-  (*Retrieve* / *Set*). The GETs take an EHR id query parameter, the
-  mutations post a JSON body.
-- **Dump** — *Dump EHRs* and *Load EHRs*: post a JSON selection document
-  and receive the dumped/loaded document.
-
-With an EHRbase session these filters and methods stay hidden and the
-routes answer `400`. The other FerroEHR admin tags (archive, integrity,
-outbox, registers, identifiers) are not covered.
-
-The dashboard info panel also shows the platform and the openEHR
-specification version the server declared at login (from its capability
-manifest), e.g. `platform: ferroehr`, `restapi_specs_version: 1.1.0`.
+The backend publishes the whole route surface the page uses as OpenAPI:
+**http://backend.localhost/docs** in the docker setups (ReDoc on `/redoc`, the
+schema itself on `/openapi.json`), **http://localhost:5000/docs** in the local
+install. Every route is listed there, grouped by tag — `auth`, `dashboard`,
+`rsidebar`, `ehr`, `template`, `composition`, `contribution`, `query`,
+`demographic`, `archetype`, `form`, `terminology`, `message`, `admin`,
+`admin-extensions`, `log` — including the ones only one of the two platforms
+answers; [The API surface](#the-api-surface) at the end of this file repeats
+the whole list. The schema declares no security scheme, so Swagger UI cannot
+attach the session token: it is a reference for routes, parameters and models,
+and `/auth/login` is the only call that can actually be tried from it.
 
 # Table of contents
 
@@ -460,9 +52,33 @@ manifest), e.g. `platform: ferroehr`, `restapi_specs_version: 1.1.0`.
 - [Using the tool](#using-the-tool)
 - [Running the tests](#running-the-tests)
 - [Project structure](#project-structure)
+- [Features](#features)
+  - [ADL generations (FerroEHR)](#adl-generations-ferroehr)
+  - [ADL generations (EHRbase)](#adl-generations-ehrbase)
+  - [Server version and route choice (EHRbase)](#server-version-and-route-choice-ehrbase)
+  - [Demographic domain (FerroEHR)](#demographic-domain-ferroehr)
+  - [Composition item tags (both platforms)](#composition-item-tags-both-platforms)
+  - [Composition item tags (EHRbase)](#composition-item-tags-ehrbase)
+  - [EHR and ehr_status tags (FerroEHR)](#ehr-and-ehr_status-tags-ferroehr)
+  - [EHR and ehr_status tags (EHRbase)](#ehr-and-ehr_status-tags-ehrbase)
+  - [Loading the payload from a file](#loading-the-payload-from-a-file)
+  - [EHR subject namespaces (FerroEHR)](#ehr-subject-namespaces-ferroehr)
+  - [EHR subject namespaces (EHRbase)](#ehr-subject-namespaces-ehrbase)
+  - [Contribution listing (FerroEHR)](#contribution-listing-ferroehr)
+  - [Stored queries (FerroEHR)](#stored-queries-ferroehr)
+  - [Stored queries (EHRbase)](#stored-queries-ehrbase)
+  - [Archetype domain (FerroEHR)](#archetype-domain-ferroehr)
+  - [Stored definitions on the right sidebar (FerroEHR)](#stored-definitions-on-the-right-sidebar-ferroehr)
+  - [Stored definitions on the right sidebar (EHRbase)](#stored-definitions-on-the-right-sidebar-ehrbase)
+  - [Forms built from the template (both platforms)](#forms-built-from-the-template-both-platforms)
+  - [Terminology domain (FerroEHR)](#terminology-domain-ferroehr)
+  - [Messaging and cohort queries (FerroEHR)](#messaging-and-cohort-queries-ferroehr)
+  - [Admin methods (both platforms)](#admin-methods-both-platforms)
+  - [Admin extensions (FerroEHR)](#admin-extensions-ferroehr)
 - [Screenshots](#screenshots)
   - [EHRbase](#ehrbase)
   - [FerroEHR](#ferroehr)
+- [The API surface](#the-api-surface)
 - [Acknowledgments](#acknowledgments)
 
 # How to install and run
@@ -978,6 +594,633 @@ openEHRTool-v2/
 └── ferroehr-compose-total.yml  everything (FerroEHR + FerroTERM + openEHRTool + Redis)
 ```
 
+# Features
+
+What the tool offers, one section per capability. A section titled
+*(FerroEHR)* or *(EHRbase)* describes what that platform does; one titled
+*(both platforms)* describes the shared surface and how each server answers it.
+Where a capability exists on both, the two sections sit side by side.
+
+## ADL generations (FerroEHR)
+
+FerroEHR serves the **ADL 1.4** and **ADL 2** template generations side by
+side. The tool never guesses the generation from the artefact: the Template
+page offers *List Templates (ADL2)*, *Retrieve Template by Name (ADL2)*
+(source or compiled OPT JSON) and *Insert Template (ADL2)* (plain ADL 2
+source) next to the ADL 1.4 three, and you pick which one to run. The
+*Retrieve Example Composition* method on the Composition page gets the same
+ADL choice when the session is FerroEHR.
+
+## ADL generations (EHRbase)
+
+EHRbase stores **ADL 1.4** templates as compiled OPT XML and has no ADL 2
+template store: it declares `definition/template/adl2` in its own OpenAPI,
+but the controller answers `501 Not Implemented`. The ADL 2 methods are not
+hidden on an EHRbase session — the tool asks, and the server's answer is what
+appears in the results panel:
+
+```
+EHRbase does not implement the ADL2.0 template API: the server answers 501 Not Implemented
+```
+
+*Convert Template to ADL2.0* is the one template method that is not offered
+there, because the conversion route is FerroEHR's own extension. What EHRbase
+keeps of a template is the OPT XML an upload carried, so the sidebar lists
+only the ADL 1.4 ones (see *Stored definitions on the right sidebar
+(EHRbase)* below).
+
+## Server version and route choice (EHRbase)
+
+An EHRbase login is validated by asking the server itself: `GET {root}/rest/status`,
+and anything other than `200` is reported as `401 Invalid credentials`. The
+version the server reports is kept in the session and shown in the dashboard's
+server panel as *Server version*, and the backend uses it to decide which of
+EHRbase's two generations of routes to call:
+
+- **above 2.5.0** everything goes through the openEHR root: every composition
+  flavour is posted to `ehr/{ehr_id}/composition` (the raw JSON one carrying
+  `format=JSON`), example compositions come from
+  `definition/template/adl1.4/{id}/example`, and the WebTemplate a form is
+  built from is read with `Accept: application/openehr.wt+json`;
+- **2.5.0 and older** predates part of that API, so the `flat` and `structured`
+  composition posts and the example generation fall back to the ECIS root,
+  `rest/ecis/v1/` (where the EHR id travels in an `ehrId` query parameter), the
+  raw JSON post asks for `format=RAW`, and the WebTemplate is read from
+  `rest/ecis/v1/template/{id}`.
+
+Nothing on the page changes with the server version — the same method, the same
+format radio, a different URL underneath. FerroEHR is not version-gated this
+way: its login does an authenticated `OPTIONS` against the capability manifest,
+and the server and specification versions it declares there are only recorded
+for the dashboard's server panel.
+
+## Demographic domain (FerroEHR)
+
+The **Demographic** page (sidebar icon, last entry) covers FerroEHR's
+party endpoints: create, retrieve, update and delete parties of every kind
+(*person*, *organisation*, *role*, *group*, *agent* — the kind is always
+chosen explicitly, never inferred), retrieve/replace/delete party item
+tags, and retrieve versioned parties (latest version, versioned info,
+revision history, at a given time or by version uid). With an EHRbase
+session the page explains that the domain is FerroEHR-only.
+
+The same page also covers the rest of FerroEHR's demographic domain:
+**demographic CONTRIBUTIONs** (create and retrieve under
+`demographic/contribution`) and **party relationships** — create, retrieve,
+update and delete `party_relationship` resources (updates and deletes carry
+the current version id as `If-Match`, retrievals accept an optional
+`version_at_time`), retrieve a party's **reverse relationships**, and
+retrieve the **versioned party relationship** container (latest version,
+versioned info, revision history, at a given time or by version uid).
+
+A party is addressed by the id FerroEHR hands back, which is a *versioned*
+id (`01a23798-f653-71f2-a368-83887e1630b3::ferroehr.local::1`), not a bare
+UUID; a bare UUID is accepted too, since it addresses the same party. That
+id arrives in the `ETag` of the create answer as a weak validator
+(`W/"01a23798-…"`), so the `W/` and the quotes are stripped before the id is
+reported back — keeping them would hand back an id the next request refuses.
+Anything that is neither form is refused by the tool, naming the shape it
+should have.
+
+With a FerroEHR session the right sidebar also gains a **party** icon: the
+popup lists the parties it knows about, each with its kind
+(`01a23798-…::ferroehr.local::1 # person`). FerroEHR exposes no party
+listing endpoint, so the list comes from demographic AQL
+(`SELECT p/uid/value FROM PERSON p`, and the same for `ORGANISATION` and
+`ROLE`), cached in Redis under `key_parties` and kept in step as the tool
+creates and deletes parties. AQL accepts only those three demographic roots,
+so an *agent* or *group* party cannot be listed — it is still reachable by
+id, and one created through the tool appears in the list until the cache is
+rebuilt.
+
+## Composition item tags (both platforms)
+
+Item tags on compositions are offered by both servers, and the Composition
+page always shows *Retrieve Composition Tags*, *Replace Composition Tags* and
+*Delete Composition Tag*. What differs is where the server keeps them and
+what the payload looks like.
+
+On **FerroEHR** they live under the openEHR tree,
+`rest/openehr/v1/ehr/{ehr_id}/composition/{composition_id}/tags`, and the tag
+set is a **map**: *Replace Composition Tags* takes
+`{"project": "openEHRTool demo", "reviewed": "true"}` and *Delete Composition
+Tag* names the key in the path.
+
+## Composition item tags (EHRbase)
+
+EHRbase has the same three operations under its **experimental Item Tag API**:
+`rest/experimental/tags/ehr/{ehr_id}/composition/{versioned_object_uid}/item_tag`,
+a root of its own next to the openEHR one, and **off by default**. Turn it on
+in `.env.ehrbase`, which the EHRbase stacks here now do:
+
+```
+EHRBASE_REST_EXPERIMENTAL_TAGS_ENABLED=true
+```
+
+With the flag off there is no route to answer, and the results panel says so
+instead of showing an empty list. The composition is addressed by the id the
+tool already holds: a bare UUID is accepted, the full
+`uuid::origin::checksum` too. The API is **bulk**, and the tool papers over
+the difference from FerroEHR:
+
+- *Retrieve Composition Tags* returns the whole list, every row carrying its
+  own `id`, `target`, `owner_id` and `target_type`.
+- *Replace Composition Tags* upserts an **array** of `{"key": …, "value": …}`
+  objects, not the map FerroEHR takes — the same textarea, a different shape.
+- *Delete Composition Tag* takes tag **ids** in the body, so the tool looks
+  the id of the requested key up with a GET first; a key nothing carries is
+  reported as `No tag with key '<key>' on composition <id>` rather than
+  passing as a silent success.
+
+## EHR and ehr_status tags (FerroEHR)
+
+FerroEHR also attaches item tags to the EHR as a whole and to each
+`ehr_status` version. With a FerroEHR session the EHR page gains *Retrieve
+EHR Tags* (the whole-EHR tag index, optionally filtered by `tag_key`,
+`tag_value` and `tag_target_path`). *Retrieve EHRStatus Tags*, *Replace
+EHRStatus Tags* (paste the tag map as JSON) and *Delete EHRStatus Tag* are
+offered on both platforms, and all of them address an `ehr_status` by its
+full versioned id (`uuid::origin::checksum`).
+
+## EHR and ehr_status tags (EHRbase)
+
+The `ehr_status` half of that surface exists on EHRbase as well, on the same
+experimental root with `ehr_status/{versioned_object_uid}` in the path, and
+the three methods are offered there too. The `Status Id` the page asks for is
+the `uid/value` of the status — the full `uuid::origin::checksum`, not the
+bare UUID — which is what *Retrieve EHRStatus* prints, and the payload is the
+array of `{"key": …, "value": …}` objects described above. Whole-EHR tags do
+not exist on EHRbase: *Retrieve EHR Tags* stays hidden and the route answers
+
+```
+400 EHR-level tags are only supported on FerroEHR; on EHRbase tags belong to a composition or an ehr_status
+```
+
+## Loading the payload from a file
+
+Three methods take their payload from a file instead of the keyboard, because
+that payload is usually something you already have on disk: *Store Archetype
+ADL1.4* on the Archetype page (an `.adl` source file), *Replace EHRStatus Tags*
+on the EHR page and *Replace Composition Tags* on the Composition page (a JSON
+tag set — the map FerroEHR takes, or the array of `{"key": …, "value": …}`
+objects EHRbase takes). The file is read into the same textarea you would type
+in, so what you see is what gets sent, and you can still edit it before
+submitting. A tag file that is not valid JSON is refused on the spot, naming
+the parse error, before any request leaves the browser; an ADL file is sent as
+it stands and the server has the last word on whether the archetype is valid.
+
+## EHR subject namespaces (FerroEHR)
+
+FerroEHR deployments may declare pseudonymisation domains in
+`[privacy] subject_namespaces`. Once at least one is declared, every
+`EHR_STATUS.subject.external_ref` must name one of them and carry a **UUID**
+as its id — anything else is refused with `422`. The quickstart stacks in
+`ferroehr-compose.yml` and `ferroehr-compose-total.yml` declare the example
+namespace `urn:oid:2.999.7.1`; to create EHRs for subjects of your own
+domains, list them (comma-separated) when starting the stack:
+
+```
+FERROEHR_SUBJECT_NAMESPACES="urn:oid:2.999.7.1,urn:example:mpi" \
+docker compose -f ferroehr-compose.yml up -d
+```
+
+The subject id must still be a UUID in a declared namespace: that is
+FerroEHR's privacy rule (see the [privacy configuration
+reference](https://ferroehr.eu/docs/latest/installation/config-privacy.html)),
+not a limitation of the tool.
+
+## EHR subject namespaces (EHRbase)
+
+EHRbase declares no list of namespaces and checks nothing against one:
+`EHR_STATUS.subject.external_ref` takes any `namespace` and any `id`, and the
+tool writes them there as typed, with `type: PERSON` and `scheme: id_scheme`
+as the fixed placeholders EHRbase expects around them. The lookup is the
+query-parameter form of the openEHR route,
+`GET rest/openehr/v1/ehr?subject_id=…&subject_namespace=…`, so both values
+travel together and both have to match what the EHR was created with: the
+same id under another namespace answers `No EHR with supplied subject
+parameters`. That freedom to invent a namespace, and the exactness of the
+match, is what FerroEHR's privacy rule above tightens.
+
+## Contribution listing (FerroEHR)
+
+EHRbase has no endpoint to list the CONTRIBUTIONs of an EHR, FerroEHR does.
+With a FerroEHR session the Contribution page gains *List Contributions*:
+give the EHR id and optionally the `offset`/`fetch` paging parameters, and
+the newest contributions come back first.
+
+## Stored queries (FerroEHR)
+
+The AQL page works on both platforms: listing, storing, retrieving and
+running stored queries is dispatched to the right backend automatically.
+On FerroEHR the formalism is declared with the `query_type` parameter, a
+query without an explicit version is stored as `1.0.0`, and named AQL
+parameters are bound one per query-string key on GET (instead of a packed
+`query_parameters` value) while POST keeps the JSON object.
+
+The **name** a stored query may have also differs. EHRbase has always wanted
+the three-part namespace, `org.ehrbase.local::myquery`, and openEHRTool
+enforces it on an EHRbase session. FerroEHR follows the released ITS-REST
+grammar instead, `[{namespace}::]{query-name}` over `a-z A-Z 0-9 _ . -`, where
+the namespace is optional: a plain `query2` is registrable and the server
+files it under its own `misc` namespace, so the tool accepts it there too.
+Both platforms still reject the name `aql`, which ITS-REST reserves for the
+ad-hoc query route, and say so instead of answering with a generic message.
+
+*Insert Query* offers the names already stored in a dropdown (fed by the same
+sidebar cache the other query methods use) while still accepting a new one.
+A name and version already stored is refused on both platforms — FerroEHR
+answers 409 `a stored query 'x' at version '1.0.0' already exists`, EHRbase
+409 `Version already exists` — so updating a query means storing **another
+version** of it. The page says which versions the name holds and fills the
+version field with the next one (`1.0.0` → `1.0.1`), and refreshes the
+dropdown after a successful store.
+
+## Stored queries (EHRbase)
+
+On an EHRbase session the same page talks to `definition/query` for the
+stored queries and `query/aql` for the ad-hoc one. Three differences are
+absorbed by the backend:
+
+- the name must be `namespace::name` with a **three-part** namespace
+  (`org.ehrbase.local::myquery`), and the tool refuses anything else with
+  that example in the message instead of letting the server be the one to
+  object;
+- storing sends `PUT definition/query/{name}` with the formalism in `type`
+  and `format=RAW`, where FerroEHR declares it as `query_type`;
+- named AQL parameters travel as one packed `query_parameters=a=1,b=2`
+  string on GET, where FerroEHR takes one query-string key per parameter;
+  POST carries the JSON object on both.
+
+Versions work the same way on both servers: EHRbase keeps every version of a
+name, so *Retrieve Query Versions by Name* answers the whole list (newest
+first, each row with its `q`, `type` and `saved` stamp) and *Delete Stored
+Query* on the Admin page needs the name **and** the version.
+
+## Archetype domain (FerroEHR)
+
+The **Archetype** page (sidebar icon, after Demographic) covers FerroEHR's
+raw archetype storage under `rest/extensions/v1/definition/archetype`:
+list, store, retrieve and delete **ADL 1.4** archetypes (the source text is
+posted and served as-is), convert a stored ADL 1.4 archetype to its **ADL 2**
+(AOM2) JSON form, list ADL 2 archetypes and count them. The page also covers
+the generic **ADL 2 artefact store** (`definition/artefact/adl2`): list,
+count and delete ADL 2 artefacts. As everywhere else, the ADL generation is
+never inferred: each generation has its own method. With an EHRbase session
+the page explains that the domain is FerroEHR-only.
+
+Templates follow the same rule: on FerroEHR the Template page can convert a
+stored **ADL 1.4** template into its **ADL 2** (AOM2) JSON form via
+`definition/template/adl1.4/{id}/adl2`. The only input is a dropdown of the
+ADL 1.4 template ids already stored on the server (the same list *List
+Templates* shows, e.g. `vital_signs`) — the template must already be uploaded,
+no file is needed. The conversion routes (archetype and template) are served
+under the extensions root and require **FerroEHR 5.6.0 or newer**; older
+servers answer 404.
+
+The conversion answer is a **report, not an artefact**: `roots` holds one ADL 2
+*archetype* source per archetype root the OPT embeds, and `structure` lists the
+slot fills that joined them. It is not uploadable as it stands. To go ADL 2
+with it: save each `roots[].adl2` to its own `.adls` file and upload them with
+*Insert Template (ADL2)* — FerroEHR's `definition/template/adl2` upload takes
+any ADL 2 artefact, so archetypes go through the same route, leaf clusters
+first — then write the ADL 2 `template` yourself and upload it last. Its id
+names the root archetype class (`openEHR-EHR-COMPOSITION.t_x.v1.0.0`, not
+`openEHR-EHR-TEMPLATE.…`), and its `definition` binds the slots with
+`use_archetype` from the `structure` list. Two refusals are worth expecting:
+a converted archetype whose source OPT had no author is rejected under the
+default `development` validation profile until you add a
+`description / original_author = <["name"] = <"…">>` block, and a template
+naming an archetype you have not uploaded yet is rejected once per missing id
+(`VARXR`).
+
+*Insert Template (ADL2)* asks FerroEHR with `Prefer: return=representation`,
+so a rejected artefact names every failing path instead of only counting
+them: the error reads
+`the content fails validation at 1 path(s); RESOURCE_DESCRIPTION.Original_author_valid: the description's original_author is empty`.
+Note that the root `openEHR-EHR-COMPOSITION.report.v1.0.0` source of such a
+conversion is an *archetype*: uploading it stores an ADL 2 artefact (visible
+under *List ADL2 Artefacts* on the Archetype page) but it never appears in
+*List Templates (ADL2)*, because a template needs its own `t_` id and its own
+`use_archetype` bindings. Re-uploading an id that is already stored answers
+409 with the id in the message.
+
+## Stored definitions on the right sidebar (FerroEHR)
+
+With a FerroEHR session the right sidebar gains three icons after the party
+one, each labelled with what it lists: **ADL2** templates, **1.4** archetypes
+and **2.0** archetypes. The template icon the sidebar already had is labelled
+**1.4** too, since it lists the ADL 1.4 templates an upload carried — the same
+distinction the popup titles make ("Stored ADL 1.4 templates:" against
+"Stored ADL 2 templates:"). The version sits inside the icon rather than
+beside it: at 25 pixels two similar glyphs are not told apart, and the sidebar
+has no room for a caption. They answer the three definition lists FerroEHR keeps
+on file — `GET /rsidebar/templates-adl2` (`definition/template/adl2`),
+`GET /rsidebar/archetypes-adl14` (`definition/archetype/adl1.4`) and
+`GET /rsidebar/archetypes-adl2` (`definition/archetype/adl2`) — cached in
+Redis under `key_templates_adl2`, `key_archetypes_adl14` and
+`key_archetypes_adl2`. The list endpoints are paged, so the tool asks for the
+whole list at once rather than showing the first page and calling it
+everything. A template row carries its concept
+(`openEHR-EHR-COMPOSITION.t_e_prescription.v1.0.0 # t_e_prescription`), an
+archetype row is just its id.
+
+The cache is dropped, not patched, whenever the tool changes a definition:
+*Insert Template* (either ADL flavour), *Store* / *Delete Archetype ADL1.4* and
+*Delete Artefact ADL2*. An ADL 2 artefact can be a template, an archetype or an
+OPT and its id does not say which, so both ADL 2 lists are dropped together.
+That costs one request on the next popup open, and is the only way a deleted
+definition cannot be offered again.
+
+An empty list is shown as *Nothing stored on this server*, and a refusal shows
+the reason FerroEHR gave: an empty popup cannot be told apart from one that
+never loaded.
+
+## Stored definitions on the right sidebar (EHRbase)
+
+The four icons every session gets — EHR, Template, Composition, AQL — are
+filled from EHRbase's own lists rather than from a record of what the tool
+posted, so they show what the server actually holds:
+
+- **EHR**: AQL `SELECT e/ehr_id/value FROM EHR e`, cached in `key_ehrs`;
+- **Template**: `GET definition/template/adl1.4?format=JSON`, cached in
+  `key_templates`, so only the ADL 1.4 templates an upload carried are listed;
+- **Composition**: AQL `SELECT c/uid/value,e/ehr_id/value FROM EHR e CONTAINS
+  COMPOSITION c`, one row per composition as `uid # ehrid`, cached in
+  `key_compositions`;
+- **AQL**: `GET definition/query/`, cached in `key_queries`.
+
+The **Templates ADL2.0** icon sits in the same base menu on an EHRbase session:
+the tool asks `definition/template/adl2` and the popup shows what the server
+answered, which is the readable form of its `501 Not Implemented` (see *ADL
+generations (EHRbase)* above). Its cache is a key of its own,
+`key_templates_adl2_ehrbase`, so an EHRbase answer can never be shown to a
+FerroEHR session. The three icons only FerroEHR gets — party, ADL 1.4
+archetypes and ADL 2 archetypes — are not drawn there, and their routes answer
+400: EHRbase has no demographic store to list and no archetype definition list
+the tool can read.
+
+A list that cannot be fetched is reported as `Unavailable` in the popup rather
+than left blank, and the AQL-backed ones are re-read from the server on the
+next open.
+
+## Forms built from the template (both platforms)
+
+The **Form** page turns a template into a data-entry form and posts the
+composition the form describes. The field tree comes from the template's
+**WebTemplate** (`definition/template/adl1.4/{id}` with
+`Accept: application/openehr.wt+json`), because that is what carries the
+labels, the value types, the candidate lists of a code phrase and the
+cardinality: one field per template element, a select for a code phrase with
+candidates, and a `+` / `−` pair on every repeatable element or group (`+`
+adds an occurrence, `−` drops the last one together with its values, because
+renumbering a middle occurrence would silently move its data). Only the
+**ADL 1.4** templates are offered: the WebTemplate JSON exists only for them,
+and neither platform serves it for an ADL 2 template (FerroEHR refuses the
+content type, EHRbase's ADL 2 route answers 501), which the page reports as
+`No WebTemplate returned for template <id>`.
+
+The user chooses what happens to a form, the tool never decides on its own:
+
+| Method | Route | What it does |
+| ------ | ----- | ------------ |
+| *Create Form* (Post) | `POST /form/?templateid=` | generates the field tree from the template and saves it |
+| *Update Form* (Put) | `PUT /form/?templateid=` | regenerates the tree, keeping the values whose element still exists |
+| *Run Form* (Run) | `GET /form/?templateid=` | loads a saved form to fill in and post |
+| *Delete Form* (Del) | `DELETE /form/?templateid=` | removes the saved form |
+
+`PUT /form/values/?templateid=` stores the values typed into a form and
+`GET /form/forms` lists the saved ones, so both dropdowns — the templates the
+server stores and the forms the tool stores — are filled from what already
+exists rather than asking for a name to type.
+
+A form file outlives the template it was built from, and the two are not on
+the same side of the line: the file belongs to the tool, the template to the
+platform. **Run Form** and **Update Form** therefore ask the platform whether
+that template is still stored and refuse when it is not, with
+`Template <id> is not stored on this platform: the form cannot be opened
+until the template is uploaded again`. The listing already says which saved
+forms have no template on the platform (`template_present: false`), so the
+page marks the entry *template missing*, disables the button and shows that
+sentence before any request is sent; the route refuses anyway in case the
+listing went stale. Deleting a form and saving its values touch only the
+tool's own file, so they work without the template. **Create Form** needs the
+template too, and there the platform's own 404 is reported in the same words:
+`Template <id> is not stored on this platform: there is no WebTemplate to
+build the form from`. The listing names a form by its file name, because that
+is the id the routes take.
+
+A form is a file of the tool, not of the CDR: one JSON document per template at
+`forms/<template_id>.json` (next to `backend-fastapi`), holding the field
+tree, the template id and version and the current values. Both platforms
+speak the same flat representation, so **one file serves the same template on
+EHRbase and on FerroEHR**: only reading the WebTemplate to generate the tree
+depends on the platform. `OPENEHRTOOL_FORMS_DIR` relocates that folder, and
+the compose files point it at a named volume (`openehrtool-forms`) so the
+saved forms survive a rebuild. A template id doubles as a file name, so it is
+checked against a strict allowlist before it is used.
+
+Under the generated form, two buttons:
+
+- **save form** stores the values typed into the fields.
+- **insert composition** posts the composition through the existing
+  `POST /composition/?ehrid=&templateid=&format=flat`, so the form page and
+  the Composition page send the same request and get the same answer: the
+  composition id on success, the reason the server gave on a refusal.
+
+The flat composition the fields currently describe is printed below the form,
+and it is the very object that gets posted. Occurrence indices are written
+only on repeatable nodes (`prescription/medication_order:0/narrative`), and
+the composition context is written the way the flat format reads it —
+`ctx/time`, `ctx/setting`, `ctx/composer_name`, `ctx/composer_id` — plus
+`ctx/language` and `ctx/territory`, which the tool always adds because the
+template's own `language` and `territory` nodes carry no input of their own.
+Two flat-format rules are handled while generating: a `DV_DURATION` becomes
+one ISO 8601 field instead of its `|year` / `|month` / `|day` components (the
+converter refuses those), and a code phrase's `|other` is marked as mutually
+exclusive with `|code`, so filling both warns before the POST instead of
+showing the 400 afterwards. Both rules, and the `ctx/` keys above, were
+probed against both servers with the same payload (FerroEHR 5.7 and EHRbase
+2.38.0): the tree-path spelling of the context is refused by both, so the
+form writes the keys the flat grammar names. One element type is out of
+reach on EHRbase: its flat converter refuses every spelling of a
+`DV_STATE` — the plain path, `|code`, `|value` and `|other` all answer
+`Could not consume Parts` — so a template carrying one, as `vcf_report`'s
+*Test method / State* does, cannot store that element there. The form still
+shows the field, and the refusal says which key the server could not read.
+
+## Terminology domain (FerroEHR)
+
+The **Terminology** page (sidebar icon, after Archetype) covers FerroEHR's
+terminology lookup under `rest/extensions/v1/terminology`: list the
+terminologies the server knows, retrieve a terminology descriptor, retrieve
+a single term (optionally at a given date), run a subsumption test between
+two codes (`ref_code` / `candidate`), retrieve a value set and validate a
+candidate code against a value set. With an EHRbase session the page
+explains that the domain is FerroEHR-only.
+
+The page needs the CDR started with its terminology server on, and both
+FerroEHR compose files do that out of the box: they start
+[FerroTERM](https://github.com/FerroHEALTH/FerroTERM), the Ferro family's
+FHIR terminology server, beside the CDR, point the CDR at it
+(`FERROEHR__TERMINOLOGY__ENDPOINT__URL`) and switch on the terminology
+extension API (`FERROEHR__API__TERMINOLOGY=true`) — without that flag every
+route under `rest/extensions/v1/terminology` answers 404 *terminology API is
+disabled*. Out of the box FerroTERM serves the licence-free shaped seed the
+ferroehr image carries (two code systems under the reserved `example.test`
+domain); the openEHR bundle's own terminologies (`openehr`, `ISO_3166-1`,
+...) are served by the CDR itself. FerroTERM's own FHIR API is published at
+`http://localhost:8091` for direct queries — 8091, not the upstream
+overlay's 8090, because in these stacks 8090 is already FerroPIX's.
+
+To serve a real edition you hold a licence for (SNOMED CT, LOINC, ICD, ...)
+instead of the seed, build its index once and start with the index set:
+
+```
+FERROTERM_RF2=/path/to/SnomedCT_Release.zip \
+  docker compose -f ferroehr-compose.yml --profile terminology-build run --rm ferroterm-build
+FERROTERM_INDEX=/data/index \
+  docker compose -f ferroehr-compose.yml up -d --wait
+```
+
+The index lands in the `ferroehr-ferroterm-index` volume. Licensing is the
+operator's: SNOMED CT needs an Affiliate Licence (free in Member countries,
+[snomed.org/get-snomed](https://snomed.org/get-snomed)), and the FerroTERM
+image itself is BUSL-1.1 — non-commercial production use is free, any other
+production use needs a commercial licence.
+
+## Messaging and cohort queries (FerroEHR)
+
+FerroEHR can export and import whole EHRs as openEHR **MESSAGEs** under
+`rest/extensions/v1/message` — its own routes, because the released openEHR
+REST API publishes no extract or message endpoint at all; EHRbase has no
+equivalent. The new **Message**
+page (sidebar icon, after Terminology) offers *Export Message* (POST a
+MESSAGE asking for data), *Retrieve EHR Export* (GET the whole-EHR export
+of an EHR as a MESSAGE), *Import Message* (into a new EHR, or into a given
+one via the `ehr_id` query parameter) and *Import Message into EHR* (the
+target EHR id travels in the path). With an EHRbase session the page
+explains that the domain is FerroEHR-only.
+
+FerroEHR also accepts **cohort AQL**, as its own extension under
+`rest/extensions/v1/query/cohort` — not under the openEHR base, where the
+same path reads as a stored query called `cohort` and answers 404. The AQL
+page gains a *Run Cohort Query* method (FerroEHR sessions only). Its body
+is the ad-hoc AQL body plus the cohort the AQL is scoped to:
+
+```json
+{
+  "q": "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c",
+  "cohort": [{ "name": "city", "value": "Groningen" }],
+  "purpose": "secondary-use",
+  "fetch": 100
+}
+```
+
+`cohort` names predicates the deployment has bound (`city`,
+`postcode_area`, `sex`, `age_band`, `organisation`); `subjects` instead
+names parties as `{"id": …, "namespace": …}`. A body with neither is
+refused by the tool with a message saying what is missing, and anything
+the server refuses arrives in the results panel with the server's reason.
+
+That surface is **off by default**: FerroEHR answers 404 *cohort queries
+are not configured on this server* until its configuration binds at least
+one predicate under `[privacy.cohort.predicates]` or sets
+`[privacy.cohort] subjects = true`. The `ferroehr-compose.yml` and
+`ferroehr-compose-total.yml` stacks here set `subjects = true`: they run an
+IHE patient identity source (`[record] subject_index = "pixm"`), which holds
+no party-to-EHR map, so a predicate is refused there and a cohort names its
+`subjects` instead — FerroEHR resolves each identifier forward through PIXm
+into the pseudonym the EHR's `EHR_STATUS` carries. A stack started from an
+older copy of those files keeps answering 404 until the line is added and the
+server restarted.
+
+The response is an ordinary result set whose `meta.cohort` block adds `size`,
+`served_ehrs`, `suppressed` and the digest of the cohort definition. Below
+`privacy.cohort.small_cell_threshold` served EHRs (5 by default) the rows are
+withheld and `suppressed` says so: on a small test stack that is the normal
+answer for a cohort of one or two EHRs, not a failure. The threshold is a
+deployment setting, and `0` turns suppression off — the two FerroEHR stacks
+here set it to `0`, since they carry a handful of EHRs and their cohort is
+meant to be seen.
+
+## Admin methods (both platforms)
+
+The Admin page is shared: nine methods — *Update Template*, *Delete Template by
+Name*, *Delete all Templates*, *Update EHR*, *Delete EHR*, *Delete Stored
+Query*, *Delete Directory*, *Delete Composition*, *Update Contribution* — are
+offered on either platform, and each one reaches a different root depending on
+where the session was logged in.
+
+On **EHRbase** everything lives under one administrative root,
+`rest/admin/…`, which the server only serves when it runs with
+`ADMIN_API_ACTIVE=true` (the EHRbase stacks here do; `ADMINAPI_ALLOWDELETEALL`
+is what lets *Delete all Templates* through):
+
+- `PUT rest/admin/ehr/{ehr_id}` — EHRbase checks the EHR exists and answers
+  `{"updated": n}`; the body is accepted but ignored, so the tool sends a
+  minimal one rather than pretending to merge anything.
+- `DELETE rest/admin/ehr/{ehr_id}`, and the same root for the parts of an EHR:
+  `…/ehr/{ehr_id}/directory/{directory_id}` and
+  `…/ehr/{ehr_id}/composition/{composition_id}`.
+- `PUT` and `DELETE rest/admin/template/{template_id}`, plus
+  `DELETE rest/admin/template/all` for the bulk delete.
+- `DELETE rest/admin/query/{name}/{version}` — the name **and** the version,
+  because EHRbase keeps every version of a name (see *Stored queries
+  (EHRbase)* above).
+- `PUT rest/admin/ehr/{ehr_id}/contribution?format=XML|JSON`, the one method
+  with an **Input Format** radio on the page.
+- `GET rest/admin/status`, which backs the server panel.
+
+On **FerroEHR** the same nine methods split across three places: the openEHR
+admin sub-path (`rest/openehr/v1/admin/ehr/{ehr_id}`, update and delete), the
+extensions admin root (`rest/extensions/v1/admin/…`, where the template and
+stored-query deletes live — *Update Template* is a delete plus a fresh upload
+of the new source), and the ordinary openEHR route for the composition delete,
+which takes the full version uid and keeps the history instead of erasing it.
+Three of them have no FerroEHR counterpart, and the tool says so instead of
+sending a request that cannot work:
+
+```
+400 Contribution update is not supported on FerroEHR
+400 Bulk template delete is not supported on FerroEHR: delete templates one by one
+400 Admin directory delete is not supported on FerroEHR: use the directory delete with the current version id
+```
+
+The last one is a difference of mechanism, not of capability: FerroEHR removes a
+directory through the regular EHR-page *Delete Directory* method, which carries
+the current version in `If-Match`. Two more EHRbase admin operations are not
+offered on either platform: deleting a contribution was removed from EHRbase
+itself in 2.0.0, and the EHR merge endpoints are Enterprise-only.
+
+## Admin extensions (FerroEHR)
+
+The FerroEHR extensions API adds an administrative surface (swagger tag
+*FerroEHR: Admin*) with no EHRbase equivalent. With a FerroEHR session the
+Admin page shows four extra **On what** filters:
+
+- **Party** — *Delete Party* (`DELETE extensions/v1/admin/party/{id}`),
+  the ADMIN-tag piece missing from the shared admin routes.
+- **Report** — *Retrieve Composition Version Count*, *Retrieve Contribution
+  Report*, *Retrieve Contribution Count* and *Retrieve Versioned
+  Composition Count*, with optional `a_service` and `time_interval`
+  filters (the counts answer `text/plain`).
+- **Marks** — access delay (*Retrieve* / *Set* / *Release*), access
+  opt-out (*Retrieve* / *Set* / *Reverse*), access restriction and
+  restriction (*Retrieve* / *Set* / *Lift*) and the retention policy
+  (*Retrieve* / *Set*). The GETs take an EHR id query parameter, the
+  mutations post a JSON body.
+- **Dump** — *Dump EHRs* and *Load EHRs*: post a JSON selection document
+  and receive the dumped/loaded document.
+
+With an EHRbase session these filters and methods stay hidden and the
+routes answer `400`. The other FerroEHR admin tags (archive, integrity,
+outbox, registers, identifiers) are not covered.
+
+The dashboard info panel also shows the platform and the openEHR
+specification version the server declared at login (from its capability
+manifest), e.g. `platform: ferroehr`, `restapi_specs_version: 1.1.0`.
+
 # Screenshots
 
 The same tool, photographed on both supported platforms: the first set on an
@@ -991,9 +1234,9 @@ The login mask with the platform left on its default, EHRbase:
 
 ![Login](./screenshots/ehrbase/Login.png?raw=true "Login")
 
-The dashboard reads the server status and counts what it holds. EHRbase keeps
-no archetype storage, so that count is reported as unanswered rather than as
-zero:
+The dashboard reads the server status and counts what it holds. EHRbase serves
+no archetype definition route, so that count is reported as unanswered rather
+than as zero:
 
 ![Dashboard](./screenshots/ehrbase/Dashboard.png?raw=true "Dashboard")
 
@@ -1090,6 +1333,239 @@ ADL 2.0 archetypes:
 
 ![Definition Windows](./screenshots/ferroehr/DefinitionWindows.png?raw=true "Definition Windows")
 
+
+# The API surface
+
+Every route the page calls, as the backend publishes it: `GET /openapi.json`
+(OpenAPI 3.1), browsable on `/docs` and `/redoc` — `http://backend.localhost`
+in the docker setups, `http://localhost:5000` in the local install. The routes
+are grouped by the swagger tag each domain carries.
+
+The **Platform** column says what happens on a session of each kind:
+
+- **both** — the route is dispatched to the right backend automatically;
+- **FerroEHR** — on an EHRbase session the route answers `400` naming the
+  platform, and the page does not offer the method;
+- **EHRbase** — the same on a FerroEHR session, except on the Admin page,
+  which shows the same nine methods either way: there the refusal is the
+  answer you get for the method FerroEHR lacks.
+
+A note in the route column marks the places where a route exists on both but
+one server refuses part of it. `/docs`, `/redoc` and `/openapi.json` are
+served by the backend itself and are not part of the list. The schema declares
+no security scheme, so the token the page sends in `Authorization: Bearer`
+cannot be attached from Swagger UI: `/auth/login` is the one call there that
+can actually be run.
+
+**auth**
+
+| Method | Route | Platform |
+| ------ | ----- | -------- |
+| POST | `/auth/login` | both |
+| POST | `/auth/logout` | both |
+| GET | `/auth/session` | both |
+
+**dashboard**
+
+| Method | Route | Platform |
+| ------ | ----- | -------- |
+| GET | `/dashboard` | both |
+
+**rsidebar**
+
+| Method | Route | Platform |
+| ------ | ----- | -------- |
+| GET | `/rsidebar/archetypes-adl14` | FerroEHR |
+| GET | `/rsidebar/archetypes-adl2` | FerroEHR |
+| GET | `/rsidebar/compositions` | both |
+| GET | `/rsidebar/ehrs` | both |
+| GET | `/rsidebar/parties` | FerroEHR |
+| GET | `/rsidebar/queries` | both |
+| GET | `/rsidebar/templates` | both |
+| GET | `/rsidebar/templates-adl2` — answers 501 on EHRbase | both |
+
+**ehr**
+
+| Method | Route | Platform |
+| ------ | ----- | -------- |
+| POST | `/ehr/` | both |
+| POST | `/ehr/ehrstatus` | both |
+| PUT | `/ehr/ehrstatus` | both |
+| GET | `/ehr/subjectid/{subjectid}/subjectnamespace/{subjectnamespace}` | both |
+| POST | `/ehr/subjectid/{subjectid}/subjectnamespace/{subjectnamespace}` | both |
+| GET | `/ehr/{ehrid}` | both |
+| POST | `/ehr/{ehrid}` | both |
+| DELETE | `/ehr/{ehrid}/directory` | both |
+| GET | `/ehr/{ehrid}/directory` | both |
+| POST | `/ehr/{ehrid}/directory` | both |
+| PUT | `/ehr/{ehrid}/directory` | both |
+| GET | `/ehr/{ehrid}/ehrstatus` | both |
+| GET | `/ehr/{ehrid}/ehrstatus/tags` — EHRbase needs the experimental Item Tag API | both |
+| PUT | `/ehr/{ehrid}/ehrstatus/tags` — EHRbase needs the experimental Item Tag API | both |
+| DELETE | `/ehr/{ehrid}/ehrstatus/tags/{tagkey}` — EHRbase needs the experimental Item Tag API | both |
+| POST | `/ehr/{ehrid}/subjectid/{subjectid}/subjectnamespace/{subjectnamespace}` | both |
+| GET | `/ehr/{ehrid}/tags` | FerroEHR |
+| GET | `/ehr/{ehrid}/vehrstatus` | both |
+
+**template**
+
+| Method | Route | Platform |
+| ------ | ----- | -------- |
+| GET | `/template/` — the `adl=adl2` flavour answers 501 on EHRbase | both |
+| POST | `/template/` | both |
+| GET | `/template/adl14/{templateid}/adl2` | FerroEHR |
+| GET | `/template/templates` — the `adl=adl2` flavour answers 501 on EHRbase | both |
+
+**composition**
+
+| Method | Route | Platform |
+| ------ | ----- | -------- |
+| POST | `/composition/` | both |
+| POST | `/composition/batch` | both |
+| GET | `/composition/example` — `adl=adl2` is refused on EHRbase | both |
+| GET | `/composition/versioned/{compositionid}` | both |
+| GET | `/composition/{compositionid}` | both |
+| GET | `/composition/{compositionid}/tags` — EHRbase needs the experimental Item Tag API | both |
+| PUT | `/composition/{compositionid}/tags` — EHRbase needs the experimental Item Tag API | both |
+| DELETE | `/composition/{compositionid}/tags/{tagkey}` — EHRbase needs the experimental Item Tag API | both |
+| DELETE | `/composition/{compositionvid}` | both |
+| PUT | `/composition/{compositionvid}` | both |
+
+**contribution**
+
+| Method | Route | Platform |
+| ------ | ----- | -------- |
+| POST | `/contribution/` | both |
+| GET | `/contribution/list` | FerroEHR |
+| GET | `/contribution/{contributionid}` | both |
+
+**query**
+
+| Method | Route | Platform |
+| ------ | ----- | -------- |
+| GET | `/query/` | both |
+| PUT | `/query/` | both |
+| POST | `/query/cohort` | FerroEHR |
+| GET | `/query/query` | both |
+| GET | `/query/run` | both |
+| POST | `/query/run` | both |
+| GET | `/query/runstored` | both |
+| POST | `/query/runstored` | both |
+
+**demographic**
+
+| Method | Route | Platform |
+| ------ | ----- | -------- |
+| POST | `/demographic/contribution` | FerroEHR |
+| GET | `/demographic/contribution/{contributionid}` | FerroEHR |
+| GET | `/demographic/party/{partyid}/reverse_relationships` | FerroEHR |
+| POST | `/demographic/party_relationship` | FerroEHR |
+| DELETE | `/demographic/party_relationship/{relationshipid}` | FerroEHR |
+| GET | `/demographic/party_relationship/{relationshipid}` | FerroEHR |
+| PUT | `/demographic/party_relationship/{relationshipid}` | FerroEHR |
+| GET | `/demographic/versioned_party/{partyid}` | FerroEHR |
+| GET | `/demographic/versioned_party_relationship/{relationshipid}` | FerroEHR |
+| POST | `/demographic/{partytype}` | FerroEHR |
+| DELETE | `/demographic/{partytype}/{partyid}` | FerroEHR |
+| GET | `/demographic/{partytype}/{partyid}` | FerroEHR |
+| PUT | `/demographic/{partytype}/{partyid}` | FerroEHR |
+| GET | `/demographic/{partytype}/{partyid}/tags` | FerroEHR |
+| PUT | `/demographic/{partytype}/{partyid}/tags` | FerroEHR |
+| DELETE | `/demographic/{partytype}/{partyid}/tags/{tagkey}` | FerroEHR |
+
+**archetype**
+
+| Method | Route | Platform |
+| ------ | ----- | -------- |
+| POST | `/archetype/adl14` | FerroEHR |
+| GET | `/archetype/adl14/list` | FerroEHR |
+| DELETE | `/archetype/adl14/{archetypeid}` | FerroEHR |
+| GET | `/archetype/adl14/{archetypeid}` | FerroEHR |
+| GET | `/archetype/adl14/{archetypeid}/adl2` | FerroEHR |
+| GET | `/archetype/adl2/count` | FerroEHR |
+| GET | `/archetype/adl2/list` | FerroEHR |
+| GET | `/archetype/artefact/adl2` | FerroEHR |
+| GET | `/archetype/artefact/adl2/count` | FerroEHR |
+| DELETE | `/archetype/artefact/adl2/{artefactid}` | FerroEHR |
+
+**form**
+
+| Method | Route | Platform |
+| ------ | ----- | -------- |
+| DELETE | `/form/` | both |
+| GET | `/form/` | both |
+| POST | `/form/` | both |
+| PUT | `/form/` | both |
+| GET | `/form/forms` | both |
+| PUT | `/form/values/` | both |
+
+**terminology**
+
+| Method | Route | Platform |
+| ------ | ----- | -------- |
+| GET | `/terminology/list` | FerroEHR |
+| GET | `/terminology/{terminologyid}` | FerroEHR |
+| GET | `/terminology/{terminologyid}/subsumes` | FerroEHR |
+| GET | `/terminology/{terminologyid}/term/{code}` | FerroEHR |
+| GET | `/terminology/{terminologyid}/value_set/{valuesetid}` | FerroEHR |
+| GET | `/terminology/{terminologyid}/value_set/{valuesetid}/validate` | FerroEHR |
+
+**message**
+
+| Method | Route | Platform |
+| ------ | ----- | -------- |
+| POST | `/message/export` | FerroEHR |
+| GET | `/message/export/{ehrid}` | FerroEHR |
+| POST | `/message/import` | FerroEHR |
+| POST | `/message/import/{ehrid}` | FerroEHR |
+
+**admin**
+
+| Method | Route | Platform |
+| ------ | ----- | -------- |
+| PUT | `/admin/contribution/{contributionid}` | EHRbase |
+| DELETE | `/admin/ehr/{ehrid}` | both |
+| PUT | `/admin/ehr/{ehrid}` | both |
+| DELETE | `/admin/ehr/{ehrid}/composition/{compositionid}` — FerroEHR uses the openEHR delete, keeping the history | both |
+| DELETE | `/admin/ehr/{ehrid}/directory/{directoryid}` | EHRbase |
+| DELETE | `/admin/query` | both |
+| GET | `/admin/status` | both |
+| DELETE | `/admin/template` | both |
+| PUT | `/admin/template` | both |
+| DELETE | `/admin/templates` | EHRbase |
+
+**admin-extensions**
+
+| Method | Route | Platform |
+| ------ | ----- | -------- |
+| GET | `/admin/access-delay` | FerroEHR |
+| POST | `/admin/access-delay` | FerroEHR |
+| POST | `/admin/access-delay/release` | FerroEHR |
+| GET | `/admin/access-opt-out` | FerroEHR |
+| POST | `/admin/access-opt-out` | FerroEHR |
+| POST | `/admin/access-opt-out/reverse` | FerroEHR |
+| GET | `/admin/access-restriction` | FerroEHR |
+| POST | `/admin/access-restriction` | FerroEHR |
+| POST | `/admin/access-restriction/lift` | FerroEHR |
+| POST | `/admin/dump` | FerroEHR |
+| POST | `/admin/load` | FerroEHR |
+| DELETE | `/admin/party/{partyid}` | FerroEHR |
+| GET | `/admin/report/composition_version/count` | FerroEHR |
+| GET | `/admin/report/contribution` | FerroEHR |
+| GET | `/admin/report/contribution/count` | FerroEHR |
+| GET | `/admin/report/versioned_composition/count` | FerroEHR |
+| GET | `/admin/restriction` | FerroEHR |
+| POST | `/admin/restriction` | FerroEHR |
+| POST | `/admin/restriction/lift` | FerroEHR |
+| GET | `/admin/retention/policy` | FerroEHR |
+| PUT | `/admin/retention/policy` | FerroEHR |
+
+**log**
+
+| Method | Route | Platform |
+| ------ | ----- | -------- |
+| DELETE | `/log/` | both |
+| GET | `/log/` | both |
 
 # Acknowledgments
 
